@@ -68,6 +68,16 @@ let key = h
 
  console.log("HEADER:", h);
 console.log("KEY:", key);
+    if(
+    key === "cp" ||
+    key === "cc" ||
+    key === "cuota" ||
+    key.includes("clasificacion") ||
+    key.includes("retraso") ||
+    key.includes("asesor")
+){
+    console.log("🔎 CAMPO DETECTADO:", key, "| VALOR:", val);
+}
  let val = r[i] || "";
 /* ================= DNI ================= */
 

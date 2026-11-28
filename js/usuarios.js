@@ -15,7 +15,7 @@ asesor = user.toLowerCase().trim();
 
 window.esAdmin = true;
 
-cargarPerfilAsesor(asesor);
+// cargarPerfilAsesor(asesor);
 
 loginDiv.style.display="none";
 dashboard.style.display="block";

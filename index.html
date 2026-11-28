@@ -5034,6 +5034,34 @@ function cargarCobranzaPrioritaria(){
 
     let retraso = Number(c.retraso || 0);
 
+      // CAPITAL INTACTO
+let saldoCapital = Number(c.saldoCapital || 0);
+let montoOtorgado = Number(c.montoDesembolsado || 0);
+
+let capitalIntacto =
+    Math.abs(saldoCapital - montoOtorgado) < 1;
+
+// VENCIMIENTO DE PRIMERA CUOTA HOY
+let fechaVencimiento = c.fechaPrimeraCuota || "";
+let venceHoy = false;
+
+if (fechaVencimiento) {
+    let fechaCuota = new Date(fechaVencimiento);
+    let hoy = new Date();
+
+    fechaCuota.setHours(0, 0, 0, 0);
+    hoy.setHours(0, 0, 0, 0);
+
+    venceHoy = fechaCuota.getTime() === hoy.getTime();
+}
+
+      clienteVigente &&
+primeraCuotaPendiente &&
+atrasoPermitido &&
+capitalIntacto &&
+venceHoy &&
+perteneceAsesor
+
     // =====================================
     // PRIMERA CUOTA PENDIENTE
     // =====================================
@@ -5050,7 +5078,7 @@ function cargarCobranzaPrioritaria(){
     // ATRASO MAXIMO 1 DIA
     // =====================================
 
-    let atrasoPermitido = retraso <= 1;
+ let atrasoPermitido = retraso === 0;
 
     // =====================================
     // ASESOR RESPONSABLE

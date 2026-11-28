@@ -43,6 +43,7 @@ fechaDesembolso:"",
 fechaPrimeraCuota:"",
 retraso:0,
 cuotasVencidas:0,
+clasificacion:"",
 celular:"",
 producto:"",
 direccion:"",
@@ -246,6 +247,19 @@ if(
 ){
    obj.retraso = parseFloat(val) || 0;
 }
+
+    // =====================================
+// CLASIFICACION DEL CLIENTE
+// =====================================
+
+if(key.includes("clasificacion")){
+
+    obj.clasificacion = String(val || "")
+        .toUpperCase()
+        .trim();
+
+}
+    
 if(key.includes("cuota") && key.includes("venc")) obj.cuotasVencidas = parseFloat(val)||0; 
  // =====================================
 // CP Y CC - CONTROL DE CUOTAS

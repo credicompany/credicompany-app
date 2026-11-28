@@ -279,6 +279,18 @@ if(key === "cuotasporpagar" ||
 }
 if(key.includes("telefono") || key.includes("celular")) obj.celular=val;
 if(key.includes("producto")) obj.producto=val;
+
+    // =====================================
+// CLASIFICACION DE CARTERA
+// =====================================
+
+if(key.includes("clasificacion")){
+
+    obj.clasificacion = String(val || "")
+        .toUpperCase()
+        .trim();
+
+}
 // DIRECCION TITULAR
 if(
    key.includes("direccion") &&

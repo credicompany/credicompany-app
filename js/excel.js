@@ -29,9 +29,14 @@ let dataRows=raw.slice(headerIndex+1);
 let json=dataRows.map(r=>{
 
 let obj={
- dni:"",
+dni:"",
 nombre:"",
+apellidoPaterno:"",
+apellidoMaterno:"",
 asesor:"",
+cuota:0,
+cp:0,
+cc:0,
 monto:"",
 montoDesembolsado:0,
 fechaDesembolso:"",
@@ -95,11 +100,24 @@ if(!obj.dni){
     });
 
 }
-// NOMBRE TITULAR
-if(
-   key.includes("nombreyapellido")
-){
-   obj.nombre = val;
+// =====================================
+// NOMBRE Y APELLIDOS DEL CLIENTE
+// =====================================
+
+if(key.includes("nombreyapellido")){
+    obj.nombre = String(val || "").trim();
+}
+
+if(key.includes("apellidopaterno")){
+    obj.apellidoPaterno = String(val || "").trim();
+}
+
+if(key.includes("apellidomaterno")){
+    obj.apellidoMaterno = String(val || "").trim();
+}
+
+if(key === "nombre"){
+    obj.nombre = String(val || "").trim();
 }
 
 // NOMBRE AVAL
@@ -108,18 +126,50 @@ if(
 ){
    obj.nombreAval = val;
 }
-if(key.includes("asesor")){
-    let nombre = (val || "").toLowerCase().trim();
+// =====================================
+// ASESOR RESPONSABLE
+// =====================================
 
-    if(nombre.includes("benites")) nombre = "ebenites";
-  
-    if(nombre.includes("leon")) nombre = "tleon";
-    if(nombre.includes("huerta")) nombre = "bhuerta";
- 
-    if(nombre.includes("lopez")) nombre = "slopez";
+if(key.includes("asesor")){
+
+    let nombre = String(val || "")
+        .toLowerCase()
+        .trim();
+
+    nombre = nombre.replace(/\s+/g,"");
+
+    if(nombre.includes("benites")){
+        nombre = "ebenites";
+    }
+
+    if(nombre.includes("leon")){
+        nombre = "tleon";
+    }
+
+    if(nombre.includes("huerta")){
+        nombre = "bhuerta";
+    }
+
+    if(nombre.includes("lopez")){
+        nombre = "slopez";
+    }
+
     obj.asesor = nombre;
 }
 if(key.includes("cuota_mora")) obj.monto=val;
+ // =====================================
+// MONTO DE CUOTA
+// =====================================
+
+if(key === "cuota"){
+
+    let valor = String(val || "")
+        .replace(/S\//gi,"")
+        .replace(/,/g,"")
+        .trim();
+
+    obj.cuota = parseFloat(valor) || 0;
+}
  if (
     key.includes("montodesembolsado") ||
     (key.includes("monto") && key.includes("desemb"))
@@ -197,6 +247,17 @@ if(
    obj.retraso = parseFloat(val) || 0;
 }
 if(key.includes("cuota") && key.includes("venc")) obj.cuotasVencidas = parseFloat(val)||0; 
+ // =====================================
+// CP Y CC - CONTROL DE CUOTAS
+// =====================================
+
+if(key === "cp"){
+    obj.cp = parseInt(val) || 0;
+}
+
+if(key === "cc"){
+    obj.cc = parseInt(val) || 0;
+}
 if(key === "cuotasporpagar" ||
    key.includes("cuotasporpagar")){
     obj.cuotasPorPagar =

@@ -5020,32 +5020,58 @@ function cargarCobranzaPrioritaria(){
         window.asesorCobranzaActual || ""
     ).toLowerCase().trim();
 
-    // =====================================
-    // FILTRAR PRIMERA CUOTA PENDIENTE
-    // CP = 0 Y CC > 0
-    // =====================================
-
     let clientes = cartera.filter(c => {
 
-        let cp = Number(c.cp || 0);
-        let cc = Number(c.cc || 0);
+    let cp = Number(c.cp || 0);
 
-        let asesorCliente = String(
-            c.asesor || ""
-        ).toLowerCase().trim();
+    let asesorCliente = String(
+        c.asesor || ""
+    ).toLowerCase().trim();
 
-        let primeraCuotaPendiente = cp === 0;
+    let clasificacion = String(
+        c.clasificacion || ""
+    ).toUpperCase().trim();
 
-        let perteneceAsesor =
-            usuario === "admin" ||
-            usuario === "ebenites" ||
-            asesorCliente === usuario;
+    let retraso = Number(c.retraso || 0);
 
-        return primeraCuotaPendiente &&
-               perteneceAsesor;
+    // =====================================
+    // PRIMERA CUOTA PENDIENTE
+    // =====================================
 
-    });
+    let primeraCuotaPendiente = cp === 0;
 
+    // =====================================
+    // CLASIFICACION VIGENTE
+    // =====================================
+
+    let clienteVigente = clasificacion === "VIGENTE";
+
+    // =====================================
+    // ATRASO MAXIMO 1 DIA
+    // =====================================
+
+    let atrasoPermitido = retraso <= 1;
+
+    // =====================================
+    // ASESOR RESPONSABLE
+    // =====================================
+
+    let perteneceAsesor =
+        usuario === "admin" ||
+        usuario === "ebenites" ||
+        asesorCliente === usuario;
+
+    // =====================================
+    // FILTRO FINAL
+    // =====================================
+
+    return primeraCuotaPendiente &&
+           clienteVigente &&
+           atrasoPermitido &&
+           perteneceAsesor;
+
+});
+  
     // =====================================
     // TOTAL CLIENTES Y MONTO
     // =====================================

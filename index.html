@@ -4877,6 +4877,8 @@ let filtroMin = 0;
 let filtroMax = 1000;
  
 function cargarPerfilAsesor(usuario){
+  window.asesorCobranzaActual =
+    String(usuario || "").toLowerCase().trim();
 
 let foto = document.getElementById("fotoPerfil");
 let nombreCompleto = document.getElementById("nombreCompletoAsesor");
@@ -4918,6 +4920,11 @@ saludo.innerHTML = `
 <small>Empecemos a recuperar la cartera de hoy.</small>
 `;
 foto.style.display = "block";
+
+// ACTUALIZAR COBRANZA PRIORITARIA
+if(typeof cargarCobranzaPrioritaria === "function"){
+    cargarCobranzaPrioritaria();
+}
 
 return;
 
@@ -4971,9 +4978,264 @@ nombreAsesor.innerText = "ASESOR CREDITOS";
 
 foto.style.display = "block";
 
+// ACTUALIZAR COBRANZA PRIORITARIA
+if(typeof cargarCobranzaPrioritaria === "function"){
+    cargarCobranzaPrioritaria();
 }
 
+}
 
+// =============================================
+// 🎯 COBRANZA PRIORITARIA - PRIMERA CUOTA
+// =============================================
+
+window.asesorCobranzaActual = "";
+
+function cargarCobranzaPrioritaria(){
+
+    const tarjeta = document.getElementById(
+        "cobranzaPrimerasCuotas"
+    );
+
+    const resumen = document.getElementById(
+        "resumenPrimerasCuotas"
+    );
+
+    const lista = document.getElementById(
+        "listaPrimerasCuotas"
+    );
+
+    if(!tarjeta || !resumen || !lista) return;
+
+    let cartera = JSON.parse(
+        localStorage.getItem("cartera")
+    ) || [];
+
+    let usuario = (
+        window.asesorCobranzaActual || ""
+    ).toLowerCase().trim();
+
+    // =====================================
+    // FILTRAR PRIMERA CUOTA PENDIENTE
+    // CP = 0 Y CC > 0
+    // =====================================
+
+    let clientes = cartera.filter(c => {
+
+        let cp = Number(c.cp || 0);
+        let cc = Number(c.cc || 0);
+
+        let asesorCliente = String(
+            c.asesor || ""
+        ).toLowerCase().trim();
+
+        let primeraCuotaPendiente =
+            cp === 0 && cc > 0;
+
+        let perteneceAsesor =
+            usuario === "admin" ||
+            usuario === "ebenites" ||
+            asesorCliente === usuario;
+
+        return primeraCuotaPendiente &&
+               perteneceAsesor;
+
+    });
+
+    // =====================================
+    // TOTAL CLIENTES Y MONTO
+    // =====================================
+
+    let cantidad = clientes.length;
+
+    let total = clientes.reduce(
+        (suma,c) => suma + Number(c.cuota || 0),
+        0
+    );
+
+    // =====================================
+    // FORMATO MONEDA
+    // =====================================
+
+    let soles = valor =>
+        Number(valor || 0).toLocaleString(
+            "es-PE",
+            {
+                style:"currency",
+                currency:"PEN"
+            }
+        );
+
+    // =====================================
+    // RESUMEN
+    // =====================================
+
+    resumen.innerHTML = `
+
+        <div style="
+            background:white;
+            color:#123B63;
+            border-radius:10px;
+            padding:12px;
+            text-align:center;
+        ">
+
+            <div style="
+                font-size:12px;
+                color:#64748B;
+            ">
+                Clientes primera cuota
+            </div>
+
+            <div style="
+                font-size:24px;
+                font-weight:bold;
+            ">
+                ${cantidad}
+            </div>
+
+            <div style="
+                font-size:11px;
+                color:#64748B;
+            ">
+                Cantidad de clientes
+            </div>
+
+        </div>
+
+        <div style="
+            background:white;
+            color:#123B63;
+            border-radius:10px;
+            padding:12px;
+            text-align:center;
+        ">
+
+            <div style="
+                font-size:12px;
+                color:#64748B;
+            ">
+                Monto por cobrar
+            </div>
+
+            <div style="
+                font-size:20px;
+                font-weight:bold;
+            ">
+                ${soles(total)}
+            </div>
+
+            <div style="
+                font-size:11px;
+                color:#64748B;
+            ">
+                Total de cuotas
+            </div>
+
+        </div>
+
+    `;
+
+    // =====================================
+    // LISTA DE CLIENTES
+    // =====================================
+
+    if(clientes.length === 0){
+
+        lista.innerHTML = `
+            <div style="
+                background:white;
+                color:#64748B;
+                padding:12px;
+                border-radius:10px;
+                text-align:center;
+                font-size:13px;
+            ">
+                No hay clientes con primera cuota pendiente.
+            </div>
+        `;
+
+    }else{
+
+        lista.innerHTML = `
+
+            <div style="
+                background:white;
+                border-radius:10px;
+                overflow:hidden;
+                color:#123B63;
+            ">
+
+                <div style="
+                    padding:10px;
+                    font-weight:bold;
+                    font-size:13px;
+                    border-bottom:1px solid #E5E7EB;
+                ">
+                    👥 Clientes pendientes
+                </div>
+
+                ${clientes.map(c => {
+
+                    let nombre = [
+                        c.apellidoPaterno,
+                        c.apellidoMaterno,
+                        c.nombre
+                    ]
+                    .filter(Boolean)
+                    .join(" ")
+                    .trim();
+
+                    if(!nombre){
+                        nombre = c.nombre || "Cliente";
+                    }
+
+                    let dni = c.dni || "Sin DNI";
+
+                    return `
+
+                        <div style="
+                            padding:10px;
+                            border-bottom:1px solid #E5E7EB;
+                        ">
+
+                            <div style="
+                                font-size:13px;
+                                font-weight:bold;
+                            ">
+                                ${nombre}
+                            </div>
+
+                            <div style="
+                                font-size:12px;
+                                color:#64748B;
+                                margin-top:3px;
+                            ">
+                                DNI: ${dni}
+                            </div>
+
+                        </div>
+
+                    `;
+
+                }).join("")}
+
+            </div>
+
+        `;
+
+    }
+
+    tarjeta.style.display = "block";
+
+    console.log(
+        "🎯 Cobranza prioritaria actualizada:",
+        cantidad,
+        "clientes",
+        soles(total)
+    );
+
+}
   
 function mostrarComparativoCrecimiento(actual, anterior) {
 

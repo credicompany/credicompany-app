@@ -24,6 +24,13 @@ break;
 }
 
 let headers=raw[headerIndex];
+    console.log("📋 ENCABEZADOS EXCEL:");
+console.log(headers);
+console.table(headers.map((h,i)=>({
+    columna: i,
+    encabezado: h
+})));
+    
 let dataRows=raw.slice(headerIndex+1);
 
 let json=dataRows.map(r=>{

@@ -3790,6 +3790,53 @@ getDoc
 </div>
 
     <!-- MENÚ ACTUAL -->
+
+  <!-- ======================================
+     COBRANZA PRIORITARIA - PRIMERAS CUOTAS
+====================================== -->
+
+<div id="cobranzaPrimerasCuotas"
+     style="display:none;width:100%;margin-bottom:15px;">
+
+    <div style="
+        background:linear-gradient(135deg,#123B63,#1D4E89);
+        color:white;
+        border-radius:16px;
+        padding:16px;
+        box-shadow:0 4px 12px rgba(0,0,0,.12);
+    ">
+
+        <div style="
+            font-size:18px;
+            font-weight:bold;
+            margin-bottom:5px;
+        ">
+            🎯 COBRANZA PRIORITARIA
+        </div>
+
+        <div style="
+            font-size:13px;
+            opacity:.9;
+            margin-bottom:12px;
+        ">
+            Clientes con primeras cuotas pendientes para hoy
+        </div>
+
+        <div id="resumenPrimerasCuotas"
+             style="
+                display:grid;
+                grid-template-columns:repeat(3,1fr);
+                gap:8px;
+             ">
+        </div>
+
+        <div id="listaPrimerasCuotas"
+             style="margin-top:12px;">
+        </div>
+
+    </div>
+
+</div>
     <div class="grid">
 <div class="box" onclick="mostrar('simulador')">
 <div style="font-size:28px;margin-bottom:10px;">💰</div>

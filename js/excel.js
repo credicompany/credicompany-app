@@ -66,9 +66,12 @@ let key = h
     .replace(/[^\w]/g,"")
     .toLowerCase();
 
- console.log("HEADER:", h);
+ let val = r[i] || "";
+
+console.log("HEADER:", h);
 console.log("KEY:", key);
-    if(
+
+if(
     key === "cp" ||
     key === "cc" ||
     key === "cuota" ||
@@ -78,7 +81,7 @@ console.log("KEY:", key);
 ){
     console.log("🔎 CAMPO DETECTADO:", key, "| VALOR:", val);
 }
- let val = r[i] || "";
+    
 /* ================= DNI ================= */
 
 if (
@@ -289,16 +292,6 @@ if(key === "cuotasporpagar" ||
 }
 if(key.includes("telefono") || key.includes("celular")) obj.celular=val;
 if(key.includes("producto")) obj.producto=val;
-
-    // =====================================
-// CLASIFICACION DE CARTERA
-// =====================================
-
-if(key.includes("clasificacion")){
-
-    obj.clasificacion = String(val || "")
-        .toUpperCase()
-        .trim();
 
 }
 // DIRECCION TITULAR

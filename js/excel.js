@@ -35,6 +35,7 @@ asesor:"",
 monto:"",
 montoDesembolsado:0,
 fechaDesembolso:"",
+fechaPrimeraCuota:"",
 retraso:0,
 cuotasVencidas:0,
 celular:"",
@@ -157,6 +158,34 @@ if(key.includes("cuota_mora")) obj.monto=val;
     }
 
 }
+
+// =====================================
+// FECHA DE PRIMERA CUOTA
+// =====================================
+
+if(
+    key.includes("fecha") &&
+    key.includes("primera") &&
+    key.includes("cuota")
+){
+
+    if(typeof val === "number"){
+
+        const fecha = XLSX.SSF.parse_date_code(val);
+
+        obj.fechaPrimeraCuota =
+            String(fecha.d).padStart(2,"0") + "/" +
+            String(fecha.m).padStart(2,"0") + "/" +
+            fecha.y;
+
+    }else{
+
+        obj.fechaPrimeraCuota = String(val).trim();
+
+    }
+
+}
+ 
 if(key.includes("saldo") && key.includes("capital") && key.includes("vencido")){
     obj.saldoCapital = parseFloat(val) || 0;
 }
@@ -303,6 +332,15 @@ c.pagado_hoy = false;
 });
 
 localStorage.setItem("cartera", JSON.stringify(dataReset));
+
+ // =====================================
+// ACTUALIZAR COBRANZA PRIORITARIA
+// =====================================
+
+if(typeof cargarCobranzaPrioritaria === "function"){
+    cargarCobranzaPrioritaria();
+}
+ 
 // 🔥 MOSTRAR
 filtrarMora(0,1000);
 actualizarResumen();

@@ -5986,10 +5986,13 @@ document.getElementById(
 }
 
 .bono-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 50%;
+    width: 46px !important;
+    height: 46px !important;
+    max-width: 46px !important;
+    min-width: 46px !important;
+    object-fit: cover !important;
+    border-radius: 50% !important;
+    display: block !important;
 }
 
 .bono-info {

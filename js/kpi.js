@@ -6558,13 +6558,15 @@ if (
 
     };
 
-    lector.readAsArrayBuffer(archivo);
+        lector.readAsArrayBuffer(archivo);
 
 }
 
+// EXPONER FUNCIÓN PARA EL HTML
+window.cargarExcelKPI = cargarExcelKPI;
+
 // ======================================================
-// CARGAR METAS DE COBRANZA
-// ACTUALIZA EXCLUSIVAMENTE KPI COBRANZA SLOPEZ
+// DETALLE MORA POR PRODUCTO
 // ======================================================
 
 function cargarMetasCobranza(){

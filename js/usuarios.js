@@ -15,7 +15,10 @@ asesor = user.toLowerCase().trim();
 
 window.esAdmin = true;
 
-// cargarPerfilAsesor(asesor);
+// CARGAR PERFIL Y FOTO DEL ASESOR
+if (typeof cargarPerfilAsesor === "function") {
+    cargarPerfilAsesor(asesor);
+}
 
 loginDiv.style.display="none";
 dashboard.style.display="block";

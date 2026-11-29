@@ -3659,306 +3659,471 @@ function generarKpiReduccionMora31(){
         ? "#16A34A"
         : "#DC2626";
 
-    // ==========================================
-    // DISEÑO DEL NUEVO KPI
-    // ==========================================
+   // ==========================================
+// DISEÑO COMPACTO RESPONSIVE
+// CUADRO DIARIO DE REDUCCIÓN DE MORA
+// ==========================================
 
-    return `
+const dias = [
+    "LUNES",
+    "MARTES",
+    "MIÉRCOLES",
+    "JUEVES",
+    "VIERNES",
+    "SÁBADO"
+];
 
-    <div id="kpiReduccionMora31"
-        style="
-            margin-top:8px;
-            padding:12px;
-            background:#FFFFFF;
-            border:1px solid #DCE5ED;
-            border-radius:12px;
-            box-shadow:0 2px 5px rgba(0,0,0,.04);
+const diasCortos = [
+    "L",
+    "M",
+    "MI",
+    "J",
+    "V",
+    "S"
+];
+
+const registrosPorFecha = {};
+
+historial.forEach(r => {
+
+    if(r.usuario === USUARIO){
+
+        registrosPorFecha[r.fecha] = r.saldo;
+
+    }
+
+});
+
+// ==========================================
+// GENERAR FECHAS DE LA SEMANA
+// ==========================================
+
+const fechasSemana = [];
+
+for(let i = 0; i < 6; i++){
+
+    const fechaDia = new Date(lunes);
+
+    fechaDia.setDate(
+        lunes.getDate() + i
+    );
+
+    fechasSemana.push([
+        fechaDia.getFullYear(),
+        String(fechaDia.getMonth() + 1).padStart(2,"0"),
+        String(fechaDia.getDate()).padStart(2,"0")
+    ].join("-"));
+
+}
+
+// ==========================================
+// SALDO BASE DE LA SEMANA
+// ==========================================
+
+let saldoBaseSemana = saldoInicialSemana;
+
+// ==========================================
+// CALCULAR REDUCCIÓN POR DÍA
+// ==========================================
+
+const reduccionesDiarias = [];
+
+for(let i = 0; i < 6; i++){
+
+    const fechaDia = fechasSemana[i];
+
+    const saldoDia =
+        registrosPorFecha[fechaDia];
+
+    if(saldoDia === undefined){
+
+        reduccionesDiarias.push(null);
+
+        continue;
+
+    }
+
+    let saldoAnterior = null;
+
+    if(i === 0){
+
+        const registrosAnteriores = historial
+            .filter(r =>
+                r.usuario === USUARIO
+                && r.fecha < fechaLunes
+            )
+            .sort((a,b) =>
+                b.fecha.localeCompare(a.fecha)
+            );
+
+        if(registrosAnteriores.length){
+
+            saldoAnterior =
+                registrosAnteriores[0].saldo;
+
+        }else{
+
+            saldoAnterior = saldoDia;
+
+        }
+
+    }else{
+
+        saldoAnterior =
+            registrosPorFecha[fechasSemana[i - 1]];
+
+    }
+
+    if(saldoAnterior === undefined || saldoAnterior === null){
+
+        reduccionesDiarias.push(null);
+
+    }else{
+
+        reduccionesDiarias.push(
+            saldoAnterior - saldoDia
+        );
+
+    }
+
+}
+
+// ==========================================
+// FORMATO COMPACTO
+// ==========================================
+
+const formatoCompacto = valor => {
+
+    if(valor === null || valor === undefined){
+
+        return "—";
+
+    }
+
+    return Number(valor).toLocaleString("es-PE",{
+        minimumFractionDigits:0,
+        maximumFractionDigits:0
+    });
+
+};
+
+// ==========================================
+// GENERAR COLUMNAS DIARIAS
+// ==========================================
+
+let columnasDias = "";
+
+for(let i = 0; i < 6; i++){
+
+    const valor = reduccionesDiarias[i];
+
+    const color =
+        valor === null
+        ? "#64748B"
+        : valor >= 0
+        ? "#15803D"
+        : "#DC2626";
+
+    columnasDias += `
+
+        <td style="
+            text-align:center;
+            color:${color};
+            font-weight:700;
+        ">
+            ${valor === null
+                ? "—"
+                : formatoCompacto(valor)
+            }
+        </td>
+
+    `;
+
+}
+
+// ==========================================
+// TABLA KPI
+// ==========================================
+
+return `
+
+<div id="kpiReduccionMora31"
+style="
+    width:100%;
+    margin-top:8px;
+    background:#FFFFFF;
+    border:1px solid #D8E3EF;
+    border-radius:8px;
+    overflow:hidden;
+    box-sizing:border-box;
+">
+
+    <div style="
+        padding:8px 10px;
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        flex-wrap:wrap;
+        gap:5px;
+    ">
+
+        <div style="
+            font-size:13px;
+            font-weight:800;
+            color:#173F67;
+        ">
+            📉 REDUCCIÓN DE MORA 31+
+        </div>
+
+        <div style="
+            font-size:9px;
+            color:#64748B;
+        ">
+            SLOPEZ · CARTERA ASIGNADA
+        </div>
+
+    </div>
+
+    <div style="
+        width:100%;
+        overflow-x:auto;
+        -webkit-overflow-scrolling:touch;
+    ">
+
+        <table style="
             width:100%;
-            box-sizing:border-box;
+            min-width:620px;
+            border-collapse:collapse;
+            font-size:10px;
         ">
+
+            <thead>
+
+                <tr style="
+                    background:#28577D;
+                    color:#FFFFFF;
+                ">
+
+                    <th style="padding:6px 4px;">
+                        ASESOR
+                    </th>
+
+                    <th style="padding:6px 4px;">
+                        SALDO INICIAL
+                    </th>
+
+                    ${dias.map((d,i) => `
+                        <th style="
+                            padding:5px 3px;
+                            min-width:45px;
+                        ">
+                            <span class="kpi-mora-dia-largo">
+                                ${d}
+                            </span>
+
+                            <span class="kpi-mora-dia-corto">
+                                ${diasCortos[i]}
+                            </span>
+                        </th>
+                    `).join("")}
+
+                    <th style="
+                        padding:6px 4px;
+                        background:#1D466A;
+                    ">
+                        TOTAL
+                    </th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <tr style="
+                    background:#FFFFFF;
+                    color:#173F67;
+                ">
+
+                    <td style="
+                        padding:7px 4px;
+                        text-align:center;
+                        font-weight:800;
+                        border:1px solid #D6E1EC;
+                    ">
+                        SLOPEZ
+                    </td>
+
+                    <td style="
+                        padding:7px 4px;
+                        text-align:center;
+                        font-weight:700;
+                        border:1px solid #D6E1EC;
+                    ">
+                        ${formatoCompacto(saldoBaseSemana)}
+                    </td>
+
+                    ${columnasDias}
+
+                    <td style="
+                        padding:7px 4px;
+                        text-align:center;
+                        font-weight:800;
+                        background:#E8F0FA;
+                        border:1px solid #D6E1EC;
+                        color:${reduccionSemanal >= 0
+                            ? "#15803D"
+                            : "#DC2626"};
+                    ">
+                        ${formatoCompacto(reduccionSemanal)}
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <div style="
+        display:grid;
+        grid-template-columns:repeat(4,minmax(0,1fr));
+        gap:3px;
+        padding:6px;
+        background:#F3F6FA;
+        border-top:1px solid #D6E1EC;
+    ">
 
         <div style="
-            display:flex;
-            justify-content:space-between;
-            align-items:center;
-            flex-wrap:wrap;
-            gap:8px;
-            margin-bottom:12px;
-        ">
-
-            <div>
-
-                <h2 style="
-                    margin:0;
-                    color:#153F63;
-                    font-size:15px;
-                    font-weight:800;
-                ">
-                    📉 KPI REDUCCIÓN DE MORA 31+
-                </h2>
-
-                <div style="
-                    font-size:10px;
-                    color:#64748B;
-                    margin-top:3px;
-                ">
-                    Usuario: ${USUARIO}
-                    · Exclusivamente cartera asignada
-                </div>
-
-            </div>
-
-            <span style="
-                background:#FEE2E2;
-                color:#B91C1C;
-                padding:5px 10px;
-                border-radius:20px;
-                font-size:10px;
-                font-weight:700;
-            ">
-                🔴 CARTERA 31+
-            </span>
-
-        </div>
-
-        <div style="
-            display:grid;
-            grid-template-columns:repeat(2,minmax(0,1fr));
-            gap:7px;
+            text-align:center;
+            padding:4px 2px;
         ">
 
             <div style="
-                background:#EFF6FF;
-                border:1px solid #DBEAFE;
-                padding:10px;
-                border-radius:8px;
+                font-size:8px;
+                color:#64748B;
             ">
-
-                <div style="font-size:10px;color:#64748B">
-                    🎯 Meta mensual
-                </div>
-
-                <div style="
-                    font-size:17px;
-                    font-weight:800;
-                    color:#1D4ED8;
-                    margin-top:4px;
-                ">
-                    ${moneda(META_MENSUAL)}
-                </div>
-
-            </div>
-
-            <div style="
-                background:#F0FDF4;
-                border:1px solid #DCFCE7;
-                padding:10px;
-                border-radius:8px;
-            ">
-
-                <div style="font-size:10px;color:#64748B">
-                    📉 Reducción mensual
-                </div>
-
-                <div style="
-                    font-size:17px;
-                    font-weight:800;
-                    color:${colorMensual};
-                    margin-top:4px;
-                ">
-                    ${moneda(reduccionMensual)}
-                </div>
-
-            </div>
-
-            <div style="
-                background:#FFF7ED;
-                border:1px solid #FED7AA;
-                padding:10px;
-                border-radius:8px;
-            ">
-
-                <div style="font-size:10px;color:#64748B">
-                    🔴 Saldo actual mora 31+
-                </div>
-
-                <div style="
-                    font-size:17px;
-                    font-weight:800;
-                    color:#C2410C;
-                    margin-top:4px;
-                ">
-                    ${moneda(saldoActual)}
-                </div>
-
-            </div>
-
-            <div style="
-                background:#F5F3FF;
-                border:1px solid #DDD6FE;
-                padding:10px;
-                border-radius:8px;
-            ">
-
-                <div style="font-size:10px;color:#64748B">
-                    📊 Cumplimiento mensual
-                </div>
-
-                <div style="
-                    font-size:17px;
-                    font-weight:800;
-                    color:${colorMensual};
-                    margin-top:4px;
-                ">
-                    ${cumplimientoMensual.toFixed(1)}%
-                </div>
-
-            </div>
-
-        </div>
-
-        <div style="
-            margin-top:12px;
-            background:#F8FAFC;
-            border:1px solid #E2E8F0;
-            border-radius:8px;
-            padding:10px;
-        ">
-
-            <div style="
-                font-size:12px;
-                font-weight:800;
-                color:#153F63;
-                margin-bottom:8px;
-            ">
-                📅 CONTROL SEMANAL
-            </div>
-
-            <div style="
-                display:grid;
-                grid-template-columns:repeat(2,minmax(0,1fr));
-                gap:7px;
-            ">
-
-                <div>
-
-                    <div style="
-                        font-size:10px;
-                        color:#64748B;
-                    ">
-                        Meta semanal
-                    </div>
-
-                    <strong style="
-                        color:#1D4ED8;
-                        font-size:14px;
-                    ">
-                        ${moneda(META_SEMANAL)}
-                    </strong>
-
-                </div>
-
-                <div>
-
-                    <div style="
-                        font-size:10px;
-                        color:#64748B;
-                    ">
-                        Reducción semanal
-                    </div>
-
-                    <strong style="
-                        color:${colorSemanal};
-                        font-size:14px;
-                    ">
-                        ${moneda(reduccionSemanal)}
-                    </strong>
-
-                </div>
-
-                <div>
-
-                    <div style="
-                        font-size:10px;
-                        color:#64748B;
-                    ">
-                        Cumplimiento semanal
-                    </div>
-
-                    <strong style="
-                        color:${colorSemanal};
-                        font-size:14px;
-                    ">
-                        ${cumplimientoSemanal.toFixed(1)}%
-                    </strong>
-
-                </div>
-
-                <div>
-
-                    <div style="
-                        font-size:10px;
-                        color:#64748B;
-                    ">
-                        🏆 Bono semanal
-                    </div>
-
-                    <strong style="
-                        color:${bonoSemana > 0 ? "#16A34A" : "#64748B"};
-                        font-size:14px;
-                    ">
-                        ${moneda(bonoSemana)}
-                    </strong>
-
-                </div>
-
-            </div>
-
-        </div>
-
-        <div style="
-            margin-top:8px;
-            padding:9px;
-            background:${bonoMes > 0 ? "#DCFCE7" : "#F8FAFC"};
-            border:1px solid ${bonoMes > 0 ? "#86EFAC" : "#E2E8F0"};
-            border-radius:8px;
-            display:flex;
-            justify-content:space-between;
-            align-items:center;
-            gap:8px;
-        ">
-
-            <div style="
-                font-size:11px;
-                font-weight:700;
-                color:#334155;
-            ">
-                🏆 BONO MENSUAL
+                META
             </div>
 
             <strong style="
-                font-size:15px;
-                color:${bonoMes > 0 ? "#15803D" : "#64748B"};
+                font-size:10px;
+                color:#1D4ED8;
             ">
-                ${moneda(bonoMes)}
+                ${formatoCompacto(META_SEMANAL)}
             </strong>
 
         </div>
 
         <div style="
-            margin-top:8px;
-            font-size:9px;
-            color:#64748B;
+            text-align:center;
+            padding:4px 2px;
         ">
-            📌 Datos exclusivos de SLOPEZ ·
-            Cartera con 31 días de atraso a más.
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                REDUCCIÓN
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:${colorSemanal};
+            ">
+                ${formatoCompacto(reduccionSemanal)}
+            </strong>
+
+        </div>
+
+        <div style="
+            text-align:center;
+            padding:4px 2px;
+        ">
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                CUMPLIMIENTO
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:${colorSemanal};
+            ">
+                ${cumplimientoSemanal.toFixed(0)}%
+            </strong>
+
+        </div>
+
+        <div style="
+            text-align:center;
+            padding:4px 2px;
+        ">
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                BONO
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:${bonoSemana > 0
+                    ? "#15803D"
+                    : "#64748B"};
+            ">
+                S/${formatoCompacto(bonoSemana)}
+            </strong>
+
         </div>
 
     </div>
 
-    `;
+</div>
+
+<style>
+
+#kpiReduccionMora31 .kpi-mora-dia-corto{
+    display:none;
+}
+
+@media(max-width:600px){
+
+    #kpiReduccionMora31{
+        font-size:9px !important;
+    }
+
+    #kpiReduccionMora31 .kpi-mora-dia-largo{
+        display:none;
+    }
+
+    #kpiReduccionMora31 .kpi-mora-dia-corto{
+        display:inline;
+    }
+
+    #kpiReduccionMora31 table{
+        min-width:520px !important;
+        font-size:9px !important;
+    }
+
+    #kpiReduccionMora31 th,
+    #kpiReduccionMora31 td{
+        padding:4px 2px !important;
+    }
+
+    #kpiReduccionMora31 > div:first-child{
+        padding:6px 8px !important;
+    }
 
 }
+
+</style>
+
+`;
 // ======================================================
 // HISTÓRICO MENSUAL KPI CREDICOMPANY
 // ======================================================

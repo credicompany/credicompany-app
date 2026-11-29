@@ -300,7 +300,6 @@ if(key === "cuotasporpagar" ||
 if(key.includes("telefono") || key.includes("celular")) obj.celular=val;
 if(key.includes("producto")) obj.producto=val;
 
-}
 // DIRECCION TITULAR
 if(
    key.includes("direccion") &&

@@ -87,12 +87,14 @@ function generarTarjetasAsesores(produccion){
 
     const asesores = usuarios.filter(u => {
 
-        const nombre = normalizar(
-            u.user || u.usuario || u.nombre || ""
-        );
+    const nombre = normalizar(
+        u.user || u.usuario || u.nombre || ""
+    );
 
-        return nombre && nombre !== "ADMIN";
-    });
+    return nombre &&
+           nombre !== "ADMIN" &&
+           nombre !== "SLOPEZ";
+});
 
     const html = asesores.map(usuario => {
 
@@ -2442,7 +2444,6 @@ S/${Math.round(totalMoraAgosto1Mas).toLocaleString("es-PE")}
 // CUADRO DE DESEMBOLSOS POR ASESOR
 // ======================================================
 
-resumen += generarTarjetasAsesores(jsonGeneral);
 resumen += generarCuadroDesembolsosAsesor(jsonGeneral);
 // ======================================================
 // KPI DE COBRANZA SLOPEZ

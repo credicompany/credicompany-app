@@ -1915,13 +1915,18 @@ let cantidadTemAgosto = 0;
         .trim()
         .toUpperCase();
 
-    const metasValidas = metas.filter(meta =>
-        normalizarAsesor(
-            meta["Asesor (A)"] ||
-            meta["ASESOR"] ||
-            ""
-        ) !== ""
+   const metasValidas = metas.filter(meta => {
+
+    const nombreAsesor = normalizarAsesor(
+        meta["Asesor (A)"] ||
+        meta["ASESOR"] ||
+        ""
     );
+
+    return nombreAsesor !== "" &&
+           nombreAsesor !== "SLOPEZ";
+
+});
 
     console.log("📊 METAS VÁLIDAS PARA TABLA:",metasValidas);
     console.log("📊 CANTIDAD DE ASESORES EN TABLA:",metasValidas.length);

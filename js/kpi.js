@@ -85,17 +85,60 @@ function generarTarjetasAsesores(produccion){
     const mesActual = ahora.getMonth();
     const anioActual = ahora.getFullYear();
 
-    const asesores = usuarios
-    .filter(u => {
+   const asesores = usuarios
+.filter(u => {
+
+    const nombre = normalizar(
+        u.user || u.usuario || u.nombre || ""
+    );
+
+    return nombre &&
+           nombre !== "ADMIN" &&
+           nombre !== "SLOPEZ";
+})
+.sort((a, b) => {
+
+    function produccionAsesor(usuario){
 
         const nombre = normalizar(
-            u.user || u.usuario || u.nombre || ""
+            usuario.user ||
+            usuario.usuario ||
+            usuario.nombre ||
+            ""
         );
 
-        return nombre &&
-               nombre !== "ADMIN" &&
-               nombre !== "SLOPEZ";
-    })
+        return (produccion || []).reduce((total, fila) => {
+
+            const asesorFila = normalizar(
+                fila["Asesor(a)"] ||
+                fila["Asesor"] ||
+                ""
+            );
+
+            if(asesorFila !== nombre) return total;
+
+            const fecha = fechaExcel(
+                fila["Fecha Desembolso"]
+            );
+
+            if(
+                !fecha ||
+                fecha.getMonth() !== mesActual ||
+                fecha.getFullYear() !== anioActual
+            ){
+                return total;
+            }
+
+            return total + numero(
+                fila["Monto Otorgado"]
+            );
+
+        }, 0);
+    }
+
+    return produccionAsesor(b) -
+           produccionAsesor(a);
+});
     .sort((a, b) => {
 
         const calcularProduccion = usuario => {

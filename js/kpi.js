@@ -16,6 +16,335 @@
 // ======================================================
 // KPI GERENCIAL
 // ======================================================
+// ==========================================
+// TARJETAS DE ASESORES CON FOTO Y METAS
+// ==========================================
+
+function generarTarjetasAsesores(produccion){
+
+    const usuarios = JSON.parse(
+        localStorage.getItem("usuarios") || "[]"
+    );
+
+    const metas = JSON.parse(
+        localStorage.getItem("metasKPI") || "[]"
+    );
+
+    const normalizar = texto => String(texto || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, "")
+        .trim()
+        .toUpperCase();
+
+    const numero = valor => {
+        if(typeof valor === "number") return valor;
+
+        return Number(
+            String(valor || "")
+                .replace(/S\/?/gi, "")
+                .replace(/,/g, "")
+                .trim()
+        ) || 0;
+    };
+
+    const fechaExcel = valor => {
+
+        if(valor instanceof Date){
+            return valor;
+        }
+
+        if(typeof valor === "number"){
+            return new Date(
+                (valor - 25569) * 86400000
+            );
+        }
+
+        const texto = String(valor || "").trim();
+
+        const partes = texto.match(
+            /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+        );
+
+        if(partes){
+            return new Date(
+                Number(partes[3]),
+                Number(partes[2]) - 1,
+                Number(partes[1])
+            );
+        }
+
+        const fecha = new Date(texto);
+
+        return isNaN(fecha.getTime())
+            ? null
+            : fecha;
+    };
+
+    const ahora = new Date();
+    const mesActual = ahora.getMonth();
+    const anioActual = ahora.getFullYear();
+
+    const asesores = usuarios.filter(u => {
+
+        const nombre = normalizar(
+            u.user || u.usuario || u.nombre || ""
+        );
+
+        return nombre && nombre !== "ADMIN";
+    });
+
+    const html = asesores.map(usuario => {
+
+        const nombre =
+            usuario.user ||
+            usuario.usuario ||
+            usuario.nombre ||
+            "";
+
+        const llave = normalizar(nombre);
+
+        const foto = usuario.foto || "";
+
+        const metaAsesor = metas.find(m => {
+
+            const nombreMeta = normalizar(
+                m["Asesor (A)"] ||
+                m["ASESOR"] ||
+                m["Asesor"] ||
+                ""
+            );
+
+            return nombreMeta === llave;
+        }) || {};
+
+        // Buscar automáticamente columna de META COLOCACIÓN
+        const columnaMeta = Object.keys(metaAsesor).find(col => {
+
+            const clave = normalizar(col);
+
+            return clave.includes("META") &&
+                   clave.includes("COLOC");
+        });
+
+        const metaColocacion = columnaMeta
+            ? numero(metaAsesor[columnaMeta])
+            : 0;
+
+        // Producción del asesor en el mes actual
+        const avance = (produccion || []).reduce((total, fila) => {
+
+            const asesorFila = normalizar(
+                fila["Asesor(a)"] ||
+                fila["Asesor"] ||
+                ""
+            );
+
+            if(asesorFila !== llave) return total;
+
+            const fecha = fechaExcel(
+                fila["Fecha Desembolso"]
+            );
+
+            if(
+                !fecha ||
+                fecha.getMonth() !== mesActual ||
+                fecha.getFullYear() !== anioActual
+            ){
+                return total;
+            }
+
+            return total + numero(
+                fila["Monto Otorgado"]
+            );
+
+        }, 0);
+
+        const porcentaje = metaColocacion > 0
+            ? Math.min((avance / metaColocacion) * 100, 100)
+            : 0;
+
+        const iniciales = nombre
+            .split(/\s+/)
+            .map(p => p.charAt(0))
+            .join("")
+            .substring(0, 2)
+            .toUpperCase();
+
+        return `
+        <div class="tarjeta-meta-asesor">
+
+            <div class="tarjeta-meta-foto">
+                ${
+                    foto
+                    ? `<img src="${foto}"
+                         alt="${nombre}"
+                         onerror="this.style.display='none'">`
+                    : iniciales
+                }
+            </div>
+
+            <div class="tarjeta-meta-info">
+
+                <div class="tarjeta-meta-nombre">
+                    ${nombre}
+                </div>
+
+                <div class="tarjeta-meta-avance">
+                    S/ ${avance.toLocaleString("es-PE",{
+                        minimumFractionDigits:2
+                    })}
+                </div>
+
+                <div class="tarjeta-meta-meta">
+                    Meta: S/ ${metaColocacion.toLocaleString("es-PE")}
+                </div>
+
+                <div class="tarjeta-meta-barra">
+                    <div style="
+                        width:${porcentaje}%;
+                        background:${porcentaje >= 100 ? "#16A34A" : "#2563EB"};
+                    "></div>
+                </div>
+
+                <div class="tarjeta-meta-porcentaje">
+                    ${porcentaje.toFixed(1)}% de cumplimiento
+                </div>
+
+            </div>
+
+        </div>
+        `;
+
+    }).join("");
+
+    return `
+    <div id="tarjetasMetasAsesores">
+
+        <style>
+
+        #tarjetasMetasAsesores{
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+            gap:10px;
+            margin-bottom:12px;
+        }
+
+        .tarjeta-meta-asesor{
+            display:flex;
+            align-items:center;
+            gap:10px;
+            padding:10px;
+            background:#FFFFFF;
+            border:1px solid #DCE5ED;
+            border-radius:12px;
+            box-shadow:0 2px 6px rgba(18,63,99,.06);
+        }
+
+        .tarjeta-meta-foto{
+            width:55px;
+            height:55px;
+            min-width:55px;
+            border-radius:50%;
+            overflow:hidden;
+            background:#123F63;
+            color:white;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            font-weight:bold;
+            font-size:18px;
+        }
+
+        .tarjeta-meta-foto img{
+            width:100%;
+            height:100%;
+            object-fit:cover;
+        }
+
+        .tarjeta-meta-info{
+            flex:1;
+            min-width:0;
+        }
+
+        .tarjeta-meta-nombre{
+            font-size:12px;
+            font-weight:800;
+            color:#123F63;
+        }
+
+        .tarjeta-meta-avance{
+            font-size:17px;
+            font-weight:900;
+            color:#159447;
+            margin-top:3px;
+        }
+
+        .tarjeta-meta-meta{
+            font-size:10px;
+            color:#64748B;
+        }
+
+        .tarjeta-meta-barra{
+            height:6px;
+            background:#E5E7EB;
+            border-radius:10px;
+            overflow:hidden;
+            margin-top:6px;
+        }
+
+        .tarjeta-meta-barra div{
+            height:100%;
+            border-radius:10px;
+        }
+
+        .tarjeta-meta-porcentaje{
+            font-size:9px;
+            color:#64748B;
+            margin-top:3px;
+        }
+
+        @media(max-width:600px){
+
+            #tarjetasMetasAsesores{
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:6px;
+            }
+
+            .tarjeta-meta-asesor{
+                padding:6px;
+                gap:6px;
+            }
+
+            .tarjeta-meta-foto{
+                width:38px;
+                height:38px;
+                min-width:38px;
+                font-size:13px;
+            }
+
+            .tarjeta-meta-nombre{
+                font-size:10px;
+            }
+
+            .tarjeta-meta-avance{
+                font-size:13px;
+            }
+
+            .tarjeta-meta-meta{
+                font-size:8px;
+            }
+
+        }
+
+        </style>
+
+        ${html}
+
+    </div>
+    `;
+}
+
 function generarKPI(json){
     let rankingKPIHTML = localStorage.getItem("rankingKPIHTML") || "";
 
@@ -873,6 +1202,9 @@ margin-top:4px;
 `;
 
 }
+
+    // TARJETAS FOTOGRÁFICAS DE ASESORES
+resumen += generarTarjetasAsesores(jsonGeneral);
    resumen += `
 
    <style>
@@ -2110,8 +2442,8 @@ S/${Math.round(totalMoraAgosto1Mas).toLocaleString("es-PE")}
 // CUADRO DE DESEMBOLSOS POR ASESOR
 // ======================================================
 
+resumen += generarTarjetasAsesores(jsonGeneral);
 resumen += generarCuadroDesembolsosAsesor(jsonGeneral);
-
 // ======================================================
 // KPI DE COBRANZA SLOPEZ
 // BLOQUE INDEPENDIENTE

@@ -6565,6 +6565,8 @@ if (
 
 }
 
+window.cargarExcelKPI = cargarExcelKPI;
+
 // EXPONER FUNCIÓN PARA EL HTML
 window.cargarExcelKPI = cargarExcelKPI;
 

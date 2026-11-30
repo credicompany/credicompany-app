@@ -7250,14 +7250,7 @@ function generarCuadroDesembolsosAsesor(produccion) {
         return mostrarAviso("No se encontraron registros con fecha, asesor y cliente válidos.");
 
     }
-
- 
-
-    // ==========================================
-// SEMANA ACTUAL AUTOMÁTICA SEGÚN LA FECHA DEL SISTEMA
-// ==========================================
-
-const ahora = new Date();
+   const ahora = new Date();
 
 const inicioSemana = new Date(Date.UTC(
     ahora.getFullYear(),
@@ -7265,7 +7258,7 @@ const inicioSemana = new Date(Date.UTC(
     ahora.getDate()
 ));
 
-const diaSemana = inicioSemana.getUTCDay(); // domingo=0, lunes=1
+const diaSemana = inicioSemana.getUTCDay();
 
 const retroceso = diaSemana === 0 ? 6 : diaSemana - 1;
 
@@ -7274,16 +7267,6 @@ inicioSemana.setUTCDate(
 );
 
 inicioSemana.setUTCHours(0, 0, 0, 0);
-    
-
-    const diaSemana = inicioSemana.getUTCDay(); // domingo=0, lunes=1
-
-    const retroceso = diaSemana === 0 ? 6 : diaSemana - 1;
-
-    inicioSemana.setUTCDate(inicioSemana.getUTCDate() - retroceso);
-
-    inicioSemana.setUTCHours(0, 0, 0, 0);
-
  
 
     const dias = [];
@@ -7297,9 +7280,6 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
         dias.push(fecha);
 
     }
-
- 
-
     const fechaFinSemana = dias[5];
 
     const claveFecha = fecha => [
@@ -7321,9 +7301,6 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
         claveFecha(r.fecha) <= claveFecha(fechaFinSemana)
 
     );
-
- 
-
     const nombresDias = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
 
     const fechaCorta = fecha => `${String(fecha.getUTCDate()).padStart(2, "0")}/${String(fecha.getUTCMonth() + 1).padStart(2, "0")}`;

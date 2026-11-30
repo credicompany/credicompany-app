@@ -7251,21 +7251,28 @@ function generarCuadroDesembolsosAsesor(produccion) {
 
  
 
-    // La semana mostrada es la semana calendario (lunes-sabado)
+    // ==========================================
+// SEMANA ACTUAL AUTOMÁTICA SEGÚN LA FECHA DEL SISTEMA
+// ==========================================
 
-    // que contiene la fecha mas reciente disponible en la data.
+const ahora = new Date();
 
-    const fechaMasReciente = registros.reduce(
+const inicioSemana = new Date(Date.UTC(
+    ahora.getFullYear(),
+    ahora.getMonth(),
+    ahora.getDate()
+));
 
-        (max, r) => !max || r.fecha > max ? r.fecha : max,
+const diaSemana = inicioSemana.getUTCDay(); // domingo=0, lunes=1
 
-        null
+const retroceso = diaSemana === 0 ? 6 : diaSemana - 1;
 
-    );
+inicioSemana.setUTCDate(
+    inicioSemana.getUTCDate() - retroceso
+);
 
- 
-
-    const inicioSemana = new Date(fechaMasReciente);
+inicioSemana.setUTCHours(0, 0, 0, 0);
+    
 
     const diaSemana = inicioSemana.getUTCDay(); // domingo=0, lunes=1
 

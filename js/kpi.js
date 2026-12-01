@@ -20,6 +20,9 @@
 // TARJETAS DE ASESORES CON FOTO Y METAS
 // ==========================================
 
+// REEMPLAZO COMPLETO DE generarTarjetasAsesores(produccion)
+// Periodo calculado desde la fecha más reciente de la Data de Producción.
+//
 function generarTarjetasAsesores(produccion){
 
     const usuarios = JSON.parse(
@@ -81,9 +84,29 @@ function generarTarjetasAsesores(produccion){
             : fecha;
     };
 
+    // Las tarjetas deben usar el mismo periodo que el KPI principal:
+    // el mes/año de la fecha más reciente de la producción cargada.
+    let fechaReferencia = null;
+
+    (produccion || []).forEach(fila => {
+        const fecha = fechaExcel(
+            fila["Fecha Desembolso"] ||
+            fila["Fecha de Desembolso"] ||
+            fila["Fecha desembolso"]
+        );
+        if(fecha && !isNaN(fecha.getTime()) &&
+           (!fechaReferencia || fecha > fechaReferencia)){
+            fechaReferencia = fecha;
+        }
+    });
+
     const ahora = new Date();
-    const mesActual = ahora.getMonth();
-    const anioActual = ahora.getFullYear();
+    const mesActual = fechaReferencia
+        ? fechaReferencia.getMonth()
+        : ahora.getMonth();
+    const anioActual = fechaReferencia
+        ? fechaReferencia.getFullYear()
+        : ahora.getFullYear();
 
    const asesores = usuarios
 .filter(u => {
@@ -111,14 +134,19 @@ function generarTarjetasAsesores(produccion){
 
             const asesorFila = normalizar(
                 fila["Asesor(a)"] ||
+                fila["Asesor (A)"] ||
                 fila["Asesor"] ||
+                fila["Asesor de crédito"] ||
+                fila["Asesor de Credito"] ||
                 ""
             );
 
             if(asesorFila !== nombre) return total;
 
             const fecha = fechaExcel(
-                fila["Fecha Desembolso"]
+                fila["Fecha Desembolso"] ||
+                fila["Fecha de Desembolso"] ||
+                fila["Fecha desembolso"]
             );
 
             if(
@@ -130,7 +158,10 @@ function generarTarjetasAsesores(produccion){
             }
 
             return total + numero(
-                fila["Monto Otorgado"]
+                fila["Monto Otorgado"] ||
+                fila["Monto Desembolsado"] ||
+                fila["Total Desembolsado"] ||
+                fila["Monto"]
             );
 
         }, 0);
@@ -182,14 +213,19 @@ function generarTarjetasAsesores(produccion){
 
             const asesorFila = normalizar(
                 fila["Asesor(a)"] ||
+                fila["Asesor (A)"] ||
                 fila["Asesor"] ||
+                fila["Asesor de crédito"] ||
+                fila["Asesor de Credito"] ||
                 ""
             );
 
             if(asesorFila !== llave) return total;
 
             const fecha = fechaExcel(
-                fila["Fecha Desembolso"]
+                fila["Fecha Desembolso"] ||
+                fila["Fecha de Desembolso"] ||
+                fila["Fecha desembolso"]
             );
 
             if(
@@ -201,7 +237,10 @@ function generarTarjetasAsesores(produccion){
             }
 
             return total + numero(
-                fila["Monto Otorgado"]
+                fila["Monto Otorgado"] ||
+                fila["Monto Desembolsado"] ||
+                fila["Total Desembolsado"] ||
+                fila["Monto"]
             );
 
         }, 0);

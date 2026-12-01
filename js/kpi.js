@@ -1720,7 +1720,9 @@ cursor:pointer;
     META<br>COLOCACIÓN
 </th>
 <th>AVANCE</th>
-<th>% AVANCE</th>
+<th style="white-space:normal; line-height:1.1;">
+    %<br>AVANCE
+</th>
 <th style="min-width:75px; white-space:normal; line-height:1.1;">
     META<br>OPERACIONES
 </th>

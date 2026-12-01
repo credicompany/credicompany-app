@@ -8323,3 +8323,8 @@ window.cargarMetasKPI = cargarMetasKPI;
 window.cargarExcelKPI = cargarExcelKPI;
 window.cargarMetasCobranza = cargarMetasCobranza;
 
+console.log("✅ FUNCIONES KPI EXPUESTAS:", {
+    cargarMetasKPI: typeof window.cargarMetasKPI,
+    cargarExcelKPI: typeof window.cargarExcelKPI,
+    cargarMetasCobranza: typeof window.cargarMetasCobranza
+});

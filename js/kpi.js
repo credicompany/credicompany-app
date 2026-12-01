@@ -3027,7 +3027,6 @@ if(!window.__kpiMorososModalRefreshListener){
         }
     });
 }
-=
 // KPI DE COBRANZA - SLOPEZ
 // SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS
 // ======================================================

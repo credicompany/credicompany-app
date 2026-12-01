@@ -6858,16 +6858,17 @@ window.cargarExcelKPI = cargarExcelKPI;
 window.cargarExcelKPI = cargarExcelKPI;
 
 // ======================================================
-// DETALLE MORA POR PRODUCTO
+// CARGAR METAS DE COBRANZA
+// ADAPTADO A METAS.COBRANZAS.xlsx
 // ======================================================
 
 function cargarMetasCobranza(){
 
     const input = document.getElementById("excelMetasCobranza");
-    const archivo = input.files[0];
+    const archivo = input?.files?.[0];
 
     if(!archivo){
-        alert("Seleccione el archivo de metas de cobranza.");
+        alert("Seleccione el Excel de metas de cobranza.");
         return;
     }
 
@@ -6877,241 +6878,236 @@ function cargarMetasCobranza(){
 
         try{
 
-            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(
+                new Uint8Array(e.target.result),
+                {type:"array"}
+            );
 
-            const wb = XLSX.read(data,{
-                type:"array"
-            });
+            const hoja = workbook.Sheets[workbook.SheetNames[0]];
 
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-
-            const matriz = XLSX.utils.sheet_to_json(
+            const filas = XLSX.utils.sheet_to_json(
                 hoja,
                 {
                     header:1,
-                    defval:"",
-                    raw:true
+                    defval:""
                 }
             );
 
-            // ==========================================
+            // ==================================================
             // NORMALIZAR ENCABEZADOS
-            // ==========================================
+            // ==================================================
 
-            const normalizar = texto => {
+            const normalizar = texto => String(texto || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g,"")
+                .replace(/\s+/g," ")
+                .trim()
+                .toUpperCase();
 
-                return String(texto || "")
-                    .normalize("NFD")
-                    .replace(/[\u0300-\u036f]/g,"")
-                    .replace(/\s+/g," ")
-                    .trim()
-                    .toUpperCase();
+            const convertirNumero = valor => {
+
+                if(typeof valor === "number"){
+                    return valor;
+                }
+
+                return Number(
+                    String(valor || "0")
+                    .replace(/[S\/\s]/gi,"")
+                    .replace(/,/g,"")
+                ) || 0;
 
             };
 
-            // ==========================================
-// DETECTAR ENCABEZADOS DEL EXCEL REAL
-// ==========================================
+            // ==================================================
+            // DETECTAR ENCABEZADOS REALES
+            // ==================================================
 
-let filaEncabezado = -1;
+            let filaCabecera = -1;
+            let columnas = {};
 
-let columnas = {};
+            for(let i = 0; i < filas.length; i++){
 
-for(let i = 0; i < Math.min(matriz.length,30); i++){
+                const encabezados = filas[i].map(normalizar);
 
-    const fila = matriz[i].map(normalizar);
-
-    const idxUsuario = fila.findIndex(v =>
-        v.includes("COBRADOR") ||
-        v === "USUARIO" ||
-        v === "ASESOR"
-    );
-
-    const idxMetaSaldo = fila.findIndex(v =>
-        v.includes("REDUCCION SALDO VENCIDO") ||
-        v.includes("META REDUCCION SALDO")
-    );
-
-    const idxMetaOperaciones = fila.findIndex(v =>
-        v.includes("REDUCCION OPERACIONES VENCIDAS") ||
-        v.includes("META REDUCCION OPERACIONES")
-    );
-
-    const idxSaldoInicial = fila.findIndex(v =>
-        v.includes("MORA OCTUBRE") ||
-        v.includes("SALDO INICIAL")
-    );
-
-    const idxOperacionesIniciales = fila.findIndex(v =>
-        v.includes("CLIENTES OCTUBRE") ||
-        v.includes("OPERACIONES INICIALES")
-    );
-
-    if(
-        idxUsuario !== -1 &&
-        idxMetaSaldo !== -1 &&
-        idxMetaOperaciones !== -1 &&
-        idxSaldoInicial !== -1 &&
-        idxOperacionesIniciales !== -1
-    ){
-
-        filaEncabezado = i;
-
-        columnas = {
-            usuario:idxUsuario,
-            metaSaldo:idxMetaSaldo,
-            metaOperaciones:idxMetaOperaciones,
-            saldoInicial:idxSaldoInicial,
-            operacionesIniciales:idxOperacionesIniciales
-        };
-
-        break;
-    }
-}
-
-if(filaEncabezado === -1){
-
-    alert(
-        "❌ No se reconocieron los encabezados del Excel de metas de cobranza."
-    );
-
-    console.error("ENCABEZADOS:",matriz);
-
-    return;
-}
-
-// ==========================================
-// LEER FILAS DIRECTAMENTE POR POSICIÓN
-// ==========================================
-
-const metas = [];
-
-for(let i = filaEncabezado + 1; i < matriz.length; i++){
-
-    const fila = matriz[i];
-
-    const usuario = String(
-        fila[columnas.usuario] || ""
-    ).trim().toUpperCase();
-
-    if(!usuario){
-        continue;
-    }
-
-    const numero = valor => {
-
-        if(valor == null || valor === ""){
-            return 0;
-        }
-
-        return Number(
-            String(valor)
-                .replace(/,/g,"")
-                .replace(/S\/?/gi,"")
-                .trim()
-        ) || 0;
-    };
-
-    metas.push({
-
-        "Usuario":usuario,
-
-        "Meta Reduccion Saldo":
-            numero(fila[columnas.metaSaldo]),
-
-        "Meta Reduccion Operaciones":
-            numero(fila[columnas.metaOperaciones]),
-
-        "Saldo Inicial":
-            numero(fila[columnas.saldoInicial]),
-
-        "Operaciones Iniciales":
-            numero(fila[columnas.operacionesIniciales])
-
-    });
-}
-
-            // ==========================================
-            // VALIDAR USUARIO SLOPEZ
-            // ==========================================
-
-            const metaSLOPEZ = metas.find(m =>
-                m["Usuario"] === "SLOPEZ"
-            );
-
-            if(!metaSLOPEZ){
-
-                alert(
-                    "❌ El archivo no contiene metas para SLOPEZ."
+                const idxCobrador = encabezados.findIndex(v =>
+                    v.includes("COBRADOR")
                 );
 
-                console.error("METAS LEÍDAS:",metas);
+                const idxMetaSaldo = encabezados.findIndex(v =>
+                    v.includes("REDUCCION SALDO VENCIDO")
+                );
+
+                const idxMetaOperaciones = encabezados.findIndex(v =>
+                    v.includes("REDUCCION OPERACIONES VENCIDAS")
+                );
+
+                const idxMora = encabezados.findIndex(v =>
+                    v.includes("MORA NOVIEMBRE")
+                );
+
+                const idxClientes = encabezados.findIndex(v =>
+                    v.includes("CLIENTES NOVIEMBRE")
+                );
+
+                if(
+                    idxCobrador !== -1 &&
+                    idxMetaSaldo !== -1 &&
+                    idxMetaOperaciones !== -1 &&
+                    idxMora !== -1 &&
+                    idxClientes !== -1
+                ){
+
+                    filaCabecera = i;
+
+                    columnas = {
+                        cobrador:idxCobrador,
+                        metaSaldo:idxMetaSaldo,
+                        metaOperaciones:idxMetaOperaciones,
+                        moraInicial:idxMora,
+                        clientesIniciales:idxClientes
+                    };
+
+                    console.log(
+                        "✅ ENCABEZADOS METAS COBRANZA:",
+                        encabezados
+                    );
+
+                    break;
+
+                }
+
+            }
+
+            // ==================================================
+            // VALIDAR ENCABEZADOS
+            // ==================================================
+
+            if(filaCabecera === -1){
+
+                console.error("ENCABEZADOS EXCEL:",filas);
+
+                alert(
+                    "❌ No se reconocieron los encabezados.\n\n" +
+                    "El archivo debe contener:\n" +
+                    "COBRADOR\n" +
+                    "REDUCCION SALDO VENCIDO\n" +
+                    "REDUCCION OPERACIONES VENCIDAS\n" +
+                    "MORA NOVIEMBRE\n" +
+                    "CLIENTES NOVIEMBRE"
+                );
 
                 return;
 
             }
 
-            // ==========================================
-            // GUARDAR METAS DE COBRANZA
-            // ==========================================
+            // ==================================================
+            // LEER INFORMACIÓN
+            // ==================================================
+
+            const metas = [];
+
+            for(let i = filaCabecera + 1; i < filas.length; i++){
+
+                const fila = filas[i];
+
+                const usuario = String(
+                    fila[columnas.cobrador] || ""
+                )
+                .trim()
+                .toUpperCase();
+
+                if(!usuario){
+                    continue;
+                }
+
+                metas.push({
+
+                    "Usuario":usuario,
+
+                    "Meta Reduccion Saldo":
+                        convertirNumero(
+                            fila[columnas.metaSaldo]
+                        ),
+
+                    "Meta Reduccion Operaciones":
+                        convertirNumero(
+                            fila[columnas.metaOperaciones]
+                        ),
+
+                    "Saldo Inicial":
+                        convertirNumero(
+                            fila[columnas.moraInicial]
+                        ),
+
+                    "Operaciones Iniciales":
+                        convertirNumero(
+                            fila[columnas.clientesIniciales]
+                        )
+
+                });
+
+            }
+
+            // ==================================================
+            // VALIDAR DATA
+            // ==================================================
+
+            if(metas.length === 0){
+
+                alert("❌ No se encontraron registros de cobradores.");
+
+                return;
+
+            }
+
+            // ==================================================
+            // GUARDAR
+            // ==================================================
 
             localStorage.setItem(
                 "metasCobranza",
                 JSON.stringify(metas)
             );
 
-            localStorage.setItem(
-                "nombreMetaCobranza",
-                archivo.name
-            );
+            // ==================================================
+            // ACTUALIZAR KPI
+            // ==================================================
 
-            localStorage.setItem(
-                "fechaMetaCobranza",
-                new Date().toLocaleString("es-PE")
-            );
+            if(typeof generarKpiCobranza === "function"){
 
-            // ==========================================
-            // ACTUALIZAR SOLO KPI COBRANZA
-            // ==========================================
-
-            const contenedor =
-                document.getElementById("kpiCobranzaWrapper");
-
-            if(contenedor){
-
-                contenedor.innerHTML =
-                    generarKpiCobranza();
-
-            }else{
-
-                console.warn(
-                    "No se encontró kpiCobranzaWrapper. " +
-                    "Primero cargue o actualice el KPI."
+                const wrapper = document.getElementById(
+                    "kpiCobranzaWrapper"
                 );
+
+                if(wrapper){
+
+                    wrapper.innerHTML =
+                        generarKpiCobranza();
+
+                }
 
             }
 
-            // ==========================================
-            // CONFIRMAR
-            // ==========================================
-
-            alert(
-                "✅ METAS DE COBRANZA CARGADAS\n\n" +
-                "Usuario: " + metaSLOPEZ["Usuario"] +
-                "\nMeta reducción saldo: S/ " +
-                metaSLOPEZ["Meta Reduccion Saldo"].toLocaleString("es-PE") +
-                "\nMeta reducción operaciones: " +
-                metaSLOPEZ["Meta Reduccion Operaciones"] +
-                "\nSaldo inicial: S/ " +
-                metaSLOPEZ["Saldo Inicial"].toLocaleString("es-PE") +
-                "\nOperaciones iniciales: " +
-                metaSLOPEZ["Operaciones Iniciales"] +
-                "\n\n📉 Solo se actualizó el KPI de Cobranza."
-            );
+            // ==================================================
+            // CONFIRMACION
+            // ==================================================
 
             console.log(
-                "✅ METAS DE COBRANZA:",
+                "✅ METAS DE COBRANZA CARGADAS:",
                 metas
+            );
+
+            alert(
+                "✅ METAS DE COBRANZA CARGADAS CORRECTAMENTE\n\n" +
+                "Cobrador: " + metas[0]["Usuario"] + "\n" +
+                "Meta reducción saldo: S/ " +
+                metas[0]["Meta Reduccion Saldo"].toLocaleString("es-PE") +
+                "\nMeta reducción operaciones: " +
+                metas[0]["Meta Reduccion Operaciones"] +
+                "\nSaldo base: S/ " +
+                metas[0]["Saldo Inicial"].toLocaleString("es-PE") +
+                "\nClientes base: " +
+                metas[0]["Operaciones Iniciales"]
             );
 
             input.value = "";
@@ -7124,7 +7120,7 @@ for(let i = filaEncabezado + 1; i < matriz.length; i++){
             );
 
             alert(
-                "❌ Error al procesar las metas de cobranza.\n\n" +
+                "❌ Error al cargar metas:\n" +
                 error.message
             );
 
@@ -7135,6 +7131,12 @@ for(let i = filaEncabezado + 1; i < matriz.length; i++){
     lector.readAsArrayBuffer(archivo);
 
 }
+
+// ======================================================
+// EXPONER FUNCION GLOBAL
+// ======================================================
+
+window.cargarMetasCobranza = cargarMetasCobranza;
 // ==========================================
 // CARGAR PRODUCCIÓN KPI
 // ==========================================

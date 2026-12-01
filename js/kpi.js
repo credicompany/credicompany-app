@@ -1959,13 +1959,27 @@ let cantidadTemAgosto = 0;
         .trim()
         .toUpperCase();
 
-   const metasValidas = metas.filter(meta => {
+   const usuariosActivosKPI = (
+    JSON.parse(localStorage.getItem("usuarios")) || []
+)
+.map(u => normalizarAsesor(u.user || u.nombre || ""))
+.filter(nombre =>
+    nombre &&
+    nombre !== "ADMIN" &&
+    nombre !== "OPERACIONES" &&
+    nombre !== "SLOPEZ"
+);
 
-    const nombreAsesor = normalizarAsesor(
+const metasValidas = metas.filter(meta => {
+
+    const nombreMeta = normalizarAsesor(
         meta["Asesor (A)"] ||
         meta["ASESOR"] ||
         ""
     );
+
+    return usuariosActivosKPI.includes(nombreMeta);
+});
 
     return nombreAsesor !== "" &&
            nombreAsesor !== "SLOPEZ";

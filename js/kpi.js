@@ -2241,14 +2241,7 @@ const mora1a8 = Number(mora1a8Asesor[asesor] || 0);
     ${variacionTEM > 0 ? "+" : ""}${variacionTEM.toFixed(1)}
 </td>
 <td>S/${Math.round(moraAnterior).toLocaleString("es-PE")}</td>
-<td
-    style="
-        font-weight:bold;
-        color:#991B1B;
-        cursor:pointer;
-        text-decoration:underline;
-        text-underline-offset:3px;
-    "
+
    <td
     data-mora-kpi="31+"
     data-asesor-kpi="${asesor}"
@@ -2266,7 +2259,7 @@ const mora1a8 = Number(mora1a8Asesor[asesor] || 0);
 </td>
 
 <td
- data-mora-kpi="9+"
+data-mora-kpi="9-30"
     data-asesor-kpi="${asesor}"
     style="
         font-weight:bold;
@@ -2551,130 +2544,231 @@ guardarGerencialFirebase(
 }
 
 // ======================================================
-// RECEPTOR: ACTUALIZACIÓN AUTOMÁTICA DE MORA DESDE CARTERA
-// ACTUALIZA ÚNICAMENTE LOS 3 TRAMOS DE MORA DEL KPI
+// ACTUALIZACIÓN AUTOMÁTICA DE MORA KPI
+// FUENTE: DATA GENERAL / FINANCIERO
 // ======================================================
 
 window.addEventListener("carteraActualizadaKPI", function(){
 
-    console.log("🔄 Cartera actualizada: recalculando mora KPI");
+    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL");
 
-    // ==========================================
-    // LEER CARTERA ACTUALIZADA
-    // ==========================================
+    // ==================================================
+    // LEER DATA
+    // ==================================================
 
-    const cartera = JSON.parse(
-        localStorage.getItem("cartera") || "[]"
-    );
+    let cartera = [];
+
+    try{
+
+        cartera = JSON.parse(
+            localStorage.getItem("financiero") || "[]"
+        );
+
+    }catch(error){
+
+        console.error("❌ ERROR LEYENDO DATA FINANCIERA:", error);
+
+        return;
+
+    }
 
     if(!Array.isArray(cartera) || cartera.length === 0){
 
-        console.warn("⚠️ No hay cartera disponible para actualizar mora");
+        console.warn("⚠️ DATA GENERAL VACÍA");
 
         return;
+
     }
 
-    // ==========================================
-    // NORMALIZAR ASESOR
-    // ==========================================
+    // ==================================================
+    // NORMALIZAR TEXTOS
+    // ==================================================
 
-    function normalizarAsesorMora(valor){
+    function normalizarTextoMora(valor){
 
-        let nombre = String(valor || "")
+        return String(valor || "")
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g,"")
             .toLowerCase()
-            .replace(/\s+/g,"")
+            .replace(/[^a-z0-9]/g,"")
             .trim();
+
+    }
+
+    // ==================================================
+    // NORMALIZAR ASESOR
+    // ==================================================
+
+    function normalizarAsesorMora(valor){
+
+        const nombre = normalizarTextoMora(valor);
 
         if(nombre.includes("benites")){
             return "ebenites";
         }
 
-        if(nombre.includes("leon")){
+        if(nombre.includes("tleon") || nombre.includes("leon")){
             return "tleon";
         }
 
-        if(nombre.includes("huerta")){
+        if(nombre.includes("bhuerta") || nombre.includes("huerta")){
             return "bhuerta";
         }
 
-        if(nombre.includes("lopez")){
+        if(nombre.includes("slopez") || nombre.includes("lopez")){
             return "slopez";
         }
 
         return nombre;
+
     }
 
-    // ==========================================
-    // CONVERTIR SALDOS A NÚMERO
-    // ==========================================
+    // ==================================================
+    // BUSCAR CAMPO SIN IMPORTAR VARIACIONES DEL ENCABEZADO
+    // ==================================================
+
+    function obtenerCampoMora(fila, posiblesNombres){
+
+        const claves = Object.keys(fila || {});
+
+        for(const nombre of posiblesNombres){
+
+            const buscado = normalizarTextoMora(nombre);
+
+            const encontrada = claves.find(clave =>
+                normalizarTextoMora(clave) === buscado
+            );
+
+            if(encontrada !== undefined){
+
+                return fila[encontrada];
+
+            }
+
+        }
+
+        return 0;
+
+    }
+
+    // ==================================================
+    // CONVERTIR SALDO A NÚMERO
+    // ==================================================
 
     function convertirSaldoMora(valor){
 
         if(typeof valor === "number"){
+
             return valor;
+
         }
 
         return Number(
             String(valor || "0")
                 .replace(/S\/?/gi,"")
                 .replace(/,/g,"")
+                .replace(/\s/g,"")
                 .trim()
         ) || 0;
+
     }
 
-    // ==========================================
-    // INICIALIZAR TRAMOS
-    // ==========================================
+    // ==================================================
+    // CONVERTIR DÍAS DE ATRASO
+    // ==================================================
+
+    function convertirDiasMora(valor){
+
+        if(typeof valor === "number"){
+
+            return valor;
+
+        }
+
+        return Number(
+            String(valor || "0")
+                .replace(/[^\d.-]/g,"")
+                .trim()
+        ) || 0;
+
+    }
+
+    // ==================================================
+    // INICIALIZAR TOTALES
+    // ==================================================
 
     const moraPorAsesor = {};
 
     let total31Mas = 0;
-    let total9a30 = 0;
+     let total9a30 = 0;
     let total1a8 = 0;
 
-    // ==========================================
-    // RECALCULAR MORA DESDE CARTERA
-    // ==========================================
+    let registrosProcesados = 0;
+
+    // ==================================================
+    // RECORRER TODA LA DATA GENERAL
+    // ==================================================
 
     cartera.forEach(c => {
 
+        // ASESOR
         const asesor = normalizarAsesorMora(
-            c.asesor ||
-            c["Asesor(a)"] ||
-            c["Asesor"]
+            obtenerCampoMora(c,[
+                "Asesor(a)",
+                "Asesor",
+                "Asesor de crédito",
+                "Usuario",
+                "Asesor Crédito"
+            ])
         );
 
-        const atraso = Number(
-            c.retraso ||
-            c["Dias de retraso"] ||
-            0
-        ) || 0;
+        // DÍAS DE MORA
+        const atraso = convertirDiasMora(
+            obtenerCampoMora(c,[
+                "Dias de retraso",
+                "Días de retraso",
+                "Dias atraso",
+                "Días atraso",
+                "Dias de mora",
+                "Días de mora",
+                "Atraso"
+            ])
+        );
 
+        // SALDO CAPITAL
         const saldo = convertirSaldoMora(
-            c.saldoCapital ||
-            c["Saldo Capital"] ||
-            0
+            obtenerCampoMora(c,[
+                "Saldo Capital",
+                "MN Deuda Directa Vigente",
+                "Deuda Directa Vigente",
+                "Saldo Capital Vigente"
+            ])
         );
 
         if(!asesor || saldo <= 0){
+
             return;
+
         }
 
+        registrosProcesados++;
+
+        // INICIALIZAR ASESOR
         if(!moraPorAsesor[asesor]){
 
             moraPorAsesor[asesor] = {
+
                 "31+": 0,
-               "9+": 0,
+               "9-30": 0,
                 "1-8": 0
+
             };
 
         }
 
-        // ======================================
+        // ==================================================
         // MORA 31 DÍAS A MÁS
-        // ======================================
+        // ==================================================
 
         if(atraso >= 31){
 
@@ -2684,18 +2778,18 @@ window.addEventListener("carteraActualizadaKPI", function(){
 
         }
 
-        // ======================================
-        // MORA 9 A 30 DÍAS
-        // ======================================
+        // MORA DE 9 A 30 DÍAS
+if(atraso >= 9 && atraso <= 30){
 
-       if(atraso >= 9){
-    moraPorAsesor[asesor]["9+"] += saldo;
+    moraPorAsesor[asesor]["9-30"] += saldo;
+
     total9a30 += saldo;
+
 }
 
-        // ======================================
-        // MORA 1 A 8 DÍAS
-        // ======================================
+        // ==================================================
+        // MORA DE 1 A 8 DÍAS
+        // ==================================================
 
         if(atraso >= 1 && atraso <= 8){
 
@@ -2707,9 +2801,9 @@ window.addEventListener("carteraActualizadaKPI", function(){
 
     });
 
-    // ==========================================
+    // ==================================================
     // FORMATO DE MONEDA
-    // ==========================================
+    // ==================================================
 
     function formatoMoraKPI(valor){
 
@@ -2718,9 +2812,9 @@ window.addEventListener("carteraActualizadaKPI", function(){
 
     }
 
-    // ==========================================
+    // ==================================================
     // ACTUALIZAR MORA POR ASESOR
-    // ==========================================
+    // ==================================================
 
     document.querySelectorAll("[data-mora-kpi]").forEach(td => {
 
@@ -2737,9 +2831,9 @@ window.addEventListener("carteraActualizadaKPI", function(){
 
     });
 
-    // ==========================================
+    // ==================================================
     // ACTUALIZAR TOTAL EMPRESA
-    // ==========================================
+    // ==================================================
 
     document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
 
@@ -2748,32 +2842,48 @@ window.addEventListener("carteraActualizadaKPI", function(){
         let monto = 0;
 
         if(tramo === "31+"){
+
             monto = total31Mas;
+
         }
 
         if(tramo === "9+"){
-            monto = total9a30;
+
+            monto = total9Mas;
+
         }
 
         if(tramo === "1-8"){
+
             monto = total1a8;
+
         }
 
         td.textContent = formatoMoraKPI(monto);
 
     });
 
-    // ==========================================
-    // REGISTRO EN CONSOLA
-    // ==========================================
+    // ==================================================
+    // VERIFICACIÓN EN CONSOLA
+    // ==================================================
 
-    console.log("✅ KPI de mora actualizado desde cartera");
+    console.log("======================================");
 
-    console.log("Mora 31+: S/", total31Mas);
+    console.log("✅ MORA KPI ACTUALIZADA");
 
-    console.log("Mora 9-30: S/", total9a30);
+    console.log("📂 Registros procesados:", registrosProcesados);
 
-    console.log("Mora 1-8: S/", total1a8);
+    console.log("👥 Asesores:", Object.keys(moraPorAsesor));
+
+    console.log("🔴 MORA 31+: S/", total31Mas);
+
+    console.log("🟠 MORA 9+: S/", total9Mas);
+
+    console.log("🟡 MORA 1-8: S/", total1a8);
+
+    console.log("📊 MORA POR ASESOR:", moraPorAsesor);
+
+    console.log("======================================");
 
 });
 
@@ -5354,13 +5464,14 @@ function cargarExcelFinanciero(){
             mostrarResumenFinanciero();
 
             // ==================================================
-// ACTUALIZAR KPI DE COBRANZA DESPUÉS
-// DE CARGAR LA DATA GENERAL
-// ==================================================
+
+// ======================================================
+// ACTUALIZACIÓN COMPLETA DESPUÉS DE CARGAR DATA GENERAL
+// ======================================================
 
 setTimeout(() => {
 
-    // KPI COBRANZA SLOPEZ
+    // 1. ACTUALIZAR KPI COBRANZA
     const wrapperCobranza =
         document.getElementById("kpiCobranzaWrapper");
 
@@ -5371,7 +5482,7 @@ setTimeout(() => {
 
     }
 
-    // KPI REDUCCIÓN DE MORA 31+
+    // 2. ACTUALIZAR KPI REDUCCIÓN MORA 31+
     const wrapperMora31 =
         document.getElementById("kpiReduccionMora31Wrapper");
 
@@ -5382,10 +5493,19 @@ setTimeout(() => {
 
     }
 
-    console.log("✅ KPI COBRANZA ACTUALIZADOS CON DATA GENERAL");
+    // 3. DISPARAR RECÁLCULO DE MORA DEL KPI GERENCIAL
+    window.dispatchEvent(
+        new Event("carteraActualizadaKPI")
+    );
 
-}, 300);
+    console.log("======================================");
+    console.log("✅ DATA GENERAL ACTUALIZADA");
+    console.log("✅ KPI COBRANZA ACTUALIZADO");
+    console.log("✅ KPI REDUCCIÓN MORA ACTUALIZADO");
+    console.log("✅ MORA POR ASESOR RECALCULADA");
+    console.log("======================================");
 
+}, 500);
             /*
             ==================================================
             GUARDAR DATA COMPLETA EN FIREBASE

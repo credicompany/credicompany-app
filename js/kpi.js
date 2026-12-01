@@ -2880,265 +2880,456 @@ modal.innerHTML = `
 `;
 
 }
-// ======================================================
-// KPI DE COBRANZA - SLOPEZ
-// SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS
-// ======================================================
+// ============================================================
+// KPI COBRANZA CREDICOMPANY - SLOPEZ
+// VERSIÓN INTEGRADA Y CORREGIDA
+// FUENTE: DATA GENERAL -> localStorage "financiero"
+// CARTERA OBJETIVO: 31 DÍAS DE ATRASO A MÁS
+// REEMPLAZAR COMPLETAMENTE LAS DOS FUNCIONES EXISTENTES:
+// generarKpiCobranza() y generarKpiReduccionMora31()
+// ============================================================
 
-function generarKpiCobranza(){
+// ------------------------------------------------------------
+// UTILIDADES COMPARTIDAS DEL KPI COBRANZA
+// ------------------------------------------------------------
+function normalizarCobranzaKPI(valor){
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+        .trim();
+}
 
-    // ==========================================
-// CONFIGURACIÓN DE COBRANZA
-// ==========================================
+function leerCampoCobranzaKPI(fila, candidatos){
+    const claves = Object.keys(fila || {});
+    const normalizadas = claves.map(k => ({
+        original: k,
+        normal: normalizarCobranzaKPI(k)
+    }));
 
-const USUARIO_COBRANZA = "SLOPEZ";
-
-// LEER METAS DESDE EXCEL DE COBRANZA
-const metasCobranza = JSON.parse(
-    localStorage.getItem("metasCobranza") || "[]"
-);
-
-const metaUsuario = metasCobranza.find(m =>
-    String(m["Usuario"] || "")
-        .trim()
-        .toUpperCase() === USUARIO_COBRANZA
-);
-
-// METAS
-const META_REDUCCION_SALDO =
-    Number(metaUsuario?.["Meta Reduccion Saldo"]) || 3000;
-
-const META_REDUCCION_OPERACIONES =
-    Number(metaUsuario?.["Meta Reduccion Operaciones"]) || 5;
-
-// BASE INICIAL
-const SALDO_INICIAL =
-    Number(metaUsuario?.["Saldo Inicial"]) || 88245;
-
-const OPERACIONES_INICIALES =
-    Number(metaUsuario?.["Operaciones Iniciales"]) || 70;
-    
-
-    // ==================================================
-    // LEER DATA GENERAL
-    // ==================================================
-
-    const data = JSON.parse(
-        localStorage.getItem("financiero")
-    ) || [];
-
-
-    // ==================================================
-    // NORMALIZAR TEXTO
-    // ==================================================
-
-    const normalizar = valor => {
-
-        return String(valor || "")
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .trim()
-            .toUpperCase();
-
-    };
-
-
-    // ==================================================
-    // CONVERTIR NUMEROS
-    // ==================================================
-
-    const numero = valor => {
-
-        if(valor == null || valor === ""){
-            return 0;
-        }
-
-        return Number(
-            String(valor)
-                .replace(/,/g,"")
-                .replace(/S\/?/gi,"")
-                .trim()
-        ) || 0;
-
-    };
-
-
-    // ==================================================
-    // SI NO EXISTE DATA GENERAL
-    // ==================================================
-
-    if(!data.length){
-
-        return `
-        <div style="
-            margin-top:18px;
-            padding:16px;
-            border-radius:14px;
-            background:#FFF7ED;
-            border:1px solid #FED7AA;
-            color:#9A3412;
-        ">
-
-            <h3 style="
-                margin:0 0 8px;
-                font-size:17px;
-            ">
-                📉 KPI DE COBRANZA - SLOPEZ
-            </h3>
-
-            <p style="margin:0">
-                Cargue la Data General para actualizar
-                los indicadores de cobranza.
-            </p>
-
-        </div>
-        `;
-
+    // Primero coincidencia exacta normalizada
+    for(const candidato of candidatos){
+        const buscado = normalizarCobranzaKPI(candidato);
+        const exacto = normalizadas.find(x => x.normal === buscado);
+        if(exacto) return fila[exacto.original];
     }
 
-
-    // ==================================================
-    // FILTRAR CARTERA SLOPEZ
-    // 31 DÍAS A MÁS
-    // ==================================================
-
-    const cartera = data.filter(c => {
-
-        const usuario = normalizarAsesorMoraKPI(
-            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Usuario"])
+    // Después coincidencia por contenido (para encabezados extendidos)
+    for(const candidato of candidatos){
+        const buscado = normalizarCobranzaKPI(candidato);
+        const parcial = normalizadas.find(x =>
+            x.normal.includes(buscado) || buscado.includes(x.normal)
         );
+        if(parcial) return fila[parcial.original];
+    }
 
-        const atraso = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora"])
-        );
+    return "";
+}
 
-        return usuario === normalizarAsesorMoraKPI(USUARIO_COBRANZA)
-            && atraso >= 31;
+function numeroCobranzaKPI(valor){
+    if(typeof valor === "number"){
+        return Number.isFinite(valor) ? valor : 0;
+    }
+    if(valor === null || valor === undefined || valor === "") return 0;
 
-    });
+    let s = String(valor)
+        .replace(/S\/?/gi, "")
+        .replace(/\s/g, "")
+        .replace(/[^\d,.-]/g, "");
 
-   // ==========================================
-// SUMAR SALDO CAPITAL DE CARTERA 31+
-// ==========================================
-
-let saldoActual = 0;
-
-cartera.forEach(c => {
-    saldoActual += convertirNumeroMoraKPI(
-        buscarCampoMoraKPI(c,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
-    );
-});
-
-    // ==================================================
-    // CONTAR OPERACIONES ÚNICAS
-    // ==================================================
-
-    const operacionesUnicas = new Set();
-    cartera.forEach(c => {
-
-        const prestamo = String(
-            buscarCampoMoraKPI(c,["Prestamo","Préstamo","N° Prestamo","Número de préstamo","Cod Operacion","Código Operación"]) || ""
-        ).trim();
-
-        if(prestamo){
-
-            operacionesUnicas.add(prestamo);
-
+    // Si hay coma y punto: determinar el decimal por el último separador.
+    if(s.includes(",") && s.includes(".")){
+        if(s.lastIndexOf(",") > s.lastIndexOf(".")){
+            s = s.replace(/\./g, "").replace(",", ".");
+        }else{
+            s = s.replace(/,/g, "");
         }
+    }else if(s.includes(",")){
+        // Data Excel: coma normalmente separador de miles.
+        s = s.replace(/,/g, "");
+    }
 
+    return Number(s) || 0;
+}
+
+function asesorEsSlopezKPI(valor){
+    const n = normalizarCobranzaKPI(valor);
+    return n === "slopez" || n.includes("lopez") || n.includes("slopez");
+}
+
+function obtenerCarteraSlopez31KPI(){
+    let data = [];
+    try{
+        data = JSON.parse(localStorage.getItem("financiero") || "[]");
+    }catch(error){
+        console.error("❌ KPI COBRANZA: error leyendo localStorage financiero", error);
+        return { data: [], cartera: [], saldo: 0, operaciones: 0, filas: 0 };
+    }
+
+    if(!Array.isArray(data)){
+        console.error("❌ KPI COBRANZA: financiero no es un arreglo");
+        return { data: [], cartera: [], saldo: 0, operaciones: 0, filas: 0 };
+    }
+
+    const cartera = data.filter(fila => {
+        const asesor = leerCampoCobranzaKPI(fila, [
+            "Asesor(a)", "Asesor", "Asesor de crédito", "Usuario", "Asesor Crédito"
+        ]);
+        const dias = numeroCobranzaKPI(leerCampoCobranzaKPI(fila, [
+            "Dias de retraso", "Días de retraso", "Dias atraso", "Días atraso",
+            "Dias de mora", "Días de mora", "Atraso"
+        ]));
+        return asesorEsSlopezKPI(asesor) && dias >= 31;
     });
 
-    const operacionesActuales =
-        operacionesUnicas.size;
-    // ==================================================
-    // CALCULAR REDUCCIÓN
-    // ==================================================
+    const saldo = cartera.reduce((total, fila) => {
+        const valor = leerCampoCobranzaKPI(fila, [
+            "Saldo Capital", "MN Deuda Directa Vigente",
+            "Deuda Directa Vigente", "Saldo Capital Vigente",
+            "Saldo", "Saldo Actual"
+        ]);
+        return total + numeroCobranzaKPI(valor);
+    }, 0);
 
-    const reduccionSaldo =
-        SALDO_INICIAL - saldoActual;
+    const operacionesSet = new Set();
+    cartera.forEach(fila => {
+        const prestamo = leerCampoCobranzaKPI(fila, [
+            "Prestamo", "Préstamo", "Nro Prestamo", "Número de préstamo",
+            "Codigo Prestamo", "Cod Prestamo", "Operación", "Operacion"
+        ]);
+        const id = String(prestamo ?? "").trim();
+        if(id) operacionesSet.add(id);
+    });
 
-    const reduccionOperaciones =
-        OPERACIONES_INICIALES - operacionesActuales;
+    console.group("📊 KPI COBRANZA SLOPEZ - DATA GENERAL");
+    console.log("Filas Data General:", data.length);
+    console.log("Filas SLOPEZ 31+:", cartera.length);
+    console.log("Saldo 31+ calculado:", saldo);
+    console.log("Operaciones únicas:", operacionesSet.size);
+    if(data.length){
+        console.log("Encabezados disponibles:", Object.keys(data[0] || {}));
+    }
+    console.groupEnd();
 
-
-    // ==================================================
-    // CUMPLIMIENTO DE META
-    // ==================================================
-
-    const cumplimientoSaldo =
-
-        META_REDUCCION_SALDO > 0
-
-        ? Math.max(
-            0,
-            (reduccionSaldo / META_REDUCCION_SALDO) * 100
-        )
-
-        : 0;
-
-
-    const cumplimientoOperaciones =
-
-        META_REDUCCION_OPERACIONES > 0
-
-        ? Math.max(
-            0,
-            (reduccionOperaciones /
-            META_REDUCCION_OPERACIONES) * 100
-        )
-
-        : 0;
-
-
-    // ==================================================
-    // BARRAS DE PROGRESO
-    // ==================================================
-
-    const progresoSaldo = Math.min(
-        100,
-        Math.max(0,cumplimientoSaldo)
-    );
-
-
-    const progresoOperaciones = Math.min(
-        100,
-        Math.max(0,cumplimientoOperaciones)
-    );
-
-
-    // ==================================================
-    // FORMATO MONETARIO
-    // ==================================================
-
-    const moneda = valor => {
-
-        return "S/ " + Number(valor || 0)
-            .toLocaleString("es-PE",{
-                minimumFractionDigits:2,
-                maximumFractionDigits:2
-            });
-
+    return {
+        data,
+        cartera,
+        saldo,
+        operaciones: operacionesSet.size,
+        filas: cartera.length
     };
+}
 
+// ------------------------------------------------------------
+// KPI PRINCIPAL DE COBRANZA - PANEL DE SALDOS Y METAS
+// ------------------------------------------------------------
+function generarKpiCobranza(){
+    const USUARIO = "SLOPEZ";
 
-    // ==================================================
-    // ESTADO
-    // ==================================================
+    let metasCobranza = [];
+    try{
+        metasCobranza = JSON.parse(localStorage.getItem("metasCobranza") || "[]");
+    }catch(e){
+        metasCobranza = [];
+    }
 
-    const colorSaldo =
-        cumplimientoSaldo >= 100
-        ? "#16A34A"
-        : cumplimientoSaldo >= 80
-        ? "#F59E0B"
-        : "#DC2626";
+    const metaUsuario = metasCobranza.find(m =>
+        normalizarCobranzaKPI(
+            leerCampoCobranzaKPI(m, ["Usuario", "Asesor", "Cobrador"])
+        ) === normalizarCobranzaKPI(USUARIO)
+        || asesorEsSlopezKPI(leerCampoCobranzaKPI(m, ["Usuario", "Asesor", "Cobrador"]))
+    ) || {};
 
+    const metaSaldo = numeroCobranzaKPI(leerCampoCobranzaKPI(metaUsuario, [
+        "Meta Reduccion Saldo", "Meta Reducción Saldo", "Meta Saldo", "Meta Reducción"
+    ])) || 3000;
 
-    const colorOperaciones =
-        cumplimientoOperaciones >= 100
-        ? "#16A34A"
-        : cumplimientoOperaciones >= 80
-        ? "#F59E0B"
-        : "#DC2626";
+    const metaOperaciones = numeroCobranzaKPI(leerCampoCobranzaKPI(metaUsuario, [
+        "Meta Reduccion Operaciones", "Meta Reducción Operaciones", "Meta Operaciones"
+    ])) || 5;
+
+    const saldoInicial = numeroCobranzaKPI(leerCampoCobranzaKPI(metaUsuario, [
+        "Saldo Inicial", "Saldo Base", "Base Inicial Saldo"
+    ])) || 88245;
+
+    const operacionesIniciales = numeroCobranzaKPI(leerCampoCobranzaKPI(metaUsuario, [
+        "Operaciones Iniciales", "Base Inicial Operaciones", "Saldo Inicial Operaciones"
+    ])) || 70;
+
+    const actual = obtenerCarteraSlopez31KPI();
+    const saldoActual = actual.saldo;
+    const operacionesActuales = actual.operaciones;
+
+    const reduccionSaldo = saldoInicial - saldoActual;
+    const reduccionOperaciones = operacionesIniciales - operacionesActuales;
+
+    const cumplimientoSaldo = metaSaldo > 0 ? reduccionSaldo / metaSaldo * 100 : 0;
+    const cumplimientoOperaciones = metaOperaciones > 0
+        ? reduccionOperaciones / metaOperaciones * 100
+        : 0;
+
+    const progresoSaldo = Math.min(100, Math.max(0, cumplimientoSaldo));
+    const progresoOperaciones = Math.min(100, Math.max(0, cumplimientoOperaciones));
+
+    const colorEstado = p => p >= 100 ? "#16A34A" : p >= 80 ? "#F59E0B" : "#DC2626";
+    const colorSaldo = colorEstado(cumplimientoSaldo);
+    const colorOperaciones = colorEstado(cumplimientoOperaciones);
+
+    const moneda = v => "S/ " + Number(v || 0).toLocaleString("es-PE", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    if(!actual.data.length){
+        return `
+        <div id="kpiCobranzaCompacto" style="padding:12px;border:1px solid #FED7AA;border-radius:10px;background:#FFF7ED;color:#9A3412">
+            <b>📉 KPI DE COBRANZA · SLOPEZ</b>
+            <div style="font-size:12px;margin-top:5px">No se encontró Data General en localStorage ("financiero"). Cargue nuevamente el Excel.</div>
+        </div>`;
+    }
+
+    return `
+    <style>
+    #kpiCobranzaCompacto{margin:6px 0;padding:8px;border:1px solid #DCE5ED;border-radius:10px;background:#fff;box-sizing:border-box;width:100%;font-family:inherit}
+    #kpiCobranzaCompacto *{box-sizing:border-box}
+    #kpiCobranzaCompacto .cob-header{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+    #kpiCobranzaCompacto .cob-titulo{margin:0;color:#123F63;font-size:13px;font-weight:800}
+    #kpiCobranzaCompacto .cob-subtitulo{font-size:9px;color:#64748B;margin-top:2px}
+    #kpiCobranzaCompacto .cob-badge{background:#FEE2E2;color:#991B1B;border-radius:20px;padding:3px 6px;font-size:8px;font-weight:800}
+    #kpiCobranzaCompacto .cob-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+    #kpiCobranzaCompacto .cob-card{min-width:0;padding:6px;border-radius:7px;border:1px solid #E2E8F0;overflow:hidden}
+    #kpiCobranzaCompacto .cob-label{font-size:8px;line-height:1.15;color:#64748B}
+    #kpiCobranzaCompacto .cob-value{font-size:11px;line-height:1.2;font-weight:800;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
+    #kpiCobranzaCompacto .cob-progreso{margin-top:7px}
+    #kpiCobranzaCompacto .cob-progreso-titulo{display:flex;justify-content:space-between;gap:4px;font-size:8px;font-weight:700;margin-bottom:3px}
+    #kpiCobranzaCompacto .cob-barra{height:4px;background:#E5E7EB;border-radius:10px;overflow:hidden}
+    #kpiCobranzaCompacto .cob-barra-interna{height:100%;border-radius:10px}
+    #kpiCobranzaCompacto .cob-base{margin-top:6px;padding:6px;background:#F8FAFC;border-radius:6px;color:#64748B;font-size:8px;line-height:1.3}
+    @media(max-width:600px){
+        #kpiCobranzaCompacto{padding:6px;margin:4px 0}
+        #kpiCobranzaCompacto .cob-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+        #kpiCobranzaCompacto .cob-card{padding:5px}
+        #kpiCobranzaCompacto .cob-label{font-size:7px}
+        #kpiCobranzaCompacto .cob-value{font-size:10px}
+        #kpiCobranzaCompacto .cob-titulo{font-size:12px}
+        #kpiCobranzaCompacto .cob-subtitulo{font-size:8px}
+        #kpiCobranzaCompacto .cob-base{font-size:7px;padding:5px}
+    }
+    </style>
+
+    <div id="kpiCobranzaCompacto">
+        <div class="cob-header">
+            <div>
+                <h3 class="cob-titulo">📉 KPI DE COBRANZA</h3>
+                <div class="cob-subtitulo">Usuario: <b>SLOPEZ</b> · Cartera vencida de 31 días a más · ${actual.filas} créditos</div>
+            </div>
+            <div class="cob-badge">🔴 COBRANZA PESADA</div>
+        </div>
+
+        <div class="cob-grid">
+            <div class="cob-card" style="background:#EFF6FF">
+                <div class="cob-label">🎯 Meta reducción saldo</div>
+                <div class="cob-value" style="color:#1D4ED8">${moneda(metaSaldo)}</div>
+            </div>
+            <div class="cob-card" style="background:#F0FDF4">
+                <div class="cob-label">📉 Reducción saldo vs base</div>
+                <div class="cob-value" style="color:${colorSaldo}">${moneda(reduccionSaldo)}</div>
+            </div>
+            <div class="cob-card" style="background:#FFF7ED">
+                <div class="cob-label">🔴 Saldo actual 31+</div>
+                <div class="cob-value" style="color:#C2410C">${moneda(saldoActual)}</div>
+            </div>
+            <div class="cob-card" style="background:#F5F3FF">
+                <div class="cob-label">🎯 Meta reducción operaciones</div>
+                <div class="cob-value" style="color:#6D28D9">${metaOperaciones}</div>
+            </div>
+            <div class="cob-card" style="background:#F0FDF4">
+                <div class="cob-label">✅ Reducción operaciones</div>
+                <div class="cob-value" style="color:${colorOperaciones}">${reduccionOperaciones}</div>
+            </div>
+            <div class="cob-card" style="background:#FEF2F2">
+                <div class="cob-label">📋 Operaciones actuales 31+</div>
+                <div class="cob-value" style="color:#B91C1C">${operacionesActuales}</div>
+            </div>
+        </div>
+
+        <div class="cob-progreso">
+            <div class="cob-progreso-titulo"><span>📉 Cumplimiento reducción saldo</span><span style="color:${colorSaldo}">${cumplimientoSaldo.toFixed(1)}%</span></div>
+            <div class="cob-barra"><div class="cob-barra-interna" style="width:${progresoSaldo}%;background:${colorSaldo}"></div></div>
+        </div>
+        <div class="cob-progreso">
+            <div class="cob-progreso-titulo"><span>🎯 Cumplimiento reducción operaciones</span><span style="color:${colorOperaciones}">${cumplimientoOperaciones.toFixed(1)}%</span></div>
+            <div class="cob-barra"><div class="cob-barra-interna" style="width:${progresoOperaciones}%;background:${colorOperaciones}"></div></div>
+        </div>
+
+        <div class="cob-base">
+            <b>📌 Base inicial</b><br>
+            Saldo inicial: ${moneda(saldoInicial)} · Operaciones iniciales: ${operacionesIniciales}<br>
+            <b>Filtro aplicado:</b> SLOPEZ · 31 días de atraso a más<br>
+            <b>Fuente:</b> Data General, columnas reconocidas automáticamente.
+        </div>
+    </div>`;
+}
+
+// ------------------------------------------------------------
+// KPI DE REDUCCIÓN DE MORA - HISTORIAL SEMANAL/MENSUAL SLOPEZ
+// ------------------------------------------------------------
+function generarKpiReduccionMora31(){
+    const USUARIO = "SLOPEZ";
+    const META_MENSUAL = 3000;
+    const META_SEMANAL = 750;
+    const BONO_SEMANAL = 250;
+    const BONO_MENSUAL = 800;
+    const STORAGE = "historialKpiReduccionMora31";
+
+    const actual = obtenerCarteraSlopez31KPI();
+    const saldoActual = actual.saldo;
+    const ahora = new Date();
+    const fechaHoy = [
+        ahora.getFullYear(),
+        String(ahora.getMonth()+1).padStart(2,"0"),
+        String(ahora.getDate()).padStart(2,"0")
+    ].join("-");
+
+    let historial = [];
+    try{
+        historial = JSON.parse(localStorage.getItem(STORAGE) || "[]");
+    }catch(e){
+        historial = [];
+    }
+    if(!Array.isArray(historial)) historial = [];
+
+    // Registrar/actualizar el saldo actual de hoy.
+    const registroHoy = historial.find(r => r.usuario === USUARIO && r.fecha === fechaHoy);
+    if(registroHoy){
+        registroHoy.saldo = saldoActual;
+    }else{
+        historial.push({usuario:USUARIO,fecha:fechaHoy,saldo:saldoActual});
+    }
+    historial.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)));
+    localStorage.setItem(STORAGE, JSON.stringify(historial));
+
+    const mesActual = fechaHoy.slice(0,7);
+    const historialMes = historial.filter(r =>
+        r.usuario === USUARIO && String(r.fecha).slice(0,7) === mesActual
+    ).sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
+
+    const saldoInicioMes = historialMes.length ? numeroCobranzaKPI(historialMes[0].saldo) : saldoActual;
+    const reduccionMes = saldoInicioMes - saldoActual;
+    const cumplimientoMes = META_MENSUAL > 0 ? reduccionMes / META_MENSUAL * 100 : 0;
+
+    const lunes = new Date(ahora);
+    const delta = lunes.getDay() === 0 ? 6 : lunes.getDay()-1;
+    lunes.setDate(lunes.getDate()-delta);
+    lunes.setHours(0,0,0,0);
+    const fechaLunes = [
+        lunes.getFullYear(),
+        String(lunes.getMonth()+1).padStart(2,"0"),
+        String(lunes.getDate()).padStart(2,"0")
+    ].join("-");
+
+    const historialSemana = historial.filter(r =>
+        r.usuario === USUARIO && r.fecha >= fechaLunes && r.fecha <= fechaHoy
+    ).sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
+
+    const saldoInicioSemana = historialSemana.length
+        ? numeroCobranzaKPI(historialSemana[0].saldo)
+        : saldoActual;
+    const reduccionSemana = saldoInicioSemana - saldoActual;
+    const cumplimientoSemana = META_SEMANAL > 0 ? reduccionSemana / META_SEMANAL * 100 : 0;
+
+    const bonoSemana = reduccionSemana >= META_SEMANAL ? BONO_SEMANAL : 0;
+    const bonoMes = reduccionMes >= META_MENSUAL ? BONO_MENSUAL : 0;
+
+    const moneda = v => "S/ " + Number(v||0).toLocaleString("es-PE",{
+        minimumFractionDigits:2,maximumFractionDigits:2
+    });
+    const color = p => p >= 100 ? "#16A34A" : p > 0 ? "#F59E0B" : "#DC2626";
+    const dias = ["LUNES","MARTES","MIÉRCOLES","JUEVES","VIERNES","SÁBADO"];
+    const fechas = [];
+    for(let i=0;i<6;i++){
+        const d=new Date(lunes);
+        d.setDate(lunes.getDate()+i);
+        fechas.push([d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"));
+    }
+
+    const saldoPorFecha = {};
+    historial.filter(r=>r.usuario===USUARIO).forEach(r=>saldoPorFecha[r.fecha]=numeroCobranzaKPI(r.saldo));
+
+    let saldoAnterior = saldoInicioSemana;
+    const tablaDias = fechas.map((f,i)=>{
+        const saldoDia = saldoPorFecha[f];
+        if(saldoDia === undefined){
+            return `<td style="color:#94A3B8">—</td>`;
+        }
+        const reduccionDia = saldoAnterior - saldoDia;
+        saldoAnterior = saldoDia;
+        const colorDia = reduccionDia >= 0 ? "#15803D" : "#DC2626";
+        return `<td style="color:${colorDia};font-weight:700">${moneda(reduccionDia)}</td>`;
+    }).join("");
+
+    const diasActivos = historialSemana.length;
+    const reduccionOperaciones = Math.max(0, reduccionSemana);
+    const progresoMensual = Math.max(0,Math.min(100,cumplimientoMes));
+    const progresoSemanal = Math.max(0,Math.min(100,cumplimientoSemana));
+
+    return `
+    <style>
+    #kpiReduccionMora31{margin-top:8px;border:1px solid #DCE5ED;border-radius:9px;overflow:hidden;background:#fff}
+    #kpiReduccionMora31 .rm-header{padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+    #kpiReduccionMora31 h3{margin:0;color:#123F63;font-size:13px;font-weight:800}
+    #kpiReduccionMora31 .rm-sub{font-size:8px;color:#64748B}
+    #kpiReduccionMora31 .rm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0 8px}
+    #kpiReduccionMora31 .rm-card{padding:6px;border-radius:7px;border:1px solid #E2E8F0}
+    #kpiReduccionMora31 .rm-label{font-size:8px;color:#64748B}
+    #kpiReduccionMora31 .rm-val{font-size:11px;font-weight:800;margin-top:2px}
+    #kpiReduccionMora31 .rm-progress{padding:6px 8px}
+    #kpiReduccionMora31 .rm-bar{height:4px;background:#E5E7EB;border-radius:10px;overflow:hidden}
+    #kpiReduccionMora31 .rm-bar>div{height:100%}
+    #kpiReduccionMora31 table{width:100%;border-collapse:collapse;font-size:8px;text-align:center}
+    #kpiReduccionMora31 th{background:#24577C;color:#fff;padding:5px 3px}
+    #kpiReduccionMora31 td{padding:5px 3px;border:1px solid #E2E8F0}
+    #kpiReduccionMora31 .rm-foot{padding:6px 8px;background:#F8FAFC;font-size:8px;color:#64748B}
+    @media(max-width:600px){#kpiReduccionMora31 .rm-grid{gap:4px;padding:0 5px}#kpiReduccionMora31 .rm-card{padding:5px}#kpiReduccionMora31 .rm-label{font-size:7px}#kpiReduccionMora31 .rm-val{font-size:10px}#kpiReduccionMora31 table{font-size:7px}#kpiReduccionMora31 th,#kpiReduccionMora31 td{padding:4px 2px}}
+    </style>
+    <div id="kpiReduccionMora31">
+        <div class="rm-header">
+            <div><h3>📉 REDUCCIÓN DE MORA 31+</h3><div class="rm-sub">SLOPEZ · Cartera asignada · saldo 31+ actualizado desde Data General</div></div>
+            <b style="font-size:8px;color:${cumplimientoMes>=100?"#15803D":"#B91C1C"}">BONO ${bonoMes>0?"MENSUAL GANADO":"MENSUAL EN PROGRESO"}</b>
+        </div>
+        <div class="rm-grid">
+            <div class="rm-card" style="background:#EFF6FF"><div class="rm-label">Meta mensual</div><div class="rm-val" style="color:#1D4ED8">${moneda(META_MENSUAL)}</div></div>
+            <div class="rm-card" style="background:#F0FDF4"><div class="rm-label">Reducción del mes</div><div class="rm-val" style="color:${color(cumplimientoMes)}">${moneda(reduccionMes)}</div></div>
+            <div class="rm-card" style="background:#FFF7ED"><div class="rm-label">Saldo actual 31+</div><div class="rm-val" style="color:#C2410C">${moneda(saldoActual)}</div></div>
+            <div class="rm-card" style="background:#F5F3FF"><div class="rm-label">Bono mensual</div><div class="rm-val" style="color:#6D28D9">${moneda(bonoMes)}</div></div>
+        </div>
+        <div class="rm-progress">
+            <div style="display:flex;justify-content:space-between;font-size:8px;font-weight:700;margin-bottom:3px"><span>Cumplimiento mensual</span><span style="color:${color(cumplimientoMes)}">${cumplimientoMes.toFixed(1)}%</span></div>
+            <div class="rm-bar"><div style="width:${progresoMensual}%;background:${color(cumplimientoMes)}"></div></div>
+        </div>
+        <div class="rm-grid">
+            <div class="rm-card" style="background:#EFF6FF"><div class="rm-label">Meta semanal</div><div class="rm-val" style="color:#1D4ED8">${moneda(META_SEMANAL)}</div></div>
+            <div class="rm-card" style="background:#F0FDF4"><div class="rm-label">Reducción semanal</div><div class="rm-val" style="color:${color(cumplimientoSemana)}">${moneda(reduccionSemana)}</div></div>
+            <div class="rm-card" style="background:#F5F3FF"><div class="rm-label">Bono semanal</div><div class="rm-val" style="color:#6D28D9">${moneda(bonoSemana)}</div></div>
+            <div class="rm-card" style="background:#FEF2F2"><div class="rm-label">Registros de esta semana</div><div class="rm-val" style="color:#B91C1C">${diasActivos}</div></div>
+        </div>
+        <div class="rm-progress">
+            <div style="display:flex;justify-content:space-between;font-size:8px;font-weight:700;margin-bottom:3px"><span>Cumplimiento semanal</span><span style="color:${color(cumplimientoSemana)}">${cumplimientoSemana.toFixed(1)}%</span></div>
+            <div class="rm-bar"><div style="width:${progresoSemanal}%;background:${color(cumplimientoSemana)}"></div></div>
+        </div>
+        <div style="padding:0 8px 7px">
+            <table><thead><tr><th>ASESOR</th><th>SALDO BASE</th>${dias.map(d=>`<th>${d}</th>`).join("")}<th>REDUCCIÓN</th></tr></thead>
+            <tbody><tr><td><b>SLOPEZ</b></td><td>${moneda(saldoInicioSemana)}</td>${tablaDias}<td><b style="color:${color(cumplimientoSemana)}">${moneda(reduccionSemana)}</b></td></tr></tbody></table>
+        </div>
+        <div class="rm-foot">Base semanal desde el primer registro de la semana · saldo actual calculado con créditos SLOPEZ de 31 días de atraso o más · Meta semanal S/ 750 · Meta mensual S/ 3,000 · Bonos: semanal S/ 250 y mensual S/ 800.</div>
+    </div>`;
+}
+
+// ============================================================
+// FIN DEL MÓDULO KPI COBRANZA
+// ============================================================
+
 
 
   // ==================================================

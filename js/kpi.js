@@ -438,38 +438,162 @@ function convertirNumeroMoraKPI(valor){
 }
 
 function calcularMoraPorAsesorKPI(data){
+
     const resultado = {
         asesores: {},
         totales: {"1-8":0,"9+":0},
         registros: 0,
         descartados: 0
     };
+
     if(!Array.isArray(data)) return resultado;
 
+    // NORMALIZAR TEXTO
+    const normalizar = valor => String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g,"")
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g," ");
+
+    // LEER CAMPO SIN DEPENDER DEL NOMBRE EXACTO
+    const obtenerCampo = (fila, nombres) => {
+
+        const claves = Object.keys(fila || {});
+
+        for(const nombre of nombres){
+
+            const buscado = normalizar(nombre);
+
+            const clave = claves.find(k =>
+                normalizar(k) === buscado
+            );
+
+            if(clave !== undefined){
+                return fila[clave];
+            }
+        }
+
+        return 0;
+    };
+
+    // CONVERTIR MONTO A NÚMERO
+    const convertirNumero = valor => {
+
+        if(typeof valor === "number"){
+            return Number.isFinite(valor) ? valor : 0;
+        }
+
+        let texto = String(valor ?? "0")
+            .trim()
+            .replace(/S\/?/gi,"")
+            .replace(/\s/g,"");
+
+        if(texto.includes(".") && texto.includes(",")){
+            texto = texto.replace(/,/g,"");
+        }else{
+            texto = texto.replace(/,/g,"");
+        }
+
+        texto = texto.replace(/[^0-9.-]/g,"");
+
+        return Number(texto) || 0;
+    };
+
+    // NORMALIZAR NOMBRE DEL ASESOR
+    const normalizarAsesor = nombre => {
+
+        const n = normalizar(nombre);
+
+        if(n.includes("tleon") || n.includes("leon")){
+            return "tleon";
+        }
+
+        if(n.includes("bhuerta") || n.includes("huerta")){
+            return "bhuerta";
+        }
+
+        if(n.includes("pcastillo") || n.includes("castillo")){
+            return "pcastillo";
+        }
+
+        if(n.includes("slopez") || n.includes("lopez")){
+            return "slopez";
+        }
+
+        if(n.includes("ebenites") || n.includes("benites")){
+            return "ebenites";
+        }
+
+        return n;
+    };
+
     data.forEach(fila => {
-        const asesor = normalizarAsesorMoraKPI(
-            buscarCampoMoraKPI(fila,["Asesor(a)","Asesor","Asesor de crédito","Usuario","Asesor Crédito"])
-        );
-        const dias = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(fila,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"])
-        );
-        const saldo = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(fila,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
+
+        const asesor = normalizarAsesor(
+            obtenerCampo(fila,[
+                "Asesor(a)",
+                "Asesor",
+                "Asesor de crédito",
+                "Usuario",
+                "Asesor Crédito"
+            ])
         );
 
-        if(!asesor || saldo <= 0){ resultado.descartados++; return; }
+        const dias = convertirNumero(
+            obtenerCampo(fila,[
+                "Dias de retraso",
+                "Días de retraso",
+                "Dias atraso",
+                "Días atraso",
+                "Dias de mora",
+                "Días de mora",
+                "Atraso"
+            ])
+        );
+
+        const saldo = convertirNumero(
+            obtenerCampo(fila,[
+                "Saldo Capital",
+                "SaldoCapital",
+                "MN Deuda Directa Vigente",
+                "Deuda Directa Vigente",
+                "Saldo Capital Vigente"
+            ])
+        );
+
+        if(!asesor || saldo <= 0){
+            resultado.descartados++;
+            return;
+        }
+
         resultado.registros++;
-        if(!resultado.asesores[asesor]) resultado.asesores[asesor] = {"1-8":0,"9+":0};
 
+        if(!resultado.asesores[asesor]){
+            resultado.asesores[asesor] = {
+                "1-8":0,
+                "9+":0
+            };
+        }
+
+        // MORA DE 1 A 8 DÍAS
         if(dias >= 1 && dias <= 8){
+
             resultado.asesores[asesor]["1-8"] += saldo;
             resultado.totales["1-8"] += saldo;
-        }else if(dias >= 9){
-            // Tramo unificado: 9 días a más, incluye 9-30 y 31+
+
+        }
+
+        // MORA DE 9 DÍAS A MÁS
+        else if(dias >= 9){
+
             resultado.asesores[asesor]["9+"] += saldo;
             resultado.totales["9+"] += saldo;
+
         }
+
     });
+
     return resultado;
 }
 

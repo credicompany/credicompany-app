@@ -6384,14 +6384,42 @@ document.getElementById(
     font-weight: 800;
 }
 
-.bono-avatar img {
-    width: 46px !important;
-    height: 46px !important;
-    max-width: 46px !important;
-    min-width: 46px !important;
+/* =====================================
+   CONTROL DEFINITIVO DE FOTOS
+   CUADRO DE DESEMBOLSOS
+===================================== */
+
+#cuadroDesembolsosAsesor .bono-avatar {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    flex: 0 0 38px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+#cuadroDesembolsosAsesor .bono-avatar img {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
     object-fit: cover !important;
+    object-position: center !important;
     border-radius: 50% !important;
     display: block !important;
+    flex: 0 0 38px !important;
+}
+
+/* EVITA QUE CUALQUIER IMAGEN SE EXPANDA */
+#cuadroDesembolsosAsesor img {
+    max-width: 38px !important;
+    max-height: 38px !important;
 }
 
 .bono-info {
@@ -6439,10 +6467,21 @@ document.getElementById(
         gap: 5px;
     }
 
-    .bono-avatar {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
+    #cuadroDesembolsosAsesor .bono-avatar {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    flex: 0 0 34px !important;
+}
+
+#cuadroDesembolsosAsesor .bono-avatar img {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    min-height: 34px !important;
+    max-height: 34px !important;
 }
 
     .bono-nombre {

@@ -3607,11 +3607,19 @@ return `
 
 function generarKpiReduccionMora31(){
 
-    const USUARIO = "SLOPEZ";
-    const META_MENSUAL = 3000;
-    const META_SEMANAL = 750;
-    const BONO_SEMANAL = 250;
-    const BONO_MENSUAL = 800;
+   const USUARIO = "SLOPEZ";
+
+// SALDO BASE ORIGINAL DE LA CARTERA 31+
+const SALDO_BASE_MES = 247079;
+
+// META DE REDUCCIÓN MENSUAL
+const META_MENSUAL = 5000;
+
+// META SEMANAL
+const META_SEMANAL = 1250;
+
+const BONO_SEMANAL = 250;
+const BONO_MENSUAL = 800;
 
     // ==========================================
     // LEER DATA GENERAL
@@ -3757,21 +3765,29 @@ function generarKpiReduccionMora31(){
             a.fecha.localeCompare(b.fecha)
         );
 
-    const saldoInicialMes =
-        historialMes.length
-        ? historialMes[0].saldo
-        : saldoActual;
+    // ==========================================
+// SALDO BASE ORIGINAL DEL KPI
+// NO DEPENDE DEL HISTORIAL
+// ==========================================
 
-    const reduccionMensual =
-        saldoInicialMes - saldoActual;
+const saldoInicialMes = SALDO_BASE_MES;
 
-    const cumplimientoMensual =
-        META_MENSUAL > 0
-        ? Math.max(
-            0,
-            reduccionMensual / META_MENSUAL * 100
-        )
-        : 0;
+    // ==========================================
+// REDUCCIÓN REAL DE CARTERA
+// ==========================================
+
+const reduccionMensual =
+    saldoInicialMes - saldoActual;
+
+// ==========================================
+// CUMPLIMIENTO DE META
+// PERMITE MOSTRAR RESULTADO NEGATIVO
+// ==========================================
+
+const cumplimientoMensual =
+    META_MENSUAL > 0
+    ? (reduccionMensual / META_MENSUAL) * 100
+    : 0;
 
     // ==========================================
     // INICIO DE SEMANA: LUNES

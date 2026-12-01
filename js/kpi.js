@@ -8314,3 +8314,12 @@ html = html.replace(
     return html;
 
 }
+
+// ==========================================
+// EXPONER FUNCIONES KPI AL HTML
+// ==========================================
+
+window.cargarMetasKPI = cargarMetasKPI;
+window.cargarExcelKPI = cargarExcelKPI;
+window.cargarMetasCobranza = cargarMetasCobranza;
+

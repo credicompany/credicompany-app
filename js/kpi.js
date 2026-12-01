@@ -2973,135 +2973,126 @@ async function obtenerDataActualModalKPI(){
     }
     return [];
 }
+// ======================================================
+// FIX DEFINITIVO MODAL CLIENTES MOROSOS
+// FUENTE: Data General YA CARGADA en localStorage.financiero
+// NO vuelve a abrir ni leer el Excel (evita quedarse en "Leyendo...")
+// 9+ incluye 9, 10, 30, 31, 60, 90 y cualquier atraso superior.
+// Reemplazar el bloque del modal morosos por este módulo.
+// ======================================================
 
-async function mostrarMorososKPI(asesorSeleccionado, rango){
-    const state = window.kpiMorososModalState;
-    if(asesorSeleccionado !== undefined && asesorSeleccionado !== null)
-        state.asesor = String(asesorSeleccionado);
-    if(rango !== undefined && rango !== null)
-        state.rango = String(rango);
-    if(!state.rango) state.rango = "9+";
+(function(){
+  const normalizar = v => String(v ?? "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .trim().toUpperCase().replace(/\s+/g," ");
 
-    const modalId = "modalMorososKPI";
-    let modal = document.getElementById(modalId);
-    if(!modal){
-        modal = document.createElement("div");
-        modal.id = modalId;
-        modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:10px;";
-        document.body.appendChild(modal);
+  function campo(fila, nombres){
+    if(!fila || typeof fila !== "object") return "";
+    const claves = Object.keys(fila);
+    for(const n of nombres){
+      const objetivo = normalizar(n);
+      const k = claves.find(x => normalizar(x) === objetivo);
+      if(k !== undefined) return fila[k];
     }
+    return "";
+  }
 
-    // Mostrar estado de carga mientras se vuelve a leer la fuente.
-    modal.innerHTML = `<div style="width:100%;max-width:720px;max-height:90vh;background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 15px 40px rgba(0,0,0,.3)">
-      <div style="background:#153F63;color:#fff;padding:15px 18px">
-        <div style="font-size:18px;font-weight:800">📋 CLIENTES MOROSOS</div>
-        <div style="margin-top:4px">${state.asesor} · ${state.rango==="9+"?"9 DÍAS A MÁS":"1 A 8 DÍAS"}</div>
-        <div style="font-size:11px;margin-top:5px;opacity:.85">Actualizando desde Data General...</div>
-      </div>
-      <div style="padding:24px;text-align:center;color:#475569">Leyendo la cartera vigente...</div>
-    </div>`;
+  function numero(v){
+    if(typeof v === "number") return Number.isFinite(v) ? v : 0;
+    let s = String(v ?? "").trim().replace(/S\/?/gi,"").replace(/\s/g,"");
+    if(s.includes(",") && s.includes(".")) s=s.replace(/,/g,"");
+    else if(s.includes(",")) s=s.replace(/,/g,".");
+    s=s.replace(/[^0-9.-]/g,"");
+    const n=Number(s); return Number.isFinite(n)?n:0;
+  }
 
-    const data = await obtenerDataActualModalKPI();
-    const asesorObjetivo = normalizarAsesorModalKPI(state.asesor);
+  function asesorFila(f){
+    return normalizar(campo(f,["Asesor(a)","Asesor","Asesor de crédito","Asesor de Credito","Usuario","Asesor Crédito","Asesor asignado","Responsable","Cobrador"]));
+  }
 
-    const clientes = [];
-    const vistos = new Set();
-    let filasAsesor = 0, filasTramo = 0;
+  function asesorMatch(a,b){
+    const aa=normalizar(a), bb=normalizar(b);
+    if(!aa || !bb) return false;
+    return aa===bb || aa.replace(/[^A-Z0-9]/g,"")===bb.replace(/[^A-Z0-9]/g,"");
+  }
 
-    data.forEach(fila=>{
-        const asesor = normalizarAsesorModalKPI(campoModalKPI(fila,[
-            "Asesor(a)","Asesor","Asesor de crédito","Asesor de Credito",
-            "Usuario","Asesor Crédito","Asesor asignado","Responsable","Cobrador"
-        ]));
-        if(asesor !== asesorObjetivo) return;
-        filasAsesor++;
+  function obtenerDataActual(){
+    try{
+      const raw=localStorage.getItem("financiero");
+      const d=raw ? JSON.parse(raw) : [];
+      return Array.isArray(d) ? d : [];
+    }catch(e){
+      console.error("Modal morosos: error leyendo localStorage.financiero",e);
+      return [];
+    }
+  }
 
-        const dias = numeroModalKPI(campoModalKPI(fila,[
-            "Dias de retraso","Días de retraso","Dias atraso","Días atraso",
-            "Dias de mora","Días de mora","Atraso"
-        ]));
-        const entra = state.rango==="9+" ? dias>=9 : dias>=1 && dias<=8;
-        if(!entra) return;
-        filasTramo++;
+  window.kpiMorososModalState = window.kpiMorososModalState || {asesor:"",rango:"9+",busqueda:""};
 
-        const nombre = [
-            campoModalKPI(fila,["Apellido Paterno","Apellidos paterno","Paterno"]),
-            campoModalKPI(fila,["Apellido Materno","Apellidos materno","Materno"]),
-            campoModalKPI(fila,["Nombre","Nombres","Nombre Cliente","Cliente"])
-        ].map(x=>String(x||"").trim()).filter(Boolean).join(" ").replace(/\s+/g," ").trim();
+  window.mostrarMorososKPI = function(asesorSeleccionado,rango){
+    const st=window.kpiMorososModalState;
+    st.asesor=String(asesorSeleccionado ?? st.asesor ?? "");
+    st.rango=String(rango ?? st.rango ?? "9+");
+    st.busqueda="";
 
-        if(!nombre) return;
-        const clave = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
-        if(vistos.has(clave)) return;
-        vistos.add(clave);
-        clientes.push(nombre);
+    // LEER EN EL MOMENTO DE ABRIR: data recien cargada por el módulo Data General
+    const data=obtenerDataActual();
+    const asesorNorm=normalizar(st.asesor);
+    const filtrados=data.filter(f=>{
+      if(!asesorMatch(asesorFila(f),asesorNorm)) return false;
+      const dias=numero(campo(f,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"]));
+      return st.rango==="9+" ? dias>=9 : st.rango==="1-8" ? dias>=1 && dias<=8 : false;
     });
 
-    clientes.sort((a,b)=>a.localeCompare(b,"es-PE"));
-    const rangoTexto = state.rango==="9+"?"9 DÍAS A MÁS":"1 A 8 DÍAS";
-    const esc = s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+    const nombreCliente=f=>{
+      const ap=campo(f,["Apellido Paterno","Apellidos paterno","Paterno"]);
+      const am=campo(f,["Apellido Materno","Apellidos materno","Materno"]);
+      const no=campo(f,["Nombre","Nombres","Nombre Cliente"]);
+      const completo=[ap,am,no].map(x=>String(x||"").trim()).filter(Boolean).join(" ").replace(/\s+/g," ");
+      return completo || String(campo(f,["Cliente","Nombre completo","Nombres y apellidos"])||"").trim();
+    };
+
+    const mapa=new Map();
+    filtrados.forEach(f=>{
+      const n=nombreCliente(f); if(!n) return;
+      const key=normalizar(n); if(!mapa.has(key)) mapa.set(key,n);
+    });
+    const nombres=[...mapa.values()].sort((a,b)=>a.localeCompare(b,"es"));
+
+    let modal=document.getElementById("modalMorososKPI");
+    if(!modal){modal=document.createElement("div");modal.id="modalMorososKPI";document.body.appendChild(modal);}
+    modal.style.cssText="position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:10px;";
+
+    const esc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#039;");
+    const titulo=st.rango==="9+"?"9 DÍAS A MÁS":"1 A 8 DÍAS";
 
     function render(busqueda=""){
-        state.busqueda=busqueda;
-        const q=String(busqueda).trim().toLocaleUpperCase("es-PE");
-        const filtrar=busqueda=>{
-            const termino=String(busqueda||"").trim().toLocaleUpperCase("es-PE");
-            return termino?clientes.filter(n=>n.toLocaleUpperCase("es-PE").includes(termino)):clientes;
-        };
-        const renderListado=busqueda=>{
-            const lista=filtrar(busqueda);
-            return lista.length
-                ? lista.map((n,i)=>`<div style="padding:10px 13px;border-bottom:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#1F2937">${i+1}. ${esc(n)}</div>`).join("")
-                : `<div style="padding:25px;text-align:center;color:#64748B">No se encontraron clientes${String(busqueda||"").trim()?" con esa búsqueda":" para este asesor y rango"}.</div>`;
-        };
-        const listado=renderListado(q);
-        const nombreFuente=state.fuente || "Data General guardada";
-        modal.innerHTML=`<div style="width:100%;max-width:720px;max-height:90vh;background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 15px 40px rgba(0,0,0,.3)">
-          <div style="background:#153F63;color:#fff;padding:14px 17px;flex-shrink:0">
-            <div style="font-size:18px;font-weight:800">📋 CLIENTES MOROSOS</div>
-            <div style="font-size:13px;margin-top:4px">${esc(state.asesor)} · ${rangoTexto}</div>
-            <div style="font-size:11px;margin-top:5px;opacity:.85">Fuente: ${esc(nombreFuente)}${state.actualizado?" · "+esc(state.actualizado):""}</div>
-          </div>
-          <div style="padding:9px 10px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;display:flex;gap:8px;flex-shrink:0">
-            <input id="buscarClienteMorosoKPI" type="search" placeholder="🔎 Buscar cliente..." value="${esc(q)}" style="flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:14px">
-            <button id="refrescarMorososKPI" style="border:0;border-radius:8px;background:#0F766E;color:white;padding:9px 12px;font-weight:700;cursor:pointer">↻ ACTUALIZAR</button>
-          </div>
-          <div id="listaMorososModalKPI" style="overflow-y:auto;flex:1;min-height:100px;overscroll-behavior:contain">${listado}</div>
-          <div style="padding:10px 12px;background:#F1F5F9;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0">
-            <div style="font-size:13px;font-weight:700;color:#1E293B">CLIENTES: <span id="contadorMorososModalKPI">${lista.length}</span><div id="infoMorososModalKPI" style="font-size:11px;font-weight:400;color:#64748B">Total filtrado: ${clientes.length} · Registros asesor: ${filasAsesor} · Registros tramo: ${filasTramo}</div></div>
-            <button id="cerrarModalMorososKPI" style="background:#153F63;color:white;border:none;padding:10px 24px;border-radius:7px;font-size:14px;font-weight:bold;cursor:pointer">CERRAR</button>
-          </div>
-        </div>`;
-
-        const input=document.getElementById("buscarClienteMorosoKPI");
-        if(input) input.oninput=()=>{
-            state.busqueda=input.value;
-            const area=document.getElementById("listaMorososModalKPI");
-            if(area) area.innerHTML=renderListado(input.value);
-            const contador=document.getElementById("contadorMorososModalKPI");
-            if(contador) contador.textContent=filtrar(input.value).length;
-        };
-        const btn=document.getElementById("refrescarMorososKPI");
-        if(btn) btn.onclick=()=>mostrarMorososKPI(state.asesor,state.rango);
-        const close=document.getElementById("cerrarModalMorososKPI");
-        if(close) close.onclick=()=>modal.remove();
-        modal.onclick=e=>{if(e.target===modal)modal.remove();};
+      st.busqueda=busqueda;
+      const q=normalizar(busqueda);
+      const lista=nombres.filter(n=>!q||normalizar(n).includes(q));
+      modal.innerHTML=`<div style="width:100%;max-width:680px;height:min(88vh,820px);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 15px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;">
+        <header style="background:#153F63;color:#fff;padding:14px 18px;flex-shrink:0"><div style="font-size:19px;font-weight:800">📋 CLIENTES MOROSOS</div><div style="margin-top:5px;font-size:14px">${esc(st.asesor)} · ${titulo}</div><div style="font-size:11px;margin-top:4px;opacity:.85">Fuente: Data General cargada en el sistema · ${data.length} registros de cartera</div></header>
+        <div style="padding:10px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;flex-shrink:0"><input id="buscarClienteMorosoKPI" type="search" placeholder="🔎 Buscar cliente..." value="${esc(busqueda)}" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #CBD5E1;border-radius:8px;font-size:15px"></div>
+        <div id="listaClientesMorososKPI" style="overflow:auto;flex:1;min-height:0">${lista.length?lista.map((n,i)=>`<div style="padding:11px 14px;border-bottom:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#1F2937">${i+1}. ${esc(n)}</div>`).join(""):`<div style="padding:28px;text-align:center;color:#64748B">No hay clientes para este asesor y rango en la Data General cargada.</div>`}</div>
+        <footer style="padding:10px 12px;background:#F1F5F9;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0"><div style="font-size:13px;font-weight:700">CLIENTES: ${lista.length}<div style="font-size:11px;color:#64748B;font-weight:400">Operaciones filtradas: ${filtrados.length} · Clientes únicos: ${nombres.length}</div></div><button id="cerrarModalMorososKPI" style="background:#153F63;color:white;border:0;padding:11px 25px;border-radius:7px;font-weight:bold;cursor:pointer">CERRAR</button></footer></div>`;
+      const inp=document.getElementById("buscarClienteMorosoKPI");
+      if(inp) inp.oninput=()=>render(inp.value);
+      const close=document.getElementById("cerrarModalMorososKPI"); if(close) close.onclick=()=>modal.remove();
     }
-    render(state.busqueda||"");
-}
+    render();
+    modal.onclick=e=>{if(e.target===modal)modal.remove();};
+  };
 
-window.mostrarMorososKPI = mostrarMorososKPI;
-
-// Refrescar el modal abierto después de que se cargue la Data General.
-if(!window.__kpiMorososModalRefreshListenerV2){
-    window.__kpiMorososModalRefreshListenerV2=true;
+  // Actualizar si el sistema avisa que se ha cargado una nueva Data General.
+  if(!window.__modalMorososDGListener){
+    window.__modalMorososDGListener=true;
     window.addEventListener("carteraActualizadaKPI",()=>{
-        const modal=document.getElementById("modalMorososKPI");
-        const state=window.kpiMorososModalState;
-        if(modal && state && state.asesor && state.rango){
-            mostrarMorososKPI(state.asesor,state.rango);
-        }
+      const modal=document.getElementById("modalMorososKPI"),st=window.kpiMorososModalState;
+      if(modal&&st&&st.asesor&&st.rango) window.mostrarMorososKPI(st.asesor,st.rango);
     });
+  }
+})();
+
 }
 
 // KPI DE COBRANZA - SLOPEZ

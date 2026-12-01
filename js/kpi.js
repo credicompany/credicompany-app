@@ -2269,7 +2269,7 @@ data-mora-kpi="9-30"
         text-underline-offset:3px;
     "
     title="Ver clientes con mora de 9 días a más"
-onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9+')"
+onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9-30')"
 >
     S/${Math.round(mora9a30).toLocaleString("es-PE")}
 </td>
@@ -2847,12 +2847,11 @@ if(atraso >= 9 && atraso <= 30){
 
         }
 
-        if(tramo === "9+"){
+       if(tramo === "9+"){
 
-            monto = total9Mas;
+    monto = total9a30;
 
-        }
-
+}
         if(tramo === "1-8"){
 
             monto = total1a8;
@@ -2877,7 +2876,7 @@ if(atraso >= 9 && atraso <= 30){
 
     console.log("🔴 MORA 31+: S/", total31Mas);
 
-    console.log("🟠 MORA 9+: S/", total9Mas);
+   console.log("🟠 MORA 9-30: S/", total9a30);
 
     console.log("🟡 MORA 1-8: S/", total1a8);
 
@@ -2967,7 +2966,11 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
             perteneceRango = atraso >= 31;
         }
 
-       if(rango === "9+"){
+       if(rango === "9-30"){
+    perteneceRango = atraso >= 9 && atraso <= 30;
+}
+
+if(rango === "9+"){
     perteneceRango = atraso >= 9;
 }
 

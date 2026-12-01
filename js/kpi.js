@@ -22,7 +22,7 @@
 
 // REEMPLAZO COMPLETO DE generarTarjetasAsesores(produccion)
 // Periodo calculado desde la fecha más reciente de la Data de Producción.
-//function generarTarjetasAsesores(produccion){
+function generarTarjetasAsesores(produccion){
 
     const usuarios = JSON.parse(localStorage.getItem("usuarios") || "[]");
     const metas = JSON.parse(localStorage.getItem("metasKPI") || "[]");
@@ -106,7 +106,6 @@
     </style>
     ${html}
     </div>`;
-}
 }
 
 function generarKPI(json){
@@ -968,7 +967,7 @@ margin-top:4px;
 }
 
     // TARJETAS FOTOGRÁFICAS DE ASESORES
-resumen += generarTarjetasAsesores(jsonGeneral);
+resumen += generarTarjetasAsesores(json);
    resumen += `
 
    <style>

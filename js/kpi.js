@@ -1865,12 +1865,10 @@ console.log(
 );
     
 // ==========================================
-// FUENTE INDEPENDIENTE PARA MORA DEL KPI
+// FUENTE ÚNICA: DATA GENERAL ACTUAL (jsonGeneral) PARA MORA DEL KPI
 // ==========================================
 
-const dataMoraKPI = JSON.parse(
-    localStorage.getItem("financiero") || "[]"
-);
+const dataMoraKPI = Array.isArray(jsonGeneral) ? jsonGeneral : [];
 
 // ==========================================
 // CALCULAR MORA POR ASESOR Y TRAMO
@@ -2180,7 +2178,7 @@ const colorVariacionTEM =
         }
 
         // Mora actual desde la cartera/producción actual.
-        const mora9a30 = Number(mora9MasAsesor[asesor] || 0);
+        const mora9Mas = Number(mora9MasAsesor[asesor] || 0);
 const mora31Mas = Number(mora31MasAsesor[asesor] || 0);
 const mora1a8 = Number(mora1a8Asesor[asesor] || 0);
         // Metas.
@@ -2312,7 +2310,7 @@ onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9+')"
        totalMoraJulio += moraAnterior;
 
 // Totales separados por rango
-totalMoraAgosto += mora9a30;
+totalMoraAgosto += mora9Mas;
 totalMoraAgosto31Mas += mora31Mas;
 totalMoraAgosto1Mas += mora1a8;
 
@@ -2786,7 +2784,7 @@ window.addEventListener("carteraActualizadaKPI", function(){
 
         }
 
-        // MORA DE 9 DÍAS A MÁS (SIN LÍMITE SUPERIOR)
+        // MORA DE 9 DÍAS A MÁS
 if(atraso >= 9){
 
     moraPorAsesor[asesor]["9+"] += saldo;
@@ -2950,9 +2948,7 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
             c["Asesor(a)"] || c["Asesor"]
         );
 
-        const atraso = Number(
-            c["Dias de retraso"] || 0
-        );
+        const atraso = Number(String(c["Dias de retraso"] || 0).replace(/[^\d.-]/g,"")) || 0;
 
         // ======================================
         // VALIDAR ASESOR
@@ -2974,10 +2970,13 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
             perteneceRango = atraso >= 31;
         }
 
-        // 9 DÍAS A MÁS: INCLUYE 9-30 Y TAMBIÉN 31+
-        if(rango === "9+"){
-            perteneceRango = atraso >= 9;
-        }
+       if(rango === "9+"){
+    perteneceRango = atraso >= 9 && atraso <= 30;
+}
+
+if(rango === "9+"){
+    perteneceRango = atraso >= 9;
+}
 
         if(rango === "1-8"){
             perteneceRango =

@@ -5353,6 +5353,39 @@ function cargarExcelFinanciero(){
 
             mostrarResumenFinanciero();
 
+            // ==================================================
+// ACTUALIZAR KPI DE COBRANZA DESPUÉS
+// DE CARGAR LA DATA GENERAL
+// ==================================================
+
+setTimeout(() => {
+
+    // KPI COBRANZA SLOPEZ
+    const wrapperCobranza =
+        document.getElementById("kpiCobranzaWrapper");
+
+    if(wrapperCobranza){
+
+        wrapperCobranza.innerHTML =
+            generarKpiCobranza();
+
+    }
+
+    // KPI REDUCCIÓN DE MORA 31+
+    const wrapperMora31 =
+        document.getElementById("kpiReduccionMora31Wrapper");
+
+    if(wrapperMora31){
+
+        wrapperMora31.innerHTML =
+            generarKpiReduccionMora31();
+
+    }
+
+    console.log("✅ KPI COBRANZA ACTUALIZADOS CON DATA GENERAL");
+
+}, 300);
+
             /*
             ==================================================
             GUARDAR DATA COMPLETA EN FIREBASE

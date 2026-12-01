@@ -2856,299 +2856,178 @@ if(atraso >= 9){
 });
 
 // ======================================================
-// DETALLE DE CLIENTES MOROSOS - KPI GERENCIAL
-// SOLO MUESTRA NOMBRES Y APELLIDOS
+// MODAL CLIENTES MOROSOS KPI - MEJORADO
+// FILTRA SEGUN LA DATA GENERAL VIGENTE (localStorage.financiero)
+// 9+ = DESDE 9 DIAS HASTA INFINITO; 1-8 = SOLO 1 A 8
+// REEMPLAZAR LA FUNCION mostrarMorososKPI Y EL LISTENER
+// DE REFRESCO DEL MODAL, SI EXISTE, POR ESTE BLOQUE.
+// REQUIERE LOS HELPERS EXISTENTES:
+// normalizarAsesorMoraKPI, buscarCampoMoraKPI,
+// convertirNumeroMoraKPI
 // ======================================================
+
+window.kpiMorososModalState = window.kpiMorososModalState || {
+    asesor: "",
+    rango: "",
+    busqueda: ""
+};
 
 function mostrarMorososKPI(asesorSeleccionado, rango){
 
-    // ==========================================
-    // LEER DATA GENERAL
-    // ==========================================
+    const state = window.kpiMorososModalState;
+    state.asesor = String(asesorSeleccionado || "");
+    state.rango = String(rango || "9+");
 
-    const data = JSON.parse(
-        localStorage.getItem("financiero") || "[]"
+    // SIEMPRE LEER LA DATA GENERAL ACTUAL, NO UNA LISTA CACHEADA
+    let data = [];
+    try {
+        data = JSON.parse(localStorage.getItem("financiero") || "[]");
+    } catch(e) {
+        console.error("Error leyendo Data General para modal morosos:", e);
+        data = [];
+    }
+
+    if(!Array.isArray(data)) data = [];
+
+    const asesorObjetivo = normalizarAsesorMoraKPI(state.asesor);
+
+    const obtenerAsesorFila = fila => normalizarAsesorMoraKPI(
+        buscarCampoMoraKPI(fila, [
+            "Asesor(a)", "Asesor", "Asesor de crédito",
+            "Asesor de Credito", "Usuario", "Asesor Crédito",
+            "Asesor asignado", "Responsable", "Cobrador"
+        ])
     );
 
-    // ==========================================
-    // NORMALIZAR
-    // ==========================================
+    const obtenerDiasFila = fila => convertirNumeroMoraKPI(
+        buscarCampoMoraKPI(fila, [
+            "Dias de retraso", "Días de retraso", "Dias atraso",
+            "Días atraso", "Dias de mora", "Días de mora", "Atraso"
+        ])
+    );
 
-    const normalizar = valor => {
-
-        return String(valor || "")
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g,"")
-            .trim()
-            .toUpperCase();
-
+    const obtenerNombreFila = fila => {
+        const paterno = buscarCampoMoraKPI(fila, ["Apellido Paterno", "Apellidos paterno", "Paterno"]);
+        const materno = buscarCampoMoraKPI(fila, ["Apellido Materno", "Apellidos materno", "Materno"]);
+        const nombre = buscarCampoMoraKPI(fila, ["Nombre", "Nombres", "Nombre Cliente", "Cliente"]);
+        const completo = [paterno, materno, nombre]
+            .map(v => String(v || "").trim())
+            .filter(Boolean)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim();
+        return completo || String(buscarCampoMoraKPI(fila, ["Cliente", "Nombre completo", "Nombres y apellidos"]) || "").trim();
     };
 
-    // ==========================================
-    // ESCAPAR HTML
-    // ==========================================
+    // FILTRO ÚNICO Y ESTRICTO: ASESOR ACTUAL + TRAMO DE ATRASO
+    const clientesUnicos = new Map();
 
-    const escaparHTML = texto => {
+    data.forEach(fila => {
+        const asesorFila = obtenerAsesorFila(fila);
+        if(asesorFila !== asesorObjetivo) return;
 
-        return String(texto || "")
-            .replace(/&/g,"&amp;")
-            .replace(/</g,"&lt;")
-            .replace(/>/g,"&gt;")
-            .replace(/"/g,"&quot;")
-            .replace(/'/g,"&#039;");
+        const dias = obtenerDiasFila(fila);
+        const pertenece = state.rango === "9+"
+            ? dias >= 9
+            : state.rango === "1-8"
+                ? dias >= 1 && dias <= 8
+                : false;
+        if(!pertenece) return;
 
-    };
+        const nombre = obtenerNombreFila(fila);
+        if(!nombre) return;
 
-    // ==========================================
-    // FILTRAR CLIENTES POR ASESOR Y MORA
-    // ==========================================
-
-    const clientes = new Set();
-
-    data.forEach(c => {
-
-        const asesor = normalizar(
-            c["Asesor(a)"] || c["Asesor"]
-        );
-
-        const atraso = Number(String(c["Dias de retraso"] || 0).replace(/[^\d.-]/g,"")) || 0;
-
-        // ======================================
-        // VALIDAR ASESOR
-        // ======================================
-
-        if(
-            asesor !== normalizar(asesorSeleccionado)
-        ){
-            return;
-        }
-
-        // ======================================
-        // VALIDAR RANGO DE MORA
-        // ======================================
-
-        let perteneceRango = false;
-
-        if(rango === "31+"){
-            perteneceRango = atraso >= 31;
-        }
-
-       if(rango === "9+"){
-    perteneceRango = atraso >= 9 && atraso <= 30;
-}
-
-if(rango === "9+"){
-    perteneceRango = atraso >= 9;
-}
-
-        if(rango === "1-8"){
-            perteneceRango =
-                atraso >= 1 && atraso <= 8;
-        }
-
-        if(!perteneceRango){
-            return;
-        }
-
-        // ======================================
-        // OBTENER NOMBRE DEL CLIENTE
-        // ======================================
-
-       const nombre = [
-    c["Apellido Paterno"] || "",
-    c["Apellido Materno"] || "",
-    c["Nombre"] || ""
-]
-.map(valor => String(valor).trim())
-.filter(Boolean)
-.join(" ")
-.trim();
-
-        if(nombre){
-            clientes.add(nombre);
-        }
-
+        // Evitar duplicados de nombre sin ocultar clientes distintos por apellido/nombre
+        const clave = nombre.toLocaleUpperCase("es-PE").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        clientesUnicos.set(clave, nombre);
     });
 
-    // ==========================================
-    // ORDENAR ALFABÉTICAMENTE
-    // ==========================================
+    const listaCompleta = [...clientesUnicos.values()].sort((a,b) => a.localeCompare(b, "es-PE"));
 
-    const lista = [...clientes].sort(
-        (a,b) => a.localeCompare(b,"es")
-    );
+    const tituloRango = state.rango === "9+" ? "9 DÍAS A MÁS" : "1 A 8 DÍAS";
+    const escaparHTML = texto => String(texto ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 
-    // ==========================================
-    // TITULO SEGÚN RANGO
-    // ==========================================
-
-    let tituloRango = "";
-
-    if(rango === "31+"){
-        tituloRango = "31 DÍAS A MÁS";
-    }
-
-   if(rango === "9+"){
-    tituloRango = "9 DÍAS A MÁS";
-}
-
-    if(rango === "1-8"){
-        tituloRango = "1 A 8 DÍAS";
-    }
-
-    // ==========================================
-    // CREAR VENTANA
-    // ==========================================
-
-    let modal = document.getElementById(
-        "modalMorososKPI"
-    );
-
+    let modal = document.getElementById("modalMorososKPI");
     if(!modal){
-
         modal = document.createElement("div");
-
         modal.id = "modalMorososKPI";
-
-        modal.style.cssText = `
-            position:fixed;
-            inset:0;
-            z-index:99999;
-            background:rgba(0,0,0,.55);
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            padding:12px;
-        `;
-
+        modal.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:10px;";
         document.body.appendChild(modal);
-
     }
 
-    // ==========================================
-    // LISTADO DE NOMBRES
-    // ==========================================
+    const renderLista = busqueda => {
+        const termino = String(busqueda || "").trim().toLocaleUpperCase("es-PE");
+        const filtrada = termino
+            ? listaCompleta.filter(n => n.toLocaleUpperCase("es-PE").includes(termino))
+            : listaCompleta;
 
-    const listado = lista.length
+        const listado = filtrada.length
+            ? filtrada.map((nombre, i) => `<div class="kpi-moroso-item" style="padding:10px 12px;border-bottom:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#1F2937;line-height:1.35;">${i+1}. ${escaparHTML(nombre)}</div>`).join("")
+            : `<div style="padding:24px 12px;text-align:center;color:#64748B;">No se encontraron clientes${termino ? " con esa búsqueda" : " en este rango"}.</div>`;
 
-        ? lista.map((nombre,i) => `
-            <div style="
-                padding:8px 12px;
-border-bottom:1px solid #E5E7EB;
-font-size:15px;
-font-weight:600;
-color:#1F2937;
-line-height:1.3;
-            ">
-                ${i+1}. ${escaparHTML(nombre)}
-            </div>
-        `).join("")
+        modal.innerHTML = `
+            <div style="width:100%;max-width:620px;max-height:88vh;background:#fff;border-radius:13px;overflow:hidden;box-shadow:0 15px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;">
+                <div style="background:#153F63;color:#fff;padding:13px 16px;flex-shrink:0;">
+                    <div style="font-size:17px;font-weight:800;">📋 CLIENTES MOROSOS</div>
+                    <div style="font-size:13px;margin-top:4px;opacity:.92;">${escaparHTML(state.asesor)} · ${tituloRango}</div>
+                    <div style="font-size:11px;margin-top:5px;opacity:.8;">Actualizado desde la Data General vigente</div>
+                </div>
+                <div style="padding:9px 10px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;flex-shrink:0;">
+                    <input id="buscarClienteMorosoKPI" type="search" placeholder="🔎 Buscar cliente..." value="${escaparHTML(state.busqueda)}" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:14px;outline:none;">
+                </div>
+                <div id="listaClientesMorososKPI" style="overflow-y:auto;flex:1;min-height:100px;overscroll-behavior:contain;">
+                    ${listado}
+                </div>
+                <div style="padding:10px 12px;background:#F1F5F9;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0;">
+                    <div style="font-size:13px;font-weight:700;color:#1E293B;">CLIENTES: <span id="contadorClientesMorososKPI">${listaCompleta.length}</span><div style="font-size:11px;font-weight:400;color:#64748B;">${termino ? `Coincidencias: ${filtrada.length} / ${listaCompleta.length}` : "Lista completa"}</div></div>
+                    <button id="cerrarModalMorososKPI" style="background:#153F63;color:white;border:none;padding:10px 24px;border-radius:7px;font-size:14px;font-weight:bold;cursor:pointer;min-width:120px;">CERRAR</button>
+                </div>
+                </div>`;
 
-        : `
-            <div style="
-                padding:20px;
-                text-align:center;
-                color:#64748B;
-            ">
-                No se encontraron clientes en este rango.
-            </div>
-        `;
+        const input = document.getElementById("buscarClienteMorosoKPI");
+        if(input){
+            input.addEventListener("input", function(){
+                state.busqueda = this.value;
+                renderLista(this.value);
+                const nuevoInput = document.getElementById("buscarClienteMorosoKPI");
+                if(nuevoInput){
+                    nuevoInput.focus();
+                    nuevoInput.setSelectionRange(nuevoInput.value.length, nuevoInput.value.length);
+                }
+            }, {once:true});
+        }
 
-    // ==========================================
-// CONTENIDO DEL MODAL - DISEÑO COMPACTO
-// ==========================================
+        const cerrar = document.getElementById("cerrarModalMorososKPI");
+        if(cerrar) cerrar.onclick = () => modal.remove();
+    };
 
-modal.innerHTML = `
+    renderLista(state.busqueda);
 
-    <div style="
-        width:100%;
-        max-width:520px;
-        max-height:72vh;
-        background:white;
-        border-radius:12px;
-        overflow:hidden;
-        box-shadow:0 12px 35px rgba(0,0,0,.25);
-        display:flex;
-        flex-direction:column;
-    ">
-
-        <!-- ENCABEZADO -->
-        <div style="
-            background:#153F63;
-            color:white;
-            padding:12px 16px;
-        ">
-
-            <div style="
-                font-size:16px;
-                font-weight:800;
-            ">
-                📋 CLIENTES MOROSOS
-            </div>
-
-            <div style="
-                font-size:12px;
-                margin-top:4px;
-                opacity:.9;
-            ">
-                ${escaparHTML(asesorSeleccionado)}
-                · ${tituloRango}
-            </div>
-
-        </div>
-
-        <!-- LISTADO -->
-        <div style="
-            overflow-y:auto;
-            flex:1;
-            min-height:0;
-        ">
-
-            ${listado}
-
-        </div>
-
-        <!-- PIE -->
-        <div style="
-            padding:9px 12px;
-            background:#F1F5F9;
-            display:flex;
-            justify-content:space-between;
-            align-items:center;
-            gap:10px;
-        ">
-
-            <strong style="
-                font-size:14px;
-                color:#1E293B;
-            ">
-                CLIENTES: ${lista.length}
-            </strong>
-
-            <button
-                onclick="document.getElementById('modalMorososKPI').remove()"
-                style="
-                    background:#153F63;
-                    color:white;
-                    border:none;
-                    padding:8px 20px;
-                    border-radius:7px;
-                    font-size:14px;
-                    font-weight:bold;
-                    cursor:pointer;
-                "
-            >
-                CERRAR
-            </button>
-
-        </div>
-
-    </div>
-
-`;
-
+    // CERRAR AL TOCAR EL FONDO, NO EL CONTENIDO
+    modal.onclick = function(e){
+        if(e.target === modal) modal.remove();
+    };
 }
-// ======================================================
+
+// REFRESCAR EL MODAL ABIERTO AL CARGARSE/REASIGNARSE LA DATA GENERAL.
+// PROTECCION PARA NO REGISTRAR EL LISTENER DOS VECES.
+if(!window.__kpiMorososModalRefreshListener){
+    window.__kpiMorososModalRefreshListener = true;
+    window.addEventListener("carteraActualizadaKPI", function(){
+        const modal = document.getElementById("modalMorososKPI");
+        const state = window.kpiMorososModalState;
+        if(modal && state && state.asesor && state.rango){
+            console.log("🔄 Actualizando modal de morosos desde Data General vigente...");
+            mostrarMorososKPI(state.asesor, state.rango);
+        }
+    });
+}
+=
 // KPI DE COBRANZA - SLOPEZ
 // SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS
 // ======================================================

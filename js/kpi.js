@@ -1981,11 +1981,6 @@ const metasValidas = metas.filter(meta => {
     return usuariosActivosKPI.includes(nombreMeta);
 });
 
-    return nombreAsesor !== "" &&
-           nombreAsesor !== "SLOPEZ";
-
-});
-
     console.log("📊 METAS VÁLIDAS PARA TABLA:",metasValidas);
     console.log("📊 CANTIDAD DE ASESORES EN TABLA:",metasValidas.length);
 

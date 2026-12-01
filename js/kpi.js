@@ -2866,6 +2866,48 @@ if(atraso >= 9){
 // convertirNumeroMoraKPI
 // ======================================================
 
+// ======================================================
+// HELPERS DEL MODAL MOROSOS (DEFINIDOS ANTES DE USARSE)
+// ======================================================
+function normalizarAsesorMoraKPI(valor){
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
+}
+
+function buscarCampoMoraKPI(fila, nombres){
+    if(!fila || typeof fila !== "object") return "";
+    const normalizarCampo = texto => String(texto ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+    const claves = Object.keys(fila);
+    for(const nombre of (nombres || [])){
+        const buscado = normalizarCampo(nombre);
+        const clave = claves.find(k => normalizarCampo(k) === buscado);
+        if(clave !== undefined) return fila[clave];
+    }
+    return "";
+}
+
+function convertirNumeroMoraKPI(valor){
+    if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+    let texto = String(valor ?? "").trim().replace(/S\/?/gi, "").replace(/\s/g, "");
+    if(texto.includes(",") && texto.includes(".")){
+        // Formato 1,234.56
+        texto = texto.replace(/,/g, "");
+    }else if(texto.includes(",")){
+        // Formato decimal peruano 1234,56
+        texto = texto.replace(/\./g, "").replace(/,/g, ".");
+    }
+    texto = texto.replace(/[^0-9.\-]/g, "");
+    const n = Number(texto);
+    return Number.isFinite(n) ? n : 0;
+}
+
 window.kpiMorososModalState = window.kpiMorososModalState || {
     asesor: "",
     rango: "",
@@ -3013,6 +3055,9 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
         if(e.target === modal) modal.remove();
     };
 }
+
+// EXPONER LA FUNCIÓN EN WINDOW PARA LOS onclick DEL HTML
+window.mostrarMorososKPI = mostrarMorososKPI;
 
 // REFRESCAR EL MODAL ABIERTO AL CARGARSE/REASIGNARSE LA DATA GENERAL.
 // PROTECCION PARA NO REGISTRAR EL LISTENER DOS VECES.

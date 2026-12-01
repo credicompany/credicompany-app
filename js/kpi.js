@@ -1716,13 +1716,19 @@ cursor:pointer;
 <tr>
 
 <th>ASESOR</th>
-<th>META COLOCACIÓN</th>
+<th style="min-width:70px; white-space:normal; line-height:1.1;">
+    META<br>COLOCACIÓN
+</th>
 <th>AVANCE</th>
 <th>% AVANCE</th>
-<th>META OPERACIONES</th>
+<th style="min-width:75px; white-space:normal; line-height:1.1;">
+    META<br>OPERACIONES
+</th>
 <th>AVANCE</th>
 <th>% AVANCE OPER</th>
-<th>META CLIENTES</th>
+<th style="white-space:normal; line-height:1.1;">
+    META<br>CLIENTES
+</th>
 <th>CLIENTES ${mesClientesHistorico}</th>
 <th>CLIENTES ${mesClientesProduccion}</th>
 <th>VARIACIÓN</th>

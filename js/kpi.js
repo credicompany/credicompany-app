@@ -1738,7 +1738,6 @@ cursor:pointer;
 <th>TEM ${mesActual.toUpperCase()}</th>
 <th>VARIACIÓN TEM</th>
 <th>MORA ${mesAnterior.toUpperCase()}</th>
-<th>MORA ${mesActual.toUpperCase()} 31+</th>
 <th>MORA ${mesActual.toUpperCase()} 9+</th>
 <th>MORA ${mesActual.toUpperCase()} 1-8</th>
 <th>🚦</th>
@@ -1752,7 +1751,6 @@ cursor:pointer;
 // ==========================
 
 let mora9MasAsesor = {};
-let mora31MasAsesor = {};
 let mora1a8Asesor = {};
 // ==========================================
 // CLIENTES: HISTÓRICO VS SIGUIENTE PERÍODO
@@ -1871,7 +1869,7 @@ console.log(
 const dataMoraKPI = Array.isArray(jsonGeneral) ? jsonGeneral : [];
 
 // ==========================================
-// CALCULAR MORA POR ASESOR Y TRAMO
+// CALCULAR MORA POR ASESOR: 9+ Y 1-8
 // ==========================================
 
 dataMoraKPI.forEach(c => {
@@ -1898,10 +1896,6 @@ if(!mora9MasAsesor[asesor]){
     mora9MasAsesor[asesor] = 0;
 }
 
-if(!mora31MasAsesor[asesor]){
-    mora31MasAsesor[asesor] = 0;
-}
-
 if(!mora1a8Asesor[asesor]){
     mora1a8Asesor[asesor] = 0;
 }
@@ -1915,20 +1909,12 @@ if(atraso >= 1 && atraso <= 8){
 }
 
 // MORA DE 9 DÍAS A MÁS
-// INCLUYE TAMBIÉN LA MORA DE 31+
+// INCLUYE TODOS LOS CRÉDITOS DESDE 9 DÍAS HASTA INFINITO
 
 if(atraso >= 9){
     mora9MasAsesor[asesor] += saldo;
 }
 
-// ==========================================
-// MORA DE 31 DÍAS A MÁS
-// ==========================================
-
-if(atraso >= 31){
-    mora31MasAsesor[asesor] += saldo;
-}
-    
 });   
  // =========================================
 // TOTALES EMPRESA
@@ -1944,7 +1930,6 @@ let totalClientesHistorico = 0;
 let totalMetaClientes = 0;
 let totalMoraJulio = 0;
 let totalMoraAgosto = 0;
-let totalMoraAgosto31Mas = 0;
 let totalMoraAgosto1Mas = 0;
 
 let sumaTemJulio = 0;
@@ -2179,7 +2164,6 @@ const colorVariacionTEM =
 
         // Mora actual desde la cartera/producción actual.
         const mora9Mas = Number(mora9MasAsesor[asesor] || 0);
-const mora31Mas = Number(mora31MasAsesor[asesor] || 0);
 const mora1a8 = Number(mora1a8Asesor[asesor] || 0);
         // Metas.
         const metaDesembolso =
@@ -2249,22 +2233,6 @@ const mora1a8 = Number(mora1a8Asesor[asesor] || 0);
 <td>S/${Math.round(moraAnterior).toLocaleString("es-PE")}</td>
 
    <td
-    data-mora-kpi="31+"
-    data-asesor-kpi="${asesor}"
-    style="
-        font-weight:bold;
-        color:#991B1B;
-        cursor:pointer;
-        text-decoration:underline;
-        text-underline-offset:3px;
-    "
-    title="Ver clientes con mora de 31 días a más"
-    onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '31+')"
->
-    S/${Math.round(mora31Mas).toLocaleString("es-PE")}
-</td>
-
-<td
 data-mora-kpi="9+"
     data-asesor-kpi="${asesor}"
     style="
@@ -2311,7 +2279,6 @@ onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9+')"
 
 // Totales separados por rango
 totalMoraAgosto += mora9Mas;
-totalMoraAgosto31Mas += mora31Mas;
 totalMoraAgosto1Mas += mora1a8;
 
         if(Number(temAnterior) > 0){
@@ -2469,10 +2436,6 @@ ${temTotalAgosto}%
 
 <td>
 S/${Math.round(totalMoraJulio).toLocaleString("es-PE")}
-</td>
-
-<td data-mora-total-kpi="31+">
-S/${Math.round(totalMoraAgosto31Mas).toLocaleString("es-PE")}
 </td>
 
 <td data-mora-total-kpi="9+">

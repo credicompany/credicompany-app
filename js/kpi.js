@@ -440,7 +440,7 @@ function convertirNumeroMoraKPI(valor){
 function calcularMoraPorAsesorKPI(data){
     const resultado = {
         asesores: {},
-        totales: {"1-8":0,"9-30":0,"31+":0},
+        totales: {"1-8":0,"9+":0},
         registros: 0,
         descartados: 0
     };
@@ -459,17 +459,15 @@ function calcularMoraPorAsesorKPI(data){
 
         if(!asesor || saldo <= 0){ resultado.descartados++; return; }
         resultado.registros++;
-        if(!resultado.asesores[asesor]) resultado.asesores[asesor] = {"1-8":0,"9-30":0,"31+":0};
+        if(!resultado.asesores[asesor]) resultado.asesores[asesor] = {"1-8":0,"9+":0};
 
         if(dias >= 1 && dias <= 8){
             resultado.asesores[asesor]["1-8"] += saldo;
             resultado.totales["1-8"] += saldo;
-        }else if(dias >= 9 && dias <= 30){
-            resultado.asesores[asesor]["9-30"] += saldo;
-            resultado.totales["9-30"] += saldo;
-        }else if(dias >= 31){
-            resultado.asesores[asesor]["31+"] += saldo;
-            resultado.totales["31+"] += saldo;
+        }else if(dias >= 9){
+            // Tramo unificado: 9 días a más, incluye 9-30 y 31+
+            resultado.asesores[asesor]["9+"] += saldo;
+            resultado.totales["9+"] += saldo;
         }
     });
     return resultado;
@@ -1822,8 +1820,7 @@ cursor:pointer;
 <th>TEM ${mesActual.toUpperCase()}</th>
 <th>VARIACIÓN TEM</th>
 <th>MORA ${mesAnterior.toUpperCase()}</th>
-<th>MORA ${mesActual.toUpperCase()} 31+</th>
-<th>MORA ${mesActual.toUpperCase()} 9-30</th>
+<th>MORA ${mesActual.toUpperCase()} 9 DÍAS A MÁS</th>
 <th>MORA ${mesActual.toUpperCase()} 1-8</th>
 <th>🚦</th>
 
@@ -1835,8 +1832,7 @@ cursor:pointer;
 // MORA ACTUAL (TODA LA CARTERA)
 // ==========================
 
-let mora9a30Asesor = {};
-let mora31MasAsesor = {};
+let mora9MasAsesor = {};
 let mora1a8Asesor = {};
 // ==========================================
 // CLIENTES: HISTÓRICO VS SIGUIENTE PERÍODO
@@ -1955,14 +1951,12 @@ const calculoMoraInicialKPI = calcularMoraPorAsesorKPI(
     JSON.parse(localStorage.getItem("financiero") || "[]")
 );
 
-mora9a30Asesor = {};
-mora31MasAsesor = {};
+mora9MasAsesor = {};
 mora1a8Asesor = {};
 
 Object.entries(calculoMoraInicialKPI.asesores).forEach(([asesor, tramos]) => {
     mora1a8Asesor[asesor] = tramos["1-8"] || 0;
-    mora9a30Asesor[asesor] = tramos["9-30"] || 0;
-    mora31MasAsesor[asesor] = tramos["31+"] || 0;
+    mora9MasAsesor[asesor] = tramos["9+"] || 0;
 });
 
 console.log("📊 MORA INICIAL KPI - MOTOR ÚNICO:", calculoMoraInicialKPI);
@@ -1981,7 +1975,6 @@ let totalClientesHistorico = 0;
 let totalMetaClientes = 0;
 let totalMoraJulio = 0;
 let totalMoraAgosto = 0;
-let totalMoraAgosto31Mas = 0;
 let totalMoraAgosto1Mas = 0;
 
 let sumaTemJulio = 0;
@@ -2217,10 +2210,9 @@ const colorVariacionTEM =
         // Mora actual desde la cartera/producción actual.
         const moraTramosAsesor =
     calculoMoraInicialKPI.asesores[normalizarAsesorMoraKPI(asesor)] ||
-    {"1-8":0,"9-30":0,"31+":0};
+    {"1-8":0,"9+":0};
 
-const mora9a30 = Number(moraTramosAsesor["9-30"] || 0);
-const mora31Mas = Number(moraTramosAsesor["31+"] || 0);
+const mora9Mas = Number(moraTramosAsesor["9+"] || 0);
 const mora1a8 = Number(moraTramosAsesor["1-8"] || 0);
         // Metas.
         const metaDesembolso =
@@ -2288,37 +2280,14 @@ const mora1a8 = Number(moraTramosAsesor["1-8"] || 0);
     ${variacionTEM > 0 ? "+" : ""}${variacionTEM.toFixed(1)}
 </td>
 <td>S/${Math.round(moraAnterior).toLocaleString("es-PE")}</td>
-
-   <td
-    data-mora-kpi="31+"
-    data-asesor-kpi="${asesor}"
-    style="
-        font-weight:bold;
-        color:#991B1B;
-        cursor:pointer;
-        text-decoration:underline;
-        text-underline-offset:3px;
-    "
-    title="Ver clientes con mora de 31 días a más"
-    onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '31+')"
->
-    S/${Math.round(mora31Mas).toLocaleString("es-PE")}
-</td>
-
 <td
-data-mora-kpi="9-30"
+    data-mora-kpi="9+"
     data-asesor-kpi="${asesor}"
-    style="
-        font-weight:bold;
-        color:#C43D3D;
-        cursor:pointer;
-        text-decoration:underline;
-        text-underline-offset:3px;
-    "
-    title="Ver clientes con mora de 9 a 30 días"
-onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9-30')"
+    style="font-weight:bold;color:#991B1B;cursor:pointer;text-decoration:underline;text-underline-offset:3px;"
+    title="Ver clientes con mora de 9 días a más"
+    onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\'")}', '9+')"
 >
-    S/${Math.round(mora9a30).toLocaleString("es-PE")}
+    S/${Math.round(mora9Mas).toLocaleString("es-PE")}
 </td>
 
 <td
@@ -2350,9 +2319,8 @@ onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9-30')"
         totalClientesSiguiente += clientesMesActualAsesor;
        totalMoraJulio += moraAnterior;
 
-// Totales separados por rango
-totalMoraAgosto += mora9a30;
-totalMoraAgosto31Mas += mora31Mas;
+// Totales: 9 días a más (incluye 9-30 y 31+) y 1-8
+totalMoraAgosto += mora9Mas;
 totalMoraAgosto1Mas += mora1a8;
 
         if(Number(temAnterior) > 0){
@@ -2512,11 +2480,7 @@ ${temTotalAgosto}%
 S/${Math.round(totalMoraJulio).toLocaleString("es-PE")}
 </td>
 
-<td data-mora-total-kpi="31+">
-S/${Math.round(totalMoraAgosto31Mas).toLocaleString("es-PE")}
-</td>
-
-<td data-mora-total-kpi="9-30">
+<td data-mora-total-kpi="9+">
 S/${Math.round(totalMoraAgosto).toLocaleString("es-PE")}
 </td>
 
@@ -2710,17 +2674,12 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
 
         let perteneceRango = false;
 
-        if(rango === "31+"){
-            perteneceRango = atraso >= 31;
+        if(rango === "9+"){
+            perteneceRango = atraso >= 9;
         }
 
-       if(rango === "9-30"){
-    perteneceRango = atraso >= 9 && atraso <= 30;
-}
-
         if(rango === "1-8"){
-            perteneceRango =
-                atraso >= 1 && atraso <= 8;
+            perteneceRango = atraso >= 1 && atraso <= 8;
         }
 
         if(!perteneceRango){
@@ -2761,13 +2720,9 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
 
     let tituloRango = "";
 
-    if(rango === "31+"){
-        tituloRango = "31 DÍAS A MÁS";
+    if(rango === "9+"){
+        tituloRango = "9 DÍAS A MÁS";
     }
-
-   if(rango === "9+"){
-    tituloRango = "9 DÍAS A MÁS";
-}
 
     if(rango === "1-8"){
         tituloRango = "1 A 8 DÍAS";

@@ -1,1620 +1,8236 @@
-/* ================================================================
-   CREDICOMPANY E.I.R.L. — MÓDULO ÚNICO KPI GERENCIAL + FINANCIERO
-   Consolidación de los dos archivos KPI adjuntados el 02/12/2026.
-   Optimización segura: índice en caché para resolver encabezados repetidos.
-
-   ORDEN DEL MÓDULO
-   01. Configuración general
-   02. Utilidades compartidas
-   03. Estilos
-   04. KPI Gerencial (producción, metas, clientes y ranking)
-   05. Desembolsos y bonos
-   06. KPI de Cobranza
-   07. KPI de Reducción de Mora 31+
-   08. Modal de clientes morosos
-   09. Histórico mensual
-   10. Sincronización Firebase
-   11. KPI Financiero
-   12. Carga de Excel e inicialización
-
-   Dependencias esperadas por la aplicación: XLSX y db (Firebase).
-   Este archivo conserva la estructura funcional del módulo unificado
-   más reciente; no requiere cambios en el HTML principal.
-   ================================================================ */
-
+// KPI CREDICOMPANY
+// =====================
 // ======================================================
-// KPI CREDICOMPANY · MÓDULO UNIFICADO Y OPTIMIZADO
-// Requiere (globales de tu app): XLSX y db (Firebase Realtime Database)
-// ------------------------------------------------------
-//  1. Configuración        7. KPI Reducción de mora 31+
-//  2. Utilidades           8. Modal de clientes morosos
-//  3. Estilos (una vez)    9. Histórico mensual
-//  4. KPI Gerencial       10. Firebase gerencial / financiero
-//  5. Desembolsos/Bonos   11. KPI Financiero
-//  6. KPI Cobranza        12. Cargas de Excel e inicio
+// MÓDULO KPI CREDICOMPANY
+// ======================================================
+//
+// 1. Funciones Generales
+// 2. KPI Gerencial
+// 3. KPI Financiero
+// 4. Firebase
+// 5. Eventos
+// 6. Carga de Excel
+//
 // ======================================================
 
 // ======================================================
-// 1. CONFIGURACIÓN
+// KPI GERENCIAL
 // ======================================================
-const KPI_CFG = {
-    EXCLUIDOS: ["ADMIN", "OPERACIONES", "SLOPEZ"],
-    COBRANZA_USER: "SLOPEZ",
-    MORA31: { META_MENSUAL: 3000, META_SEMANAL: 750, BONO_SEMANAL: 250, BONO_MENSUAL: 800 },
-    COBRANZA_DEFAULT: { metaSaldo: 3000, metaOper: 5, saldoIni: 88245, operIni: 70 },
-    // Si el nombre del asesor en el Excel CONTIENE el fragmento, se usa la clave del usuario.
-    ALIAS: [["BENITES", "EBENITES"], ["TLEON", "TLEON"], ["LEON", "TLEON"],
-            ["BHUERTA", "BHUERTA"], ["HUERTA", "BHUERTA"], ["SLOPEZ", "SLOPEZ"], ["LOPEZ", "SLOPEZ"]],
-    MESES: ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO",
-            "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
-};
-
 // ======================================================
-// 2. UTILIDADES (una sola versión para todo el módulo)
+// FUENTE ÚNICA DE DATA GENERAL (CARTERA VIGENTE)
 // ======================================================
-const KU = {
-    norm(v) {
-        return String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-            .replace(/\s+/g, " ").trim().toUpperCase();
-    },
-    key(v) { return KU.norm(v).replace(/[^A-Z0-9]/g, ""); },
-    esc(v) {
-        return String(v ?? "").replace(/[&<>"']/g, c =>
-            ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    },
-    // Convierte "S/ 1,805.00", "1.805,50", "12%" o números a Number
-    num(v) {
-        if (typeof v === "number") return isFinite(v) ? v : 0;
-        let s = String(v ?? "").replace(/S\/\.?/gi, "").replace(/[%\s]/g, "");
-        if (!s) return 0;
-        if (s.includes(",") && s.includes(".")) {
-            s = s.lastIndexOf(",") > s.lastIndexOf(".")
-                ? s.replace(/\./g, "").replace(",", ".")
-                : s.replace(/,/g, "");
-        } else if (s.includes(",")) {
-            s = /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
-        }
-        const n = Number(s.replace(/[^0-9.\-]/g, ""));
-        return isFinite(n) ? n : 0;
-    },
-    // Acepta Date, serial de Excel, dd/mm/aaaa, aaaa-mm-dd. Devuelve Date UTC o null.
-    fecha(v) {
-        if (v instanceof Date) {
-            return isNaN(v) ? null : new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
-        }
-        if (typeof v === "number") {
-            return isFinite(v) && v > 20000 ? new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 864e5) : null;
-        }
-        const t = String(v ?? "").trim();
-        if (!t) return null;
-        let m = t.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-        if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
-        m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-        if (/^\d+(\.\d+)?$/.test(t)) return KU.fecha(Number(t));
-        const d = new Date(t);
-        return isNaN(d) ? null : new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    },
-    fkey(d) { // Date UTC -> "aaaa-mm-dd"
-        return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
-    },
-    hoy() { // fecha local de hoy -> "aaaa-mm-dd"
-        const d = new Date();
-        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    },
-    ls(k, def) {
-        try {
-            const r = localStorage.getItem(k);
-            if (r === null || r === "") return def;
-            const p = JSON.parse(r);
-            return p ?? def;
-        } catch (e) { return def; }
-    },
-    lsSet(k, v) {
-        try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); return true; }
-        catch (e) { console.error("localStorage lleno o bloqueado:", k, e); return false; }
-    },
-    // Clave única de asesor (sin tildes/espacios, en mayúsculas, con alias)
-    asesor(v) {
-        const k = KU.key(v);
-        for (const [frag, clave] of KPI_CFG.ALIAS) if (k.includes(frag)) return clave;
-        return k;
-    },
-    // Índice reutilizable de encabezados: evita normalizar y recorrer columnas
-    // en cada celda/fila de DATA GENERAL. Se limita la caché para evitar crecimiento.
-    _columnasCache: new Map(),
-    col(fila, nombres) {
-        if (!fila || typeof fila !== "object") return null;
-        const ks = Object.keys(fila);
-        const firma = ks.join("\u001f");
-        let indice = KU._columnasCache.get(firma);
-        if (!indice) {
-            indice = new Map();
-            for (const k of ks) {
-                const normalizada = KU.key(k);
-                if (!indice.has(normalizada)) indice.set(normalizada, k);
-            }
-            if (KU._columnasCache.size >= 100) KU._columnasCache.clear();
-            KU._columnasCache.set(firma, indice);
-        }
-        for (const n of nombres) {
-            const k = indice.get(KU.key(n));
-            if (k !== undefined) return k;
-        }
-        return null;
-    },
-    campo(fila, nombres, def = "") {
-        const k = KU.col(fila, nombres);
-        return k === null ? def : fila[k];
-    },
-    money(v, d = 2) {
-        return Number(v || 0).toLocaleString("es-PE", { minimumFractionDigits: d, maximumFractionDigits: d });
+// Todas las vistas de mora leen la misma cartera guardada
+// por cargarExcelFinanciero(). Nunca reutiliza DATA de producción.
+function obtenerDataGeneralKPI(){
+    try{
+        const raw = localStorage.getItem("financiero");
+        if(!raw) return [];
+        const data = JSON.parse(raw);
+        return Array.isArray(data) ? data : [];
+    }catch(error){
+        console.error("❌ Error leyendo DATA GENERAL del KPI:", error);
+        return [];
     }
-};
-
-const KPI_COLS = {
-    asesor: ["Asesor(a)", "Asesor", "Asesor de crédito", "Asesor Crédito", "Usuario"],
-    dias: ["Dias de retraso", "Días de retraso", "Dias atraso", "Días atraso", "Dias de mora", "Días de mora", "Atraso"],
-    saldo: ["Saldo Capital", "Saldo Capital Vigente", "MN Deuda Directa Vigente", "Deuda Directa Vigente"],
-    cliente: ["Cod Cliente", "COD CLIENTE", "DNI", "Documento", "N° Documento", "Nº Documento", "DNI Cliente"]
-};
-
-function kpiMesCoincide(texto, mes) {
-    const n = KU.norm(texto);
-    return n.includes(mes) || (mes === "SEPTIEMBRE" && n.includes("SETIEMBRE"));
 }
 
-function kpiColMes(meta, tipo, mes) {
-    const t = KU.norm(tipo);
-    return Object.keys(meta || {}).find(c => KU.norm(c).includes(t) && kpiMesCoincide(c, mes));
-}
+// ==========================================
+// TARJETAS DE ASESORES CON FOTO Y METAS
+// ==========================================
 
-// Detecta en METAS la última columna "CLIENTES <MES>"
-function kpiDetectarMesClientes(metas) {
-    let mejor = null;
-    Object.keys((metas && metas[0]) || {}).forEach(col => {
-        const n = KU.norm(col);
-        if (!n.includes("CLIENTES") || n.includes("META")) return;
-        KPI_CFG.MESES.forEach((mes, i) => {
-            if (kpiMesCoincide(n, mes) && (!mejor || i > mejor.indice)) mejor = { columna: col, mes, indice: i };
+function generarTarjetasAsesores(produccion){
+
+    const usuarios = JSON.parse(
+        localStorage.getItem("usuarios") || "[]"
+    );
+
+    const metas = JSON.parse(
+        localStorage.getItem("metasKPI") || "[]"
+    );
+
+    const normalizar = texto => String(texto || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, "")
+        .trim()
+        .toUpperCase();
+
+    const numero = valor => {
+        if(typeof valor === "number") return valor;
+
+        return Number(
+            String(valor || "")
+                .replace(/S\/?/gi, "")
+                .replace(/,/g, "")
+                .trim()
+        ) || 0;
+    };
+
+    const fechaExcel = valor => {
+
+        if(valor instanceof Date){
+            return valor;
+        }
+
+        if(typeof valor === "number"){
+            return new Date(
+                (valor - 25569) * 86400000
+            );
+        }
+
+        const texto = String(valor || "").trim();
+
+        const partes = texto.match(
+            /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+        );
+
+        if(partes){
+            return new Date(
+                Number(partes[3]),
+                Number(partes[2]) - 1,
+                Number(partes[1])
+            );
+        }
+
+        const fecha = new Date(texto);
+
+        return isNaN(fecha.getTime())
+            ? null
+            : fecha;
+    };
+
+    const ahora = new Date();
+    const mesActual = ahora.getMonth();
+    const anioActual = ahora.getFullYear();
+
+   const asesores = usuarios
+.filter(u => {
+
+    const nombre = normalizar(
+        u.user || u.usuario || u.nombre || ""
+    );
+
+    return nombre &&
+           nombre !== "ADMIN" &&
+           nombre !== "SLOPEZ";
+})
+.sort((a, b) => {
+
+    function produccionAsesor(usuario){
+
+        const nombre = normalizar(
+            usuario.user ||
+            usuario.usuario ||
+            usuario.nombre ||
+            ""
+        );
+
+        return (produccion || []).reduce((total, fila) => {
+
+            const asesorFila = normalizar(
+                fila["Asesor(a)"] ||
+                fila["Asesor"] ||
+                ""
+            );
+
+            if(asesorFila !== nombre) return total;
+
+            const fecha = fechaExcel(
+                fila["Fecha Desembolso"]
+            );
+
+            if(
+                !fecha ||
+                fecha.getMonth() !== mesActual ||
+                fecha.getFullYear() !== anioActual
+            ){
+                return total;
+            }
+
+            return total + numero(
+                fila["Monto Otorgado"]
+            );
+
+        }, 0);
+    }
+
+    return produccionAsesor(b) -
+           produccionAsesor(a);
+});
+    
+    const html = asesores.map(usuario => {
+
+        const nombre =
+            usuario.user ||
+            usuario.usuario ||
+            usuario.nombre ||
+            "";
+
+        const llave = normalizar(nombre);
+
+        const foto = usuario.foto || "";
+
+        const metaAsesor = metas.find(m => {
+
+            const nombreMeta = normalizar(
+                m["Asesor (A)"] ||
+                m["ASESOR"] ||
+                m["Asesor"] ||
+                ""
+            );
+
+            return nombreMeta === llave;
+        }) || {};
+
+        // Buscar automáticamente columna de META COLOCACIÓN
+        const columnaMeta = Object.keys(metaAsesor).find(col => {
+
+            const clave = normalizar(col);
+
+            return clave.includes("META") &&
+                   clave.includes("COLOC");
         });
-    });
-    return mejor;
-}
 
-// FIX 7: el rol se evalúa al mostrar, no al generar (el HTML se comparte por Firebase)
-function kpiEsAdmin() {
-    const cand = [window.asesor, window.usuarioActual, window.usuarioLogueado,
-        localStorage.getItem("usuarioActual"), localStorage.getItem("usuarioActivo"),
-        localStorage.getItem("usuario"), localStorage.getItem("user"), localStorage.getItem("asesor")];
-    return cand.some(v => {
-        if (!v) return false;
-        let s = v;
-        if (typeof v === "string") { try { const o = JSON.parse(v); if (o && typeof o === "object") s = o; } catch (e) {} }
-        if (typeof s === "object") s = s.user || s.usuario || s.nombre || "";
-        return String(s).trim().toLowerCase() === "admin";
-    });
-}
+        const metaColocacion = columnaMeta
+            ? numero(metaAsesor[columnaMeta])
+            : 0;
 
-function kpiAplicarPermisos() {
-    const adm = kpiEsAdmin();
-    document.querySelectorAll(".kpi-solo-admin").forEach(e => { e.style.display = adm ? "flex" : "none"; });
-}
+        // Producción del asesor en el mes actual
+        const avance = (produccion || []).reduce((total, fila) => {
 
-// ======================================================
-// 3. ESTILOS (se inyectan UNA vez; ya no viajan en cada render)
-// ======================================================
-function kpiInyectarEstilos() {
-    if (document.getElementById("kpiEstilosGlobales")) return;
-    const st = document.createElement("style");
-    st.id = "kpiEstilosGlobales";
-    st.textContent = `
-/* ---- Tarjetas de asesores ---- */
-#tarjetasMetasAsesores{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px}
-.tarjeta-meta-asesor{display:flex;align-items:center;gap:10px;padding:10px;background:#fff;border:1px solid #DCE5ED;border-radius:12px;box-shadow:0 2px 6px rgba(18,63,99,.06)}
-.tarjeta-meta-foto{width:55px;height:55px;min-width:55px;border-radius:50%;overflow:hidden;background:#123F63;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
-.tarjeta-meta-foto img{width:100%;height:100%;object-fit:cover}
-.tarjeta-meta-info{flex:1;min-width:0}
-.tarjeta-meta-nombre{font-size:12px;font-weight:800;color:#123F63}
-.tarjeta-meta-avance{font-size:17px;font-weight:900;color:#159447;margin-top:3px}
-.tarjeta-meta-meta{font-size:10px;color:#64748B}
-.tarjeta-meta-barra{height:6px;background:#E5E7EB;border-radius:10px;overflow:hidden;margin-top:6px}
-.tarjeta-meta-barra div{height:100%;border-radius:10px}
-.tarjeta-meta-porcentaje{font-size:9px;color:#64748B;margin-top:3px}
+            const asesorFila = normalizar(
+                fila["Asesor(a)"] ||
+                fila["Asesor"] ||
+                ""
+            );
 
-/* ---- Resumen gerencial ---- */
-.kr-head{text-align:center;margin-bottom:18px}
-.kr-titulo{font-size:26px;font-weight:800;color:#123F63;letter-spacing:.3px}
-.kr-sub{font-size:13px;color:#657789;margin-top:4px}
-.kr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.kr-card{background:#fff;border:1px solid #DCE4EC;border-top:4px solid var(--c,#123F63);border-radius:12px;padding:14px;text-align:center;box-shadow:0 3px 10px rgba(18,63,99,.07);min-width:0}
-.kr-ico{font-size:23px}
-.kr-lab{font-size:12px;color:#657789;margin-top:3px}
-.kr-val{font-size:25px;font-weight:800;color:#172B3A;margin-top:3px}
-.kr-nota{font-size:11px;color:#657789;margin-top:3px}
-.kr-barra-wrap{background:#F6F8FA;border:1px solid #DCE4EC;border-radius:12px;padding:13px;margin-top:12px}
-.kr-barra-top{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:7px}
-.kr-barra{width:100%;height:10px;background:#DCE4EC;border-radius:20px;overflow:hidden}
-.kr-barra>div{height:100%;border-radius:20px}
-.kr-barra-pie{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#657789}
-.kr-lider{background:#fff;border-left:5px solid #123F63;color:#243746;padding:12px;border-radius:12px;margin:12px 0}
-@media(max-width:768px){
- .kr-titulo{font-size:17px;line-height:1.25}.kr-sub{font-size:10px}.kr-head{margin-bottom:10px}
- .kr-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
- .kr-card{padding:8px 5px;border-radius:9px}.kr-ico{font-size:19px}.kr-lab{font-size:10px;line-height:1.2}
- .kr-val{font-size:17px;overflow-wrap:anywhere;line-height:1.2}.kr-nota{font-size:9px}
- #tarjetasMetasAsesores{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
- .tarjeta-meta-asesor{padding:6px;gap:6px}.tarjeta-meta-foto{width:38px;height:38px;min-width:38px;font-size:13px}
- .tarjeta-meta-nombre{font-size:10px}.tarjeta-meta-avance{font-size:13px}.tarjeta-meta-meta{font-size:8px}
-}
+            if(asesorFila !== llave) return total;
 
-/* ---- KPI por asesor ---- */
-.kpi-asesor-card{background:#fff;border:1px solid #DCE5ED;border-radius:10px;padding:6px;margin-top:5px;box-shadow:0 2px 7px rgba(18,63,99,.05)}
-.kpi-asesor-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px}
-.kpi-asesor-titulo{margin:0;color:#123F63;font-size:14px;font-weight:800;letter-spacing:.3px;text-align:center}
-.kpi-solo-admin{display:none;align-items:center;gap:8px;flex-wrap:wrap}
-.kpi-btn{background:#123F63;color:#fff;border:0;padding:9px 12px;border-radius:6px;font-weight:700;cursor:pointer}
-.kpi-btn.sec{background:#EAF1F6;color:#123F63;border:1px solid #CCD6DF}
-.kpi-select{padding:9px;border:1px solid #CCD6DF;border-radius:6px;font-weight:600}
-.kpi-asesor-scroll{width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding-bottom:5px}
-.kpi-asesor-table{width:100%;min-width:1450px;border-collapse:collapse;text-align:center;color:#263746;font-variant-numeric:tabular-nums}
-.kpi-asesor-table th{background:#123F63;color:#fff;padding:4px;font-size:9px;line-height:1.15;font-weight:750;vertical-align:middle;border-right:1px solid rgba(255,255,255,.12);border-bottom:2px solid #0B2E4A}
-.kpi-asesor-table td{padding:4px;font-size:10px;line-height:1.15;white-space:nowrap;vertical-align:middle;border-bottom:1px solid #E8EDF2;background:#fff}
-.kpi-asesor-table tbody tr:nth-child(even):not(.kpi-total-row) td{background:#F7F9FB}
-.kpi-asesor-table tbody tr:hover:not(.kpi-total-row) td{background:#EEF4F8}
-.kpi-asesor-table th:first-child,.kpi-asesor-table td:first-child{position:sticky;left:0;z-index:2;min-width:90px;box-shadow:2px 0 4px rgba(0,0,0,.08)}
-.kpi-asesor-table th:first-child{z-index:5;background:#123F63}
-.kpi-asesor-table .kpi-total-row td{padding:9px 7px;font-size:14px;font-weight:900;background:#EAF1F6;border-top:2px solid #123F63;border-bottom:0}
-.kpi-asesor-table .kpi-total-row td:first-child{color:#123F63;font-size:15px;line-height:1.1;z-index:3}
-.kpi-mora{font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-@media(max-width:768px){
- .kpi-asesor-card{padding:5px;margin:4px;border-radius:8px}
- .kpi-asesor-titulo{font-size:12px}
- .kpi-btn,.kpi-select{height:32px;padding:4px 8px;font-size:11px}
- .kpi-asesor-table{width:max-content;min-width:100%}
- .kpi-asesor-table th{font-size:6.5px;padding:3px 2px;line-height:1}
- .kpi-asesor-table td{font-size:7px;padding:2px 3px;line-height:1.05}
- .kpi-asesor-table .kpi-total-row td{font-size:8px;padding:3px}
-}
+            const fecha = fechaExcel(
+                fila["Fecha Desembolso"]
+            );
 
-/* ---- KPI Cobranza ---- */
-.cob-box{margin-top:6px;padding:8px;border-radius:10px;background:#fff;border:1px solid #DCE5ED;box-shadow:0 1px 4px rgba(0,0,0,.04);box-sizing:border-box;width:100%}
-.cob-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;margin-bottom:8px}
-.cob-titulo{margin:0;color:#123F63;font-size:13px;font-weight:700;line-height:1.2}
-.cob-subtitulo{margin-top:2px;color:#64748B;font-size:9px}
-.cob-badge{background:#FEE2E2;color:#991B1B;padding:3px 6px;border-radius:20px;font-size:8px;font-weight:700;white-space:nowrap}
-.cob-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.cob-card{min-width:0;padding:6px;border-radius:7px;box-sizing:border-box;overflow:hidden;border:1px solid}
-.cob-label{font-size:8px;line-height:1.15;color:#64748B}
-.cob-value{font-size:11px;font-weight:700;line-height:1.15;margin-top:2px;white-space:nowrap;overflow:hidden;display:block}
-.cob-prog{margin-top:7px}
-.cob-prog-t{display:flex;justify-content:space-between;gap:4px;font-size:8px;font-weight:600;margin-bottom:3px}
-.cob-barra{height:4px;background:#E5E7EB;border-radius:20px;overflow:hidden}
-.cob-barra>div{height:100%;border-radius:20px;transition:width .3s}
-.cob-base{margin-top:7px;padding:6px;background:#F8FAFC;border-radius:7px;color:#64748B;font-size:8px;line-height:1.25}
-.aviso-kpi{margin-top:18px;padding:16px;border-radius:14px;background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412}
+            if(
+                !fecha ||
+                fecha.getMonth() !== mesActual ||
+                fecha.getFullYear() !== anioActual
+            ){
+                return total;
+            }
 
-/* ---- KPI Reducción de mora 31+ ---- */
-.m31{width:100%;margin-top:8px;background:#fff;border:1px solid #D8E3EF;border-radius:8px;overflow:hidden;box-sizing:border-box}
-.m31-head{padding:8px 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px}
-.m31-t{font-size:13px;font-weight:800;color:#173F67}.m31-s{font-size:9px;color:#64748B}
-.m31-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-.m31 table{width:100%;min-width:620px;border-collapse:collapse;font-size:10px}
-.m31 thead tr{background:#28577D;color:#fff}.m31 th{padding:5px 3px;min-width:45px}
-.m31 td{padding:7px 4px;text-align:center;border:1px solid #D6E1EC;color:#173F67}
-.m31 .dc{display:none}
-.m31-pie{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:6px;background:#F3F6FA;border-top:1px solid #D6E1EC;text-align:center}
-.m31-pie small{display:block;font-size:8px;color:#64748B}.m31-pie strong{font-size:10px}
-.m31-mes{padding:4px 8px 7px;font-size:9px;color:#64748B;background:#F3F6FA;text-align:center}
-@media(max-width:600px){.m31 .dl{display:none}.m31 .dc{display:inline}.m31 table{min-width:520px;font-size:9px}.m31 th,.m31 td{padding:4px 2px}}
+            return total + numero(
+                fila["Monto Otorgado"]
+            );
 
-/* ---- Cuadro de desembolsos y bonos ---- */
-#cuadroDesembolsosAsesor{margin-top:9px;padding:8px;width:100%;box-sizing:border-box;background:#fff;border:1px solid #dbe4ee;border-radius:10px;box-shadow:0 2px 8px rgba(18,59,99,.06)}
-#cuadroDesembolsosAsesor h3{text-align:center;color:#123B63;font-size:15px;font-weight:800;margin:2px 0 5px}
-#cuadroDesembolsosAsesor .meta{text-align:right;color:#526579;font-size:10px;margin:0 0 6px}
-#cuadroDesembolsosAsesor .scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-#cuadroDesembolsosAsesor table{width:100%;min-width:790px;border-collapse:collapse;font-size:10px;color:#17212b}
-#cuadroDesembolsosAsesor th{background:#24547b;color:#fff;border:1px solid #d6dee7;padding:6px 4px;text-align:center;font-size:9px}
-#cuadroDesembolsosAsesor td{border:1px solid #d6dee7;padding:5px 4px;line-height:1.15}
-#cuadroDesembolsosAsesor tbody tr:nth-child(even){background:#f7fafc}
-#cuadroDesembolsosAsesor .asesor{color:#123B63;font-weight:800;white-space:nowrap;text-align:center}
-#cuadroDesembolsosAsesor .clientes,#cuadroDesembolsosAsesor .operaciones{text-align:center;white-space:nowrap;font-weight:700}
-#cuadroDesembolsosAsesor .monto{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-#cuadroDesembolsosAsesor .total-semana{background:#edf3fb;font-weight:800}
-#cuadroDesembolsosAsesor tfoot td{background:#dce6f7;font-weight:800;border-top:2px solid #123B63}
-#bonosTarjetasCompactas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:7px 0 9px}
-.bono-card-compacta{display:flex;align-items:center;gap:7px;padding:6px;border:1px solid #dbe4ee;border-radius:8px;background:#f8fafc;min-width:0;box-sizing:border-box}
-.bono-card-compacta.ganado{background:#f0fdf4;border-color:#bbf7d0}
-.bono-avatar{width:38px;height:38px;min-width:38px;flex:0 0 38px;border-radius:50%;overflow:hidden;background:#24547b;color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
-.bono-avatar img{width:38px;height:38px;object-fit:cover;object-position:center;border-radius:50%;display:block}
-.bono-info{min-width:0;flex:1}
-.bono-nombre{font-size:8px;font-weight:800;color:#123B63;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bono-monto{font-size:12px;font-weight:900;color:#64748b;margin-top:2px;white-space:nowrap}
-.bono-card-compacta.ganado .bono-monto{color:#15803d}
-.bono-etiqueta{font-size:7px;color:#64748b;margin-top:1px}
-@media(max-width:600px){
- #bonosTarjetasCompactas{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
- .bono-card-compacta{padding:5px;gap:5px}
- .bono-avatar,.bono-avatar img{width:34px;height:34px;min-width:34px;flex-basis:34px}
- .bono-nombre,.bono-etiqueta{font-size:7px}.bono-monto{font-size:11px}
- #cuadroDesembolsosAsesor{margin-top:6px;padding:5px;border-radius:8px}
- #cuadroDesembolsosAsesor h3{font-size:12px}#cuadroDesembolsosAsesor .meta{font-size:9px}
- #cuadroDesembolsosAsesor table{min-width:740px;font-size:9px}
- #cuadroDesembolsosAsesor th{font-size:8px;padding:5px 3px}#cuadroDesembolsosAsesor td{padding:4px 3px}
-}
+        }, 0);
 
-/* ---- KPI Financiero ---- */
-.fin-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:15px}
-.fin-nav .card-resumen{min-height:65px;padding:9px 5px;border-radius:11px;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 2px 6px rgba(18,63,99,.06);cursor:pointer}
-.fin-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.fin-card{background:#fff;color:#243746;border:1px solid #DEE4EA;box-shadow:0 3px 10px rgba(18,63,99,.07);border-radius:12px;text-align:center;min-height:80px;padding:10px;display:flex;flex-direction:column;justify-content:center;align-items:center;box-sizing:border-box}
-.fin-card.rojo{background:#FFF7F7;color:#991B1B;border-color:#F1C1C1}
-.fin-ico{font-size:22px}.fin-val{font-size:22px;font-weight:800;line-height:1.15}
-.fin-duo{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:15px}
-.fin-duo>div{color:#fff;padding:15px;border-radius:12px;text-align:center}
-.fin-fila{background:#fff;padding:12px;margin:6px 0;border-radius:12px;border:1px solid #DEE4EA;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;font-size:14px;box-shadow:0 2px 7px rgba(18,63,99,.06)}
-.fin-prod{padding:14px;margin:10px 0;border-radius:12px;box-shadow:0 3px 10px rgba(18,63,99,.07);cursor:pointer;color:#243746;border-left:5px solid}
-.fin-h3{text-align:center;color:#000}
-@media(max-width:768px){
- .fin-nav{gap:6px;margin-bottom:10px}.fin-nav .card-resumen{min-height:58px;padding:7px 4px;font-size:11px}
- .fin-grid{gap:6px}.fin-card{min-height:62px;padding:6px 4px}.fin-ico{font-size:16px}.fin-val{font-size:16px}
- .fin-duo{gap:6px}.fin-duo>div{padding:8px 5px}
-}`;
-    document.head.appendChild(st);
-}
+        const porcentaje = metaColocacion > 0
+            ? Math.min((avance / metaColocacion) * 100, 100)
+            : 0;
 
-// ======================================================
-// 4. KPI GERENCIAL
-// ======================================================
+        const iniciales = nombre
+            .split(/\s+/)
+            .map(p => p.charAt(0))
+            .join("")
+            .substring(0, 2)
+            .toUpperCase();
 
-// Tarjetas con foto y avance de meta por asesor
-function generarTarjetasAsesores(produccion) {
-    const usuarios = KU.ls("usuarios", []);
-    const metas = KU.ls("metasKPI", []);
-    const filas = Array.isArray(produccion) ? produccion : [];
-
-    const avance = {};
-    filas.forEach(f => {
-        const k = KU.asesor(f["Asesor(a)"] || "SIN ASESOR");
-        avance[k] = (avance[k] || 0) + KU.num(f["Monto Otorgado"]);
-    });
-
-    const metaMap = {};
-    metas.forEach(m => {
-        const k = KU.asesor(m["Asesor (A)"] || m["ASESOR"] || m["Asesor"] || "");
-        if (k) metaMap[k] = KU.num(m["COLOCACION"] ?? m["COLOC."] ?? m["META COLOCACION"] ?? m["META COLOCACIÓN"] ?? 0);
-    });
-
-    const lista = usuarios
-        .map(u => ({ u, nombre: u.user || u.usuario || u.nombre || "" }))
-        .map(x => ({ ...x, k: KU.asesor(x.nombre) }))
-        .filter(x => x.k && !KPI_CFG.EXCLUIDOS.includes(x.k))
-        .map(x => {
-            const av = avance[x.k] || 0, meta = metaMap[x.k] || 0;
-            return { ...x, av, meta, pct: meta > 0 ? av / meta * 100 : 0 };
-        })
-        .sort((a, b) => b.av - a.av);
-
-    const html = lista.map(it => {
-        const ini = String(it.nombre).split(/\s+/).map(p => p.charAt(0)).join("").substring(0, 2).toUpperCase();
-        const foto = it.u.foto ? `<img src="${KU.esc(it.u.foto)}" alt="${KU.esc(it.nombre)}" onerror="this.style.display='none'">` : KU.esc(ini);
         return `
         <div class="tarjeta-meta-asesor">
-            <div class="tarjeta-meta-foto">${foto}</div>
+
+            <div class="tarjeta-meta-foto">
+                ${
+                    foto
+                    ? `<img src="${foto}"
+                         alt="${nombre}"
+                         onerror="this.style.display='none'">`
+                    : iniciales
+                }
+            </div>
+
             <div class="tarjeta-meta-info">
-                <div class="tarjeta-meta-nombre">${KU.esc(it.nombre)}</div>
-                <div class="tarjeta-meta-avance">S/ ${KU.money(it.av)}</div>
-                <div class="tarjeta-meta-meta">Meta: S/ ${it.meta.toLocaleString("es-PE")}</div>
-                <div class="tarjeta-meta-barra"><div style="width:${Math.max(0, Math.min(it.pct, 100))}%;background:${it.pct >= 100 ? "#16A34A" : "#2563EB"}"></div></div>
-                <div class="tarjeta-meta-porcentaje">${it.pct.toFixed(1)}% de cumplimiento</div>
+
+                <div class="tarjeta-meta-nombre">
+                    ${nombre}
+                </div>
+
+                <div class="tarjeta-meta-avance">
+                    S/ ${avance.toLocaleString("es-PE",{
+                        minimumFractionDigits:2
+                    })}
+                </div>
+
+                <div class="tarjeta-meta-meta">
+                    Meta: S/ ${metaColocacion.toLocaleString("es-PE")}
+                </div>
+
+                <div class="tarjeta-meta-barra">
+                    <div style="
+                        width:${porcentaje}%;
+                        background:${porcentaje >= 100 ? "#16A34A" : "#2563EB"};
+                    "></div>
+                </div>
+
+                <div class="tarjeta-meta-porcentaje">
+                    ${porcentaje.toFixed(1)}% de cumplimiento
+                </div>
+
             </div>
-        </div>`;
-    }).join("");
 
-    return `<div id="tarjetasMetasAsesores">${html}</div>`;
-}
-
-// Mora por asesor y total (1-8, 9+ y 31+). Una sola función para todo el módulo.
-function kpiMoraPorAsesor(data) {
-    const porAsesor = {}, total = { "1-8": 0, "9+": 0, "31+": 0 };
-    const arr = Array.isArray(data) ? data : [];
-    if (!arr.length) return { porAsesor, total };
-    const kA = KU.col(arr[0], KPI_COLS.asesor), kD = KU.col(arr[0], KPI_COLS.dias), kS = KU.col(arr[0], KPI_COLS.saldo);
-    if (!kA || !kD || !kS) return { porAsesor, total };
-    arr.forEach(c => {
-        const a = KU.asesor(c[kA]), dias = KU.num(c[kD]), saldo = KU.num(c[kS]);
-        if (!a || saldo <= 0) return;
-        const o = porAsesor[a] || (porAsesor[a] = { "1-8": 0, "9+": 0, "31+": 0 });
-        if (dias >= 31) { o["31+"] += saldo; total["31+"] += saldo; }
-        if (dias >= 9) { o["9+"] += saldo; total["9+"] += saldo; }
-        else if (dias >= 1) { o["1-8"] += saldo; total["1-8"] += saldo; }
-    });
-    return { porAsesor, total };
-}
-
-// Actualiza las celdas de mora cuando cambia la Data General
-window.addEventListener("carteraActualizadaKPI", function () {
-    const cartera = KU.ls("financiero", []);
-    if (!cartera.length) return;
-    const { porAsesor, total } = kpiMoraPorAsesor(cartera);
-    document.querySelectorAll("td[data-mora-kpi]").forEach(td => {
-        const m = porAsesor[KU.asesor(td.dataset.asesorKpi)];
-        td.textContent = "S/" + Math.round(m ? m[td.dataset.moraKpi] : 0).toLocaleString("es-PE");
-    });
-    document.querySelectorAll("td[data-mora-total-kpi]").forEach(td => {
-        td.textContent = "S/" + Math.round(total[td.dataset.moraTotalKpi] || 0).toLocaleString("es-PE");
-    });
-});
-
-// ------------------------------------------------------
-// Generador principal del KPI gerencial
-// ------------------------------------------------------
-function generarKPI(jsonOriginal) {
-    const jsonGeneral = Array.isArray(jsonOriginal) ? jsonOriginal : [];
-    const usuarios = KU.ls("usuarios", []);
-    const metas = KU.ls("metasKPI", []);
-    const M = KPI_CFG.MESES;
-    const rankingKPIHTML = localStorage.getItem("rankingKPIHTML") || "";
-    const C = KU.campo;
-
-    // ---- Mes de trabajo = mes de la fecha más reciente (FIX 3: parser único) ----
-    const fechas = jsonGeneral.map(c => KU.fecha(c["Fecha Desembolso"]));
-    let ultima = null;
-    fechas.forEach(f => { if (f && (!ultima || f > ultima)) ultima = f; });
-    if (!ultima) { alert("No existe ninguna fecha válida."); return; }
-
-    const idxMes = ultima.getUTCMonth(), anio = ultima.getUTCFullYear();
-    const mesActual = M[idxMes], mesAnterior = M[(idxMes + 11) % 12];
-    const json = jsonGeneral.filter((_, i) => fechas[i] && fechas[i].getUTCMonth() === idxMes && fechas[i].getUTCFullYear() === anio);
-
-    // ---- Clientes únicos acumulados por asesor (FIX 1: se calcula ANTES del resumen) ----
-    const f0 = jsonGeneral[0] || {};
-    const kCod = KU.col(f0, ["Cod Cliente", "COD CLIENTE"]);
-    const kDni = KU.col(f0, ["DNI", "Documento", "N° Documento", "Nº Documento", "DNI Cliente"]);
-    const clientesAcum = {};
-    jsonGeneral.forEach(c => {
-        const a = KU.asesor(c["Asesor(a)"]);
-        const cod = KU.norm((kCod && c[kCod]) || (kDni && c[kDni]) || "");
-        if (a && cod) (clientesAcum[a] || (clientesAcum[a] = new Set())).add(cod);
-    });
-    const totalClientesActual = Object.values(clientesAcum).reduce((t, s) => t + s.size, 0);
-
-    // ---- Mes histórico de clientes detectado desde METAS ----
-    const cfgCli = kpiDetectarMesClientes(metas);
-    const mesHist = cfgCli ? cfgCli.mes : mesAnterior;
-    const mesProd = cfgCli ? M[(cfgCli.indice + 1) % 12] : mesActual;
-
-    // ---- Producción del mes por asesor ----
-    const rank = {}, oper = {}, temL = {};
-    let temSuma = 0;
-    json.forEach(c => {
-        const a = KU.asesor(c["Asesor(a)"] || "SIN ASESOR");
-        const tem = KU.num(c["TEM"]);
-        rank[a] = (rank[a] || 0) + KU.num(c["Monto Otorgado"]);
-        oper[a] = (oper[a] || 0) + 1;
-        (temL[a] || (temL[a] = [])).push(tem);
-        temSuma += tem;
-    });
-    const montoTotal = Object.values(rank).reduce((t, v) => t + v, 0);
-    const metaEmpresa = metas.reduce((t, m) => t + KU.num(m["COLOCACION"] ?? m["COLOC."] ?? 0), 0);
-    const avanceEmpresa = metaEmpresa > 0 ? (montoTotal / metaEmpresa * 100) : 0;
-    const temGeneral = json.length ? temSuma / json.length : 0;
-
-    const estado = avanceEmpresa >= 100 ? ["CUMPLIDO", "#159447"] : avanceEmpresa >= 80 ? ["EN RIESGO", "#D99A1A"] : ["CRÍTICO", "#D64545"];
-    const [estadoMeta, colorMeta] = estado;
-    const stamp = KU.esc(localStorage.getItem("fechaProduccionKPI") || new Date().toLocaleString("es-PE"));
-
-    const card = (color, ico, lab, val, nota) => `
-        <div class="kr-card" style="--c:${color}">
-            <div class="kr-ico">${ico}</div><div class="kr-lab">${lab}</div>
-            <div class="kr-val"${nota && nota.color ? ` style="color:${nota.color}"` : ""}>${val}</div>
-            ${nota ? `<div class="kr-nota"${nota.color ? ` style="color:${nota.color};font-weight:700"` : ""}>${nota.txt}</div>` : ""}
-        </div>`;
-
-    let resumen = `
-    <div class="kpi-resumen-gerencial" style="margin-bottom:18px">
-        <div class="kr-head">
-            <div class="kr-titulo">🎯 GESTIÓN Y CUMPLIMIENTO DE METAS</div>
-            <div class="kr-sub">${mesActual} ${anio} &nbsp;•&nbsp; Actualizado: ${stamp}</div>
         </div>
-        <div class="kr-grid">
-            ${card("#123F63", "👥", "CLIENTES EN CARTERA", totalClientesActual)}
-            ${card("#159447", "💰", "COLOCACIÓN", "S/" + Math.round(montoTotal).toLocaleString("es-PE"), { txt: "Meta: S/" + Math.round(metaEmpresa).toLocaleString("es-PE") })}
-            ${card("#2F6FDB", "📋", "OPERACIONES", json.length)}
-            ${card("#6653B8", "📈", "TEM PROMEDIO", temGeneral.toFixed(2) + "%")}
-            ${card(colorMeta, "🎯", "CUMPLIMIENTO", avanceEmpresa.toFixed(1) + "%", { txt: estadoMeta, color: colorMeta })}
-        </div>
-        <div class="kr-barra-wrap">
-            <div class="kr-barra-top"><span>🎯 Avance de colocación</span><span style="color:${colorMeta}">${avanceEmpresa.toFixed(1)}%</span></div>
-            <div class="kr-barra"><div style="width:${Math.min(avanceEmpresa, 100)}%;background:${colorMeta}"></div></div>
-            <div class="kr-barra-pie"><span>Real: S/${Math.round(montoTotal).toLocaleString("es-PE")}</span><span>Meta: S/${Math.round(metaEmpresa).toLocaleString("es-PE")}</span></div>
-        </div>
-    </div>`;
+        `;
 
-    // ---- Líder del mes (excluye cuentas administrativas) ----
-    const top = Object.entries(rank).filter(([a]) => !KPI_CFG.EXCLUIDOS.includes(a)).sort((a, b) => b[1] - a[1]);
-    if (top.length && top[0][1] > 0) {
-        resumen += `
-        <div class="kr-lider">
-            <div style="font-size:14px;font-weight:600;color:#667783">🏆 Líder del Mes</div>
-            <div style="font-size:20px;font-weight:700;margin-top:5px">${KU.esc(top[0][0])}</div>
-            <div style="font-size:18px;margin-top:4px">💰 S/${Math.round(top[0][1]).toLocaleString("es-PE")}</div>
-        </div>`;
-    }
-
-    resumen += generarTarjetasAsesores(json);
-
-    // ---- Tabla KPI por asesor ----
-    const finData = KU.ls("financiero", []);
-    const mora = kpiMoraPorAsesor(finData.length ? finData : jsonGeneral);
-
-    resumen += `
-    <div class="card kpi-asesor-card">
-        <div class="kpi-asesor-head">
-            <h4 class="kpi-asesor-titulo">🎯 KPI POR ASESOR</h4>
-            <div class="kpi-solo-admin">
-                <button type="button" class="kpi-btn" onclick="cerrarKPIHistorico()">🔒 Cerrar y guardar mes</button>
-                <select id="selectorHistoricoKPI" class="kpi-select" onchange="consultarKPIHistorico(this.value)">
-                    <option value="">Consultar histórico mensual</option>
-                </select>
-                <button type="button" class="kpi-btn sec" onclick="volverKPIActual()">↩ KPI actual</button>
-            </div>
-        </div>
-        <div class="kpi-asesor-scroll">
-        <table class="kpi-asesor-table">
-        <thead><tr>
-            <th>ASESOR</th><th style="min-width:70px">META<br>COLOCACIÓN</th><th>AVANCE</th><th>%<br>AVANCE</th>
-            <th style="min-width:75px">META<br>OPERACIONES</th><th>AVANCE</th><th>% AVANCE OPER</th><th>META<br>CLIENTES</th>
-            <th>CLIENTES ${mesHist}</th><th>CLIENTES ${mesProd}</th><th>VARIACIÓN</th>
-            <th>TEM ${mesHist}</th><th>TEM ${mesActual}</th><th>VARIACIÓN TEM</th>
-            <th>MORA ${mesAnterior}</th><th>MORA ${mesActual} 9+</th><th>MORA ${mesActual} 1-8</th><th>🚦</th>
-        </tr></thead><tbody>`;
-
-    const activos = usuarios.map(u => KU.asesor(u.user || u.usuario || u.nombre || "")).filter(k => k && !KPI_CFG.EXCLUIDOS.includes(k));
-    const metasValidas = metas.filter(m => activos.includes(KU.asesor(m["Asesor (A)"] || m["ASESOR"] || "")));
-    const colVar = v => v > 0 ? "#159447" : v < 0 ? "#D64545" : "#657789";
-    const signo = v => (v > 0 ? "+" : "");
-    const tdMora = (k, tramo, val, color) =>
-        `<td class="kpi-mora" data-mora-kpi="${tramo}" data-asesor-kpi="${KU.esc(k)}" style="color:${color}" title="Ver clientes con mora ${tramo === "9+" ? "de 9 días a más" : "de 1 a 8 días"}">S/${Math.round(val).toLocaleString("es-PE")}</td>`;
-
-    const T = { metaCol: 0, avCol: 0, metaOp: 0, avOp: 0, metaCli: 0, cliHist: 0, cliAct: 0, mAnt: 0, m9: 0, m18: 0, temA: 0, temN: 0, nA: 0, nN: 0 };
-
-    metasValidas.forEach(meta => {
-        const k = KU.asesor(meta["Asesor (A)"] || meta["ASESOR"] || "");
-        const colocacion = rank[k] || 0, op = oper[k] || 0;
-        const tl = temL[k] || [];
-        const tem = tl.length ? tl.reduce((a, b) => a + b, 0) / tl.length : 0;
-
-        const cliHist = cfgCli ? KU.num(meta[cfgCli.columna]) : 0;
-        const cliAct = clientesAcum[k] ? clientesAcum[k].size : 0;
-        const metaCli = KU.num(meta["META CLIENTES"]);
-        const varCli = cliAct - cliHist;
-
-        const colTem = cfgCli ? kpiColMes(meta, "TEM", cfgCli.mes) : null;
-        const temAnt = colTem ? KU.num(meta[colTem]) : 0;
-        const varTem = tem - temAnt;
-
-        const colMora = kpiColMes(meta, "MORA", mesAnterior);
-        const moraAnt = colMora ? KU.num(meta[colMora]) : 0;
-        const mo = mora.porAsesor[k] || { "1-8": 0, "9+": 0 };
-
-        const metaCol = KU.num(meta["COLOCACION"] ?? meta["COLOC."] ?? 0);
-        const metaOp = KU.num(meta["OPERACIONES"]);
-        const pctCol = metaCol > 0 ? colocacion / metaCol * 100 : 0;
-        const pctOp = metaOp > 0 ? op / metaOp * 100 : 0;
-        const semaforo = pctCol >= 100 ? "🟢" : pctCol >= 80 ? "🟡" : "🔴";
-
-        resumen += `<tr>
-            <td><b>${KU.esc(k)}</b></td>
-            <td>S/${Math.round(metaCol).toLocaleString("es-PE")}</td>
-            <td>S/${Math.round(colocacion).toLocaleString("es-PE")}</td>
-            <td style="background:${pctCol >= 100 ? "#22B55A" : "#FFFFFF"};color:${pctCol >= 100 ? "#fff" : "#000"};font-weight:700">${pctCol.toFixed(1)}%</td>
-            <td>${metaOp}</td><td>${op}</td>
-            <td style="background:${pctOp >= 100 ? "#22B55A" : pctOp >= 80 ? "#E0AA24" : "#D64545"};color:#fff;font-weight:700">${pctOp.toFixed(1)}%</td>
-            <td><b>${metaCli}</b></td><td><b>${cliHist}</b></td><td><b>${cliAct}</b></td>
-            <td style="font-weight:700;color:${colVar(varCli)}">${signo(varCli)}${varCli}</td>
-            <td>${temAnt.toFixed(1)}%</td><td>${tem.toFixed(2)}%</td>
-            <td style="color:${colVar(varTem)};font-weight:800">${signo(varTem)}${varTem.toFixed(1)}</td>
-            <td>S/${Math.round(moraAnt).toLocaleString("es-PE")}</td>
-            ${tdMora(k, "9+", mo["9+"], "#C43D3D")}${tdMora(k, "1-8", mo["1-8"], "#D97706")}
-            <td>${semaforo}</td></tr>`;
-
-        T.metaCol += metaCol; T.avCol += colocacion; T.metaOp += metaOp; T.avOp += op;
-        T.metaCli += metaCli; T.cliHist += cliHist; T.cliAct += cliAct;
-        T.mAnt += moraAnt; T.m9 += mo["9+"]; T.m18 += mo["1-8"];
-        if (temAnt > 0) { T.temA += temAnt; T.nA++; }
-        if (tem > 0) { T.temN += tem; T.nN++; }
-    });
-
-    const tVarCli = T.cliAct - T.cliHist;
-    const tTemA = T.nA ? T.temA / T.nA : 0, tTemN = T.nN ? T.temN / T.nN : 0, tVarTem = tTemN - tTemA;
-    resumen += `<tr class="kpi-total-row">
-        <td>TOTAL<br>EMPRESA</td>
-        <td>S/${Math.round(T.metaCol).toLocaleString("es-PE")}</td>
-        <td>S/${Math.round(T.avCol).toLocaleString("es-PE")}</td>
-        <td>${(T.metaCol > 0 ? T.avCol / T.metaCol * 100 : 0).toFixed(1)}%</td>
-        <td>${T.metaOp}</td><td>${T.avOp}</td>
-        <td>${(T.metaOp > 0 ? T.avOp / T.metaOp * 100 : 0).toFixed(1)}%</td>
-        <td>${T.metaCli}</td><td>${T.cliHist}</td><td>${T.cliAct}</td>
-        <td style="color:${colVar(tVarCli)}">${signo(tVarCli)}${tVarCli}</td>
-        <td>${tTemA.toFixed(1)}%</td><td>${tTemN.toFixed(1)}%</td>
-        <td style="color:${colVar(tVarTem)}">${signo(tVarTem)}${tVarTem.toFixed(1)}</td>
-        <td>S/${Math.round(T.mAnt).toLocaleString("es-PE")}</td>
-        <td data-mora-total-kpi="9+">S/${Math.round(T.m9).toLocaleString("es-PE")}</td>
-        <td data-mora-total-kpi="1-8">S/${Math.round(T.m18).toLocaleString("es-PE")}</td>
-        <td>🏢</td></tr>
-        </tbody></table></div></div>`;
-
-    resumen += generarCuadroDesembolsosAsesor(jsonGeneral);
-    resumen += `<div id="kpiCobranzaWrapper">${generarKpiCobranza()}</div>`;
-    resumen += `<div id="kpiReduccionMora31Wrapper">${generarKpiReduccionMora31(window.__kpiMora31Hist || KU.ls("historialMora31Cache", {}), kpiSaldoMora31Actual())}</div>`;
-
-    const cont = document.getElementById("kpiResumen");
-    if (cont) cont.innerHTML = resumen;
-    const rk = document.getElementById("rankingKPI");
-    if (rk) rk.innerHTML = rankingKPIHTML;
-
-    KU.lsSet("resumenKPI", resumen);
-    guardarGerencialFirebase(resumen, rankingKPIHTML);
-    kpiAplicarPermisos();
-    cargarSelectorHistoricoKPI();
-    kpiRefrescarMora31(false);
-}
-
-// ======================================================
-// 5. CUADRO DE DESEMBOLSOS + BONOS (lunes a sábado)
-// FIX 5: la semana se calcula con la fecha MÁS RECIENTE de la data,
-// no con la fecha de hoy.
-// ======================================================
-function generarCuadroDesembolsosAsesor(produccion) {
-    const filas = Array.isArray(produccion) ? produccion : [];
-    const aviso = msg => `<section id="cuadroDesembolsosAsesor"><h3>DESEMBOLSOS POR ASESOR · LUNES A SÁBADO</h3><p>${KU.esc(msg)}</p></section>`;
-    if (!filas.length) return aviso("No se recibieron registros. Verifica que Cargar Producción haya cargado la data.");
-
-    const f0 = filas.find(f => f && typeof f === "object") || {};
-    const kF = KU.col(f0, ["Fecha Desembolso", "Fecha de Desembolso"]);
-    const kM = KU.col(f0, ["Monto Otorgado", "Monto Desembolsado", "Total Desembolsado", "Monto"]);
-    const kA = KU.col(f0, ["Asesor(a)", "Asesor"]);
-    const kN = KU.col(f0, ["Cliente", "Apellidos y Nombres", "Nombre Cliente"]);
-    const kC = KU.col(f0, ["Cod Cliente", "Código Cliente", "Codigo Cliente", "DNI", "Documento"]);
-    if (!kF || !kM || !kA) return aviso("No se reconocieron las columnas de fecha de desembolso, monto y asesor. Revisa los encabezados del Excel.");
-
-    const registros = [];
-    filas.forEach(f => {
-        const fecha = KU.fecha(f[kF]);
-        const k = KU.asesor(f[kA]);
-        const llaveCli = KU.norm((kC && f[kC]) || (kN && f[kN]) || "");
-        if (fecha && k && llaveCli) registros.push({ fecha, k, nombre: String(f[kA] ?? "").trim() || "SIN ASESOR", cli: llaveCli, monto: KU.num(f[kM]) });
-    });
-    if (!registros.length) return aviso("No se encontraron registros con fecha, asesor y cliente válidos.");
-
-    // Semana lunes-sábado que contiene la fecha más reciente de la data
-    const maxF = registros.reduce((m, r) => r.fecha > m ? r.fecha : m, registros[0].fecha);
-    const inicio = new Date(Date.UTC(maxF.getUTCFullYear(), maxF.getUTCMonth(), maxF.getUTCDate()));
-    const ds = inicio.getUTCDay();
-    inicio.setUTCDate(inicio.getUTCDate() - (ds === 0 ? 6 : ds - 1));
-    const dias = Array.from({ length: 6 }, (_, i) => new Date(inicio.getTime() + i * 864e5));
-    const fin = dias[5];
-    const NOM = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
-    const corta = d => String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0");
-
-    const usuarios = KU.ls("usuarios", []);
-    const grupos = new Map();
-    const nuevo = (k, nombre) => ({ asesor: nombre, clientes: new Set(), operaciones: 0, dias: [0, 0, 0, 0, 0, 0], opDias: [0, 0, 0, 0, 0, 0] });
-
-    // Se incluyen asesores activos aunque aún no tengan desembolsos
-    usuarios.forEach(u => {
-        const nombre = String(u.user || u.usuario || u.nombre || "").trim();
-        const k = KU.asesor(nombre);
-        if (k && !KPI_CFG.EXCLUIDOS.includes(k)) grupos.set(k, nuevo(k, nombre));
-    });
-
-    registros.forEach(r => {
-        const idx = Math.round((r.fecha - inicio) / 864e5);
-        if (idx < 0 || idx > 5) return;
-        if (!grupos.has(r.k)) grupos.set(r.k, nuevo(r.k, r.nombre));
-        const g = grupos.get(r.k);
-        g.clientes.add(r.cli); g.operaciones++; g.dias[idx] += r.monto; g.opDias[idx]++;
-    });
-
-    const lista = [...grupos.values()].sort((a, b) => a.asesor.localeCompare(b.asesor, "es"));
-    const totDias = [0, 0, 0, 0, 0, 0];
-    let totCli = 0, totOp = 0, totBC = 0, totBP = 0, totB = 0;
-    const tarjetas = [];
-    let filasHTML = "";
-
-    lista.forEach(g => {
-        const suma = g.dias.reduce((s, n) => s + n, 0);
-        const diasOk = g.opDias.filter(n => n > 0).length;
-        const bonoC = diasOk === 6 ? 50 : 0;                    // Constancia: 6/6 días
-        const bonoP = Math.floor(suma / 10000) * 30;            // Producción: S/30 por cada S/10,000
-        const bonoT = bonoC + bonoP;
-        const msg = bonoT > 0 ? `🏆 ¡GANASTE S/ ${bonoT}!` : diasOk === 5 ? "🔥 ¡A UN DÍA DE GANAR S/50!"
-            : diasOk === 4 ? "💪 ¡SOLO FALTAN 2 DÍAS!" : diasOk >= 3 ? "🚀 ¡VAS POR BUEN CAMINO!"
-            : diasOk >= 1 ? "⚡ ¡CADA DÍA CUENTA!" : "📈 ¡EMPIEZA TU RACHA!";
-
-        tarjetas.push({ nombre: g.asesor, bonoT });
-        totCli += g.clientes.size; totOp += g.operaciones; totBC += bonoC; totBP += bonoP; totB += bonoT;
-        g.dias.forEach((n, i) => { totDias[i] += n; });
-
-        filasHTML += `<tr>
-            <td class="asesor">${KU.esc(g.asesor)}</td>
-            <td class="clientes">${String(g.clientes.size).padStart(2, "0")}</td>
-            ${g.dias.map(n => `<td class="monto">${KU.money(n)}</td>`).join("")}
-            <td class="monto total-semana">${KU.money(suma)}</td>
-            <td class="operaciones">${g.operaciones}</td><td class="operaciones">${diasOk}/6</td>
-            <td class="monto">S/ ${KU.money(bonoC)}</td><td class="monto">S/ ${KU.money(bonoP)}</td>
-            <td class="monto total-semana">S/ ${KU.money(bonoT)}</td>
-            <td style="text-align:center;font-weight:800;color:#123B63;white-space:nowrap">${msg}</td></tr>`;
-    });
-
-    const fotos = {};
-    usuarios.forEach(u => { fotos[KU.asesor(u.user || u.usuario || u.nombre || "")] = u.foto || ""; });
-
-    const tarjetasHTML = tarjetas.sort((a, b) => b.bonoT - a.bonoT).map(t => {
-        const ini = t.nombre.split(/\s+/).map(p => p.charAt(0)).join("").substring(0, 2).toUpperCase();
-        const foto = fotos[KU.asesor(t.nombre)];
-        return `<div class="bono-card-compacta ${t.bonoT > 0 ? "ganado" : ""}">
-            <div class="bono-avatar">${foto ? `<img src="${KU.esc(foto)}" alt="${KU.esc(t.nombre)}" onerror="this.style.display='none'">` : KU.esc(ini)}</div>
-            <div class="bono-info"><div class="bono-nombre">${KU.esc(t.nombre)}</div>
-            <div class="bono-monto">S/ ${KU.money(t.bonoT)}</div>
-            <div class="bono-etiqueta">${t.bonoT > 0 ? "🏆 BONO GANADO" : "BONO EN PROGRESO"}</div></div></div>`;
-    }).join("");
-
-    const totalGeneral = totDias.reduce((s, n) => s + n, 0);
-    return `
-    <section id="cuadroDesembolsosAsesor">
-        <h3>CUADRO DE DESEMBOLSOS POR ASESOR · LUNES A SÁBADO</h3>
-        <p class="meta">Semana: <b>${corta(inicio)} al ${corta(fin)}/${fin.getUTCFullYear()}</b> · Asesores: ${lista.length}</p>
-        <div id="bonosTarjetasCompactas">${tarjetasHTML}</div>
-        <div class="scroll"><table>
-            <thead><tr><th>ASESOR</th><th>CLIENTES</th>
-                ${dias.map((d, i) => `<th>${NOM[i]}<br>${corta(d)}</th>`).join("")}
-                <th>TOTAL SEMANAL</th><th>OPERACIONES</th><th>DÍAS</th><th>BONO CONSTANCIA</th><th>BONO PRODUCCIÓN</th><th>TOTAL BONO</th><th>MENSAJE</th></tr></thead>
-            <tbody>${filasHTML}</tbody>
-            <tfoot><tr><td class="asesor">TOTAL GENERAL</td><td class="clientes">${String(totCli).padStart(2, "0")}</td>
-                ${totDias.map(n => `<td class="monto">${KU.money(n)}</td>`).join("")}
-                <td class="monto">${KU.money(totalGeneral)}</td><td class="operaciones">${totOp}</td><td class="operaciones">—</td>
-                <td class="monto">S/ ${KU.money(totBC)}</td><td class="monto">S/ ${KU.money(totBP)}</td>
-                <td class="monto total-semana">S/ ${KU.money(totB)}</td><td class="operaciones">🏆 BONOS</td></tr></tfoot>
-        </table></div>
-    </section>`;
-}
-
-// ======================================================
-// 6. KPI DE COBRANZA (SLOPEZ · cartera 31+ días)
-// ======================================================
-function generarKpiCobranza() {
-    const USER = KPI_CFG.COBRANZA_USER, D = KPI_CFG.COBRANZA_DEFAULT;
-    const mu = KU.ls("metasCobranza", []).find(m => KU.asesor(m["Usuario"]) === USER);
-    const metaSaldo = KU.num(mu && mu["Meta Reduccion Saldo"]) || D.metaSaldo;
-    const metaOper = KU.num(mu && mu["Meta Reduccion Operaciones"]) || D.metaOper;
-    const saldoIni = KU.num(mu && mu["Saldo Inicial"]) || D.saldoIni;
-    const operIni = KU.num(mu && mu["Operaciones Iniciales"]) || D.operIni;
-
-    const data = KU.ls("financiero", []);
-    if (!data.length) {
-        return `<div class="aviso-kpi"><h3 style="margin:0 0 8px;font-size:17px">📉 KPI DE COBRANZA - ${USER}</h3>
-            <p style="margin:0">Cargue la Data General para actualizar los indicadores de cobranza.</p></div>`;
-    }
-
-    const f0 = data[0];
-    const kA = KU.col(f0, KPI_COLS.asesor), kD = KU.col(f0, KPI_COLS.dias), kS = KU.col(f0, KPI_COLS.saldo);
-    const kP = KU.col(f0, ["Prestamo", "Préstamo"]);
-    let saldoActual = 0;
-    const ops = new Set();
-    data.forEach(c => {
-        if (KU.asesor(c[kA]) !== USER || KU.num(c[kD]) < 31) return;
-        saldoActual += KU.num(c[kS]);
-        const p = String((kP && c[kP]) || "").trim();
-        if (p) ops.add(p);
-    });
-
-    const opActuales = ops.size;
-    const redSaldo = saldoIni - saldoActual, redOper = operIni - opActuales;
-    const cumS = metaSaldo > 0 ? Math.max(0, redSaldo / metaSaldo * 100) : 0;
-    const cumO = metaOper > 0 ? Math.max(0, redOper / metaOper * 100) : 0;
-    const col = v => v >= 100 ? "#16A34A" : v >= 80 ? "#F59E0B" : "#DC2626";
-    const m = v => "S/ " + KU.money(v);
-
-    const card = (bg, bd, lab, val, color) => `
-        <div class="cob-card" style="background:${bg};border-color:${bd}">
-            <div class="cob-label">${lab}</div><div class="cob-value" style="color:${color}">${val}</div></div>`;
-    const prog = (tit, pct) => `
-        <div class="cob-prog"><div class="cob-prog-t"><span>${tit}</span><span style="color:${col(pct)}">${pct.toFixed(1)}%</span></div>
-        <div class="cob-barra"><div style="width:${Math.min(100, pct)}%;background:${col(pct)}"></div></div></div>`;
-
-    return `
-    <div class="cob-box">
-        <div class="cob-header">
-            <div><h2 class="cob-titulo">📉 KPI DE COBRANZA</h2>
-            <div class="cob-subtitulo">Usuario: <b>${USER}</b> · Cartera de 31 días a más</div></div>
-            <div class="cob-badge">🔴 COBRANZA PESADA</div>
-        </div>
-        <div class="cob-grid">
-            ${card("#EFF6FF", "#DBEAFE", "🎯 Meta reducción saldo", m(metaSaldo), "#1D4ED8")}
-            ${card("#F0FDF4", "#DCFCE7", "📉 Reducción saldo", m(redSaldo), col(cumS))}
-            ${card("#FFF7ED", "#FED7AA", "🔴 Saldo actual 31+", m(saldoActual), "#C2410C")}
-            ${card("#F5F3FF", "#DDD6FE", "🎯 Meta reducción operaciones", metaOper, "#6D28D9")}
-            ${card("#F0FDF4", "#DCFCE7", "✅ Reducción operaciones", redOper, col(cumO))}
-            ${card("#FEF2F2", "#FECACA", "📋 Operaciones actuales", opActuales, "#B91C1C")}
-        </div>
-        ${prog("📉 Cumplimiento reducción saldo", cumS)}
-        ${prog("🎯 Cumplimiento reducción operaciones", cumO)}
-        <div class="cob-base"><b>📌 Base inicial</b><br>Saldo inicial: ${m(saldoIni)}<br>Operaciones iniciales: ${operIni}<br><br>
-        <b>📌 Filtro aplicado:</b><br>Usuario ${USER} · 31 días de atraso a más</div>
-    </div>`;
-}
-
-// ======================================================
-// 7. KPI REDUCCIÓN DE MORA 31+
-// FIX 6: el historial vive en Firebase (compartido entre equipos),
-// con caché local solo como respaldo.
-// ======================================================
-function kpiSaldoMora31Actual() {
-    const data = KU.ls("financiero", []);
-    if (!data.length) return null;
-    const f0 = data[0];
-    const kA = KU.col(f0, KPI_COLS.asesor), kD = KU.col(f0, KPI_COLS.dias), kS = KU.col(f0, KPI_COLS.saldo);
-    if (!kA || !kD || !kS) return null;
-    let s = 0;
-    data.forEach(c => { if (KU.asesor(c[kA]) === KPI_CFG.COBRANZA_USER && KU.num(c[kD]) >= 31) s += KU.num(c[kS]); });
-    return s;
-}
-
-function generarKpiReduccionMora31(hist, saldoActual) {
-    const CF = KPI_CFG.MORA31, USER = KPI_CFG.COBRANZA_USER;
-    hist = hist && typeof hist === "object" ? hist : {};
-    const reg = Object.keys(hist).sort().map(f => ({ f, s: KU.num(hist[f]) }));
-    if (saldoActual === null || saldoActual === undefined) saldoActual = reg.length ? reg[reg.length - 1].s : 0;
-
-    const loc = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    const hoy = KU.hoy();
-    const lun = new Date(); lun.setHours(0, 0, 0, 0);
-    lun.setDate(lun.getDate() - (lun.getDay() === 0 ? 6 : lun.getDay() - 1));
-    const fLunes = loc(lun);
-    const fMes = hoy.slice(0, 8) + "01";
-
-    // Saldo base: último cierre previo al período; si no hay, el primer registro del período
-    const saldoBase = desde => {
-        const prev = reg.filter(r => r.f < desde);
-        if (prev.length) return prev[prev.length - 1].s;
-        const act = reg.find(r => r.f >= desde && r.f <= hoy);
-        return act ? act.s : saldoActual;
-    };
-
-    const baseSem = saldoBase(fLunes), redSem = baseSem - saldoActual;
-    const baseMes = saldoBase(fMes), redMes = baseMes - saldoActual;
-    const cumSem = CF.META_SEMANAL > 0 ? Math.max(0, redSem / CF.META_SEMANAL * 100) : 0;
-    const bonoSem = redSem >= CF.META_SEMANAL ? CF.BONO_SEMANAL : 0;
-    const bonoMes = redMes >= CF.META_MENSUAL ? CF.BONO_MENSUAL : 0;
-    const colSem = cumSem >= 100 ? "#16A34A" : "#DC2626";
-
-    const nombres = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"], cortos = ["L", "M", "MI", "J", "V", "S"];
-    const fmt = v => v === null || v === undefined ? "—" : Math.round(v).toLocaleString("es-PE");
-
-    const celdas = Array.from({ length: 6 }, (_, i) => {
-        const d = new Date(lun); d.setDate(lun.getDate() + i);
-        const f = loc(d);
-        const saldoDia = hist[f] !== undefined ? KU.num(hist[f]) : (f === hoy ? saldoActual : undefined);
-        if (saldoDia === undefined) return `<td style="color:#64748B">—</td>`;
-        const prev = reg.filter(r => r.f < f);
-        const red = prev.length ? prev[prev.length - 1].s - saldoDia : 0;
-        return `<td style="font-weight:700;color:${red >= 0 ? "#15803D" : "#DC2626"}">${fmt(red)}</td>`;
     }).join("");
 
     return `
-    <div class="m31">
-        <div class="m31-head"><div class="m31-t">📉 REDUCCIÓN DE MORA 31+</div><div class="m31-s">${USER} · CARTERA ASIGNADA</div></div>
-        <div class="m31-scroll"><table>
-            <thead><tr><th>ASESOR</th><th>SALDO INICIAL</th>
-                ${nombres.map((n, i) => `<th><span class="dl">${n}</span><span class="dc">${cortos[i]}</span></th>`).join("")}
-                <th style="background:#1D466A">TOTAL</th></tr></thead>
-            <tbody><tr>
-                <td style="font-weight:800">${USER}</td><td style="font-weight:700">${fmt(baseSem)}</td>${celdas}
-                <td style="font-weight:800;background:#E8F0FA;color:${redSem >= 0 ? "#15803D" : "#DC2626"}">${fmt(redSem)}</td>
-            </tr></tbody>
-        </table></div>
-        <div class="m31-pie">
-            <div><small>META</small><strong style="color:#1D4ED8">${fmt(CF.META_SEMANAL)}</strong></div>
-            <div><small>REDUCCIÓN</small><strong style="color:${colSem}">${fmt(redSem)}</strong></div>
-            <div><small>CUMPLIMIENTO</small><strong style="color:${colSem}">${cumSem.toFixed(0)}%</strong></div>
-            <div><small>BONO</small><strong style="color:${bonoSem > 0 ? "#15803D" : "#64748B"}">S/${fmt(bonoSem)}</strong></div>
-        </div>
-        <div class="m31-mes">Mes: reducción S/${fmt(redMes)} de S/${fmt(CF.META_MENSUAL)} · Bono mensual S/${fmt(bonoMes)}</div>
-    </div>`;
-}
+    <div id="tarjetasMetasAsesores">
 
-// guardar=true solo cuando se carga una Data General nueva (evita que cualquier visita escriba)
-async function kpiRefrescarMora31(guardar) {
-    const USER = KPI_CFG.COBRANZA_USER;
-    const wrap = document.getElementById("kpiReduccionMora31Wrapper");
-    let hist = KU.ls("historialMora31Cache", {});
-    try {
-        if (typeof db !== "undefined") {
-            const snap = await db.ref("kpiReduccionMora31/" + USER).once("value");
-            hist = snap.val() || {};
+        <style>
+
+        #tarjetasMetasAsesores{
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+            gap:10px;
+            margin-bottom:12px;
         }
-    } catch (e) { console.error("❌ Historial mora 31+:", e); }
 
-    const saldo = kpiSaldoMora31Actual();
-    if (guardar && saldo !== null) {
-        const hoy = KU.hoy();
-        hist[hoy] = saldo;
-        try { if (typeof db !== "undefined") await db.ref("kpiReduccionMora31/" + USER + "/" + hoy).set(saldo); }
-        catch (e) { console.error("❌ No se pudo guardar saldo del día:", e); }
-    }
-    KU.lsSet("historialMora31Cache", hist);
-    window.__kpiMora31Hist = hist;
-    if (wrap) wrap.innerHTML = generarKpiReduccionMora31(hist, saldo);
-}
+        .tarjeta-meta-asesor{
+            display:flex;
+            align-items:center;
+            gap:10px;
+            padding:10px;
+            background:#FFFFFF;
+            border:1px solid #DCE5ED;
+            border-radius:12px;
+            box-shadow:0 2px 6px rgba(18,63,99,.06);
+        }
 
-function kpiRefrescarWidgets(guardar) {
-    const w = document.getElementById("kpiCobranzaWrapper");
-    if (w && KU.ls("financiero", []).length) w.innerHTML = generarKpiCobranza();
-    kpiRefrescarMora31(!!guardar);
+        .tarjeta-meta-foto{
+            width:55px;
+            height:55px;
+            min-width:55px;
+            border-radius:50%;
+            overflow:hidden;
+            background:#123F63;
+            color:white;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            font-weight:bold;
+            font-size:18px;
+        }
+
+        .tarjeta-meta-foto img{
+            width:100%;
+            height:100%;
+            object-fit:cover;
+        }
+
+        .tarjeta-meta-info{
+            flex:1;
+            min-width:0;
+        }
+
+        .tarjeta-meta-nombre{
+            font-size:12px;
+            font-weight:800;
+            color:#123F63;
+        }
+
+        .tarjeta-meta-avance{
+            font-size:17px;
+            font-weight:900;
+            color:#159447;
+            margin-top:3px;
+        }
+
+        .tarjeta-meta-meta{
+            font-size:10px;
+            color:#64748B;
+        }
+
+        .tarjeta-meta-barra{
+            height:6px;
+            background:#E5E7EB;
+            border-radius:10px;
+            overflow:hidden;
+            margin-top:6px;
+        }
+
+        .tarjeta-meta-barra div{
+            height:100%;
+            border-radius:10px;
+        }
+
+        .tarjeta-meta-porcentaje{
+            font-size:9px;
+            color:#64748B;
+            margin-top:3px;
+        }
+
+        @media(max-width:600px){
+
+            #tarjetasMetasAsesores{
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:6px;
+            }
+
+            .tarjeta-meta-asesor{
+                padding:6px;
+                gap:6px;
+            }
+
+            .tarjeta-meta-foto{
+                width:38px;
+                height:38px;
+                min-width:38px;
+                font-size:13px;
+            }
+
+            .tarjeta-meta-nombre{
+                font-size:10px;
+            }
+
+            .tarjeta-meta-avance{
+                font-size:13px;
+            }
+
+            .tarjeta-meta-meta{
+                font-size:8px;
+            }
+
+        }
+
+        </style>
+
+        ${html}
+
+    </div>
+    `;
 }
 
 // ======================================================
-// 8. MODAL DE CLIENTES MOROSOS
-// 9+ = desde 9 días hasta infinito · 1-8 = solo de 1 a 8 días
-// Lee la Data General ya cargada (sin reabrir el Excel).
+// MOTOR ÚNICO DE MORA KPI - DATA GENERAL
 // ======================================================
-window.kpiMorososModalState = window.kpiMorososModalState || { asesor: "", rango: "9+", busqueda: "" };
+// Todos los módulos (KPI Gerencial y Cobranza) deben usar
+// este mismo cálculo para evitar cifras distintas.
+function normalizarTextoMoraKPI(valor){
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+        .trim();
+}
 
-function mostrarMorososKPI(asesorSel, rango) {
-    const st = window.kpiMorososModalState;
-    st.asesor = String(asesorSel ?? st.asesor ?? "");
-    st.rango = String(rango ?? st.rango ?? "9+");
+function normalizarAsesorMoraKPI(valor){
+    const n = normalizarTextoMoraKPI(valor);
+    if(!n) return "";
+    if(n.includes("benites")) return "ebenites";
+    if(n.includes("tleon") || n === "leon") return "tleon";
+    if(n.includes("bhuerta") || n.includes("huerta")) return "bhuerta";
+    if(n.includes("slopez") || n.includes("lopez")) return "slopez";
+    if(n.includes("pcastillo") || n.includes("castillo")) return "pcastillo";
+    return n;
+}
 
-    const data = KU.ls("financiero", []);
-    const f0 = data[0] || {};
-    const kA = KU.col(f0, KPI_COLS.asesor), kD = KU.col(f0, KPI_COLS.dias);
-    const kAp = KU.col(f0, ["Apellido Paterno", "Apellidos paterno", "Paterno"]);
-    const kAm = KU.col(f0, ["Apellido Materno", "Apellidos materno", "Materno"]);
-    const kNo = KU.col(f0, ["Nombre", "Nombres", "Nombre Cliente"]);
-    const kCl = KU.col(f0, ["Cliente", "Nombre completo", "Nombres y apellidos"]);
-
-    const objetivo = KU.asesor(st.asesor);
-    const mapa = new Map();
-    let ops = 0;
-    data.forEach(f => {
-        if (!kA || KU.asesor(f[kA]) !== objetivo) return;
-        const dias = KU.num(f[kD]);
-        const ok = st.rango === "9+" ? dias >= 9 : st.rango === "1-8" ? dias >= 1 && dias <= 8 : false;
-        if (!ok) return;
-        ops++;
-        const n = [kAp && f[kAp], kAm && f[kAm], kNo && f[kNo]].map(x => String(x || "").trim()).filter(Boolean).join(" ").replace(/\s+/g, " ")
-            || String((kCl && f[kCl]) || "").trim();
-        if (n && !mapa.has(KU.norm(n))) mapa.set(KU.norm(n), n);
-    });
-    const nombres = [...mapa.values()].sort((a, b) => a.localeCompare(b, "es"));
-
-    let modal = document.getElementById("modalMorososKPI");
-    if (!modal) { modal = document.createElement("div"); modal.id = "modalMorososKPI"; document.body.appendChild(modal); }
-    modal.style.cssText = "position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:10px";
-    const titulo = st.rango === "9+" ? "9 DÍAS A MÁS" : "1 A 8 DÍAS";
-
-    function render(q) {
-        st.busqueda = q;
-        const nq = KU.norm(q);
-        const lista = nombres.filter(n => !nq || KU.norm(n).includes(nq));
-        modal.innerHTML = `
-        <div style="width:100%;max-width:680px;height:min(88vh,820px);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 15px 40px rgba(0,0,0,.3);display:flex;flex-direction:column">
-            <header style="background:#153F63;color:#fff;padding:14px 18px;flex-shrink:0">
-                <div style="font-size:19px;font-weight:800">📋 CLIENTES MOROSOS</div>
-                <div style="margin-top:5px;font-size:14px">${KU.esc(st.asesor)} · ${titulo}</div>
-                <div style="font-size:11px;margin-top:4px;opacity:.85">Fuente: Data General cargada · ${data.length} registros de cartera</div>
-            </header>
-            <div style="padding:10px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;flex-shrink:0">
-                <input id="buscarClienteMorosoKPI" type="search" placeholder="🔎 Buscar cliente..." value="${KU.esc(q)}" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #CBD5E1;border-radius:8px;font-size:15px">
-            </div>
-            <div style="overflow:auto;flex:1;min-height:0">
-                ${lista.length ? lista.map((n, i) => `<div style="padding:11px 14px;border-bottom:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#1F2937">${i + 1}. ${KU.esc(n)}</div>`).join("")
-                    : `<div style="padding:28px;text-align:center;color:#64748B">No hay clientes para este asesor y rango en la Data General cargada.</div>`}
-            </div>
-            <footer style="padding:10px 12px;background:#F1F5F9;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0">
-                <div style="font-size:13px;font-weight:700">CLIENTES: ${lista.length}
-                    <div style="font-size:11px;color:#64748B;font-weight:400">Operaciones: ${ops} · Clientes únicos: ${nombres.length}</div></div>
-                <button id="cerrarModalMorososKPI" style="background:#153F63;color:#fff;border:0;padding:11px 25px;border-radius:7px;font-weight:700;cursor:pointer">CERRAR</button>
-            </footer>
-        </div>`;
-        const inp = document.getElementById("buscarClienteMorosoKPI");
-        inp.oninput = () => { const pos = inp.selectionStart; render(inp.value); const n = document.getElementById("buscarClienteMorosoKPI"); n.focus(); n.setSelectionRange(pos, pos); };
-        document.getElementById("cerrarModalMorososKPI").onclick = () => modal.remove();
+function buscarCampoMoraKPI(fila, candidatos){
+    const claves = Object.keys(fila || {});
+    for(const candidato of candidatos){
+        const objetivo = normalizarTextoMoraKPI(candidato);
+        const clave = claves.find(k => normalizarTextoMoraKPI(k) === objetivo);
+        if(clave !== undefined) return fila[clave];
     }
-    render("");
-    modal.onclick = e => { if (e.target === modal) modal.remove(); };
+    return 0;
 }
 
-// Un solo listener para las celdas de mora (reemplaza onclick en línea)
-if (!window.__kpiClickBound) {
-    window.__kpiClickBound = true;
-    document.addEventListener("click", e => {
-        const td = e.target.closest && e.target.closest("td[data-mora-kpi]");
-        if (td) { mostrarMorososKPI(td.dataset.asesorKpi, td.dataset.moraKpi); return; }
-        const prod = e.target.closest && e.target.closest("[data-producto]");
-        if (prod) mostrarDetalleProducto(prod.dataset.producto);
-    });
+function convertirNumeroMoraKPI(valor){
+    if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+    let texto = String(valor ?? "0").trim().replace(/S\/?/gi, "").replace(/\s/g, "");
+    // Formato Excel habitual: 1,234.56 -> 1234.56
+    if(texto.includes(".") && texto.includes(",")) texto = texto.replace(/,/g, "");
+    // Si solo hay coma, asumir separador de miles en la cartera.
+    else texto = texto.replace(/,/g, "");
+    texto = texto.replace(/[^0-9.-]/g, "");
+    return Number(texto) || 0;
 }
-window.addEventListener("carteraActualizadaKPI", () => {
-    const modal = document.getElementById("modalMorososKPI"), st = window.kpiMorososModalState;
-    if (modal && st.asesor && st.rango) mostrarMorososKPI(st.asesor, st.rango);
+
+function calcularMoraPorAsesorKPI(data){
+    const resultado = {
+        asesores: {},
+        totales: {"1-8":0,"9-30":0,"31+":0},
+        registros: 0,
+        descartados: 0
+    };
+    if(!Array.isArray(data)) return resultado;
+
+    data.forEach(fila => {
+        const asesor = normalizarAsesorMoraKPI(
+            buscarCampoMoraKPI(fila,["Asesor(a)","Asesor","Asesor de crédito","Usuario","Asesor Crédito"])
+        );
+        const dias = convertirNumeroMoraKPI(
+            buscarCampoMoraKPI(fila,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"])
+        );
+        const saldo = convertirNumeroMoraKPI(
+            buscarCampoMoraKPI(fila,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
+        );
+
+        if(!asesor || saldo <= 0){ resultado.descartados++; return; }
+        resultado.registros++;
+        if(!resultado.asesores[asesor]) resultado.asesores[asesor] = {"1-8":0,"9-30":0,"31+":0};
+
+        if(dias >= 1 && dias <= 8){
+            resultado.asesores[asesor]["1-8"] += saldo;
+            resultado.totales["1-8"] += saldo;
+        }else if(dias >= 9 && dias <= 30){
+            resultado.asesores[asesor]["9-30"] += saldo;
+            resultado.totales["9-30"] += saldo;
+        }else if(dias >= 31){
+            resultado.asesores[asesor]["31+"] += saldo;
+            resultado.totales["31+"] += saldo;
+        }
+    });
+    return resultado;
+}
+
+function generarKPI(json){
+    let rankingKPIHTML = localStorage.getItem("rankingKPIHTML") || "";
+
+    let totalClientesActual = 0;
+    let totalClientesSiguiente = 0;
+
+    const usuarios =
+    JSON.parse(
+        localStorage.getItem("usuarios")
+    ) || [];
+
+    const clientesHistorico = {};
+
+// ======================================
+// KPI GERENCIAL
+// DETECCIÓN AUTOMÁTICA DEL MES
+// ======================================
+
+const jsonGeneral = [...json];
+
+let ultimaFecha = null;
+
+jsonGeneral.forEach(c=>{
+
+    let fechaExcel = c["Fecha Desembolso"];
+
+let fecha;
+if(fechaExcel instanceof Date){
+
+    fecha = fechaExcel;
+
+}else if(typeof fechaExcel === "number"){
+
+    fecha = new Date(
+        (fechaExcel - 25569) * 86400 * 1000
+    );
+
+}else{
+
+    const fechaTexto = String(fechaExcel).trim();
+
+    const partes = fechaTexto.match(
+        /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+    );
+
+    if(partes){
+
+        fecha = new Date(Date.UTC(
+            Number(partes[3]),
+            Number(partes[2]) - 1,
+            Number(partes[1])
+        ));
+
+    }else{
+
+        fecha = new Date(fechaTexto);
+
+    }
+
+}
+
+if(!fecha || isNaN(fecha.getTime())){
+    return;
+}
+
+if(
+    !ultimaFecha ||
+    fecha > ultimaFecha
+){
+    ultimaFecha = fecha;
+}
 });
+// ========================================
+// CLIENTES ACUMULADOS HASTA EL MES ACTUAL
+// ========================================
+// Cuenta clientes únicos por asesor.
+// Incluye todos los desembolsos de la data cargada.
+// Un cliente con varios créditos cuenta UNA sola vez.
+// ========================================
 
-// ======================================================
-// 9. HISTÓRICO MENSUAL
-// ======================================================
-function cerrarKPIHistorico() {
-    const resumen = document.getElementById("kpiResumen");
-    if (!resumen) { alert("No se encontró el cuadro KPI."); return; }
-    if (typeof db === "undefined") { alert("Firebase no está disponible."); return; }
+jsonGeneral.forEach(c => {
 
-    const periodo = localStorage.getItem("periodoProduccionKPI");
-    if (!periodo || !/^\d{4}-\d{2}$/.test(periodo)) {
-        alert("No se encontró un periodo válido de producción. Vuelve a cargar el Excel.");
+    let asesor =
+        String(c["Asesor(a)"] || "")
+        .trim()
+        .toUpperCase();
+
+    let codigoCliente =
+        String(
+            c["Cod Cliente"] ||
+            c["DNI"] ||
+            c["dni"] ||
+            ""
+        )
+        .trim()
+        .toUpperCase();
+
+    if(!asesor || !codigoCliente){
         return;
     }
-    if (!confirm(`¿Deseas guardar el cierre KPI del periodo ${periodo}?`)) return;
 
-    const tabla = resumen.querySelector(".kpi-asesor-card");
-    if (!tabla) { alert("No se encontró la tabla KPI por asesor."); return; }
-
-    const datos = { periodo, fechaCierre: new Date().toISOString(), html: tabla.outerHTML };
-
-    // Transacción: nunca sobrescribe un cierre existente
-    db.ref("kpiHistoricoMensual/" + periodo).transaction(
-        actual => actual === null ? datos : undefined,
-        (error, committed) => {
-            if (error) { console.error("ERROR HISTÓRICO KPI:", error); alert("No se pudo guardar el histórico. Revisa Firebase."); return; }
-            if (!committed) {
-                alert("ATENCIÓN: El periodo " + periodo + " ya tiene un cierre registrado.\n\nNo se permitirá modificar el histórico existente.");
-                return;
-            }
-            alert("Cierre KPI guardado correctamente.");
-            cargarSelectorHistoricoKPI();
-        },
-        false
-    );
-}
-
-function cargarSelectorHistoricoKPI() {
-    const selector = document.getElementById("selectorHistoricoKPI");
-    if (!selector || typeof db === "undefined") return;
-    db.ref("kpiHistoricoMensual").once("value").then(snap => {
-        const h = snap.val() || {};
-        selector.innerHTML = '<option value="">Consultar histórico mensual</option>' +
-            Object.keys(h).sort().reverse().map(p => `<option value="${KU.esc(p)}">${KU.esc(p)}</option>`).join("");
-    }).catch(e => console.error("ERROR CARGANDO HISTÓRICO:", e));
-}
-
-function consultarKPIHistorico(periodo) {
-    if (!periodo || typeof db === "undefined") return;
-    db.ref("kpiHistoricoMensual/" + periodo).once("value").then(snap => {
-        const d = snap.val();
-        const resumen = document.getElementById("kpiResumen");
-        if (!d || !d.html) { alert("No se encontró información de ese periodo."); return; }
-        if (!resumen) return;
-        resumen.innerHTML = d.html;
-        kpiAplicarPermisos();
-        cargarSelectorHistoricoKPI();
-        setTimeout(() => { const s = document.getElementById("selectorHistoricoKPI"); if (s) s.value = periodo; }, 400);
-    }).catch(e => { console.error("ERROR CONSULTANDO HISTÓRICO:", e); alert("No se pudo consultar el histórico."); });
-}
-
-function volverKPIActual() {
-    const s = document.getElementById("selectorHistoricoKPI");
-    if (s) s.value = "";
-    cargarGerencialFirebase();
-}
-
-// ======================================================
-// 10. FIREBASE · KPI GERENCIAL Y FINANCIERO
-// ======================================================
-function guardarGerencialFirebase(resumen, rankingKPIHTML) {
-    if (typeof db === "undefined") return;
-    db.ref("kpiGerencial").set({
-        resumen,
-        rankingKPIHTML,
-        nombreMeta: localStorage.getItem("nombreMetaKPI") || "",
-        fechaMeta: localStorage.getItem("fechaMetaKPI") || "",
-        nombreProduccion: localStorage.getItem("nombreProduccionKPI") || "",
-        fechaProduccion: localStorage.getItem("fechaProduccionKPI") || "",
-        fechaActualizacion: new Date().toLocaleString()
-    }).then(() => console.log("✅ KPI GERENCIAL FIREBASE"))
-      .catch(e => console.error("❌ ERROR KPI GERENCIAL", e));
-}
-
-function cargarGerencialFirebase() {
-    if (typeof db === "undefined") return;
-    db.ref("kpiGerencial").once("value").then(snap => {
-        const d = snap.val();
-        if (!d) return;
-        const div = document.getElementById("kpiResumen");
-        if (div) div.innerHTML = d.resumen || "";
-        const rk = document.getElementById("rankingKPI");
-        if (d.rankingKPIHTML && rk) rk.innerHTML = d.rankingKPIHTML;
-        kpiAplicarPermisos();
-        cargarSelectorHistoricoKPI();
-        kpiRefrescarWidgets(false);
-        console.log("✅ KPI GERENCIAL DESDE FIREBASE");
-    }).catch(e => console.error("❌ ERROR CARGANDO KPI GERENCIAL", e));
-}
-
-// Versión única (la validada): restaura la data solo si tiene la estructura correcta
-function cargarFinancieroFirebase() {
-    if (typeof db === "undefined") return;
-    db.ref("kpiFinanciero").once("value").then(snap => {
-        const d = snap.val();
-        const div = document.getElementById("resumenFinanciero");
-        if (!d) return;
-        if (Array.isArray(d.datos) && d.datos.length) {
-            const ok = Object.keys(d.datos[0] || {}).some(k => KU.key(k) === "FECHADESEMBOLSO");
-            if (ok) {
-                KU.lsSet("financiero", d.datos);
-                mostrarResumenFinanciero();
-                window.dispatchEvent(new Event("carteraActualizadaKPI"));
-                kpiRefrescarWidgets(false);
-                console.log("✅ KPI FINANCIERO RESTAURADO DESDE FIREBASE");
-            } else {
-                console.warn("⚠️ Firebase contiene datos financieros antiguos. No se procesarán.");
-            }
-        } else if (div && d.html) {
-            div.innerHTML = d.html;
-        }
-    }).catch(e => console.error("❌ ERROR CARGANDO KPI FINANCIERO:", e));
-}
-
-function guardarDatosFinancieros(datos) {
-    if (typeof db === "undefined") return;
-    // Firebase no admite  . # $ / [ ]  en nombres de campo
-    const limpios = datos.map(fila => {
-        const nf = {};
-        Object.keys(fila).forEach(k => { nf[String(k).replace(/[.#$\/\[\]]/g, "").trim()] = fila[k]; });
-        return nf;
-    });
-    db.ref("kpiFinanciero/datos").set(limpios)
-        .then(() => console.log("✅ Datos financieros guardados:", limpios.length))
-        .catch(e => console.error("❌ Error guardando datos financieros:", e));
-}
-
-// ======================================================
-// 11. KPI FINANCIERO
-// ======================================================
-function toggleKPI(asesor) {
-    const d = document.getElementById("detalle_" + asesor);
-    if (d) d.style.display = d.style.display === "none" ? "block" : "none";
-}
-
-function mostrarPanel(panel) {
-    ["resumen", "asesores", "rentabilidad", "clientes"].forEach(p => {
-        const el = document.getElementById("panel" + p.charAt(0).toUpperCase() + p.slice(1));
-        if (el) el.style.display = p === panel ? "block" : "none";
-    });
-}
-
-function mostrarResumenFinanciero() {
-    const cont = document.getElementById("resumenFinanciero");
-    const data = KU.ls("financiero", []);
-    if (!cont) return;
-    if (!data.length) { cont.innerHTML = ""; return; }
-
-    const f0 = data[0];
-    const kF = KU.col(f0, ["Fecha Desembolso"]), kS = KU.col(f0, KPI_COLS.saldo.slice(0, 1)), kD = KU.col(f0, KPI_COLS.dias);
-    const kA = KU.col(f0, KPI_COLS.asesor), kPr = KU.col(f0, ["Producto"]), kDni = KU.col(f0, ["DNI"]);
-    const kInt = KU.col(f0, ["Interes Devengado", "Interés Devengado"]), kCo = KU.col(f0, ["Costo por Desembolso"]);
-    const kMo = KU.col(f0, ["Monto Otorgado"]), kCP = KU.col(f0, ["CP"]), kCC = KU.col(f0, ["CC"]);
-    const kAp = KU.col(f0, ["Apellido Paterno"]), kAm = KU.col(f0, ["Apellido Materno"]), kNo = KU.col(f0, ["Nombre"]);
-
-    // Fecha más reciente = mes de consulta
-    const fechas = data.map(c => KU.fecha(kF ? c[kF] : null));
-    let ultima = null;
-    fechas.forEach(f => { if (f && (!ultima || f > ultima)) ultima = f; });
-    if (!ultima) { alert("No se encontró ninguna fecha de desembolso válida"); return; }
-    const mesC = ultima.getUTCMonth(), anioC = ultima.getUTCFullYear();
-    KU.lsSet("periodoProduccionKPI", anioC + "-" + String(mesC + 1).padStart(2, "0"));
-
-    let carteraTotal = 0, capitalVencido = 0, moraTotal = 0, carteraSana = 0, rentab = 0, costoDes = 0, criticos = 0;
-    const rankAs = {}, cliAs = {}, rentAs = {}, vencAs = {}, cartProd = {}, vencProd = {}, cliProd = {};
-
-    data.forEach((c, i) => {
-        const saldo = KU.num(c[kS]), atraso = KU.num(c[kD]);
-        const as = KU.norm((kA && c[kA]) || "SIN ASESOR");
-        const pr = KU.norm((kPr && c[kPr]) || "SIN PRODUCTO");
-        const dni = String((kDni && c[kDni]) || "").trim();
-        const interes = KU.num(kInt && c[kInt]);
-
-        if (atraso >= 1) moraTotal += saldo;
-        (cliAs[as] || (cliAs[as] = new Set()));
-        (cliProd[pr] || (cliProd[pr] = new Set()));
-        if (dni) { cliAs[as].add(dni); cliProd[pr].add(dni); }
-        cartProd[pr] = (cartProd[pr] || 0) + saldo;
-        rankAs[as] = (rankAs[as] || 0) + saldo;
-        if (atraso > 0) vencProd[pr] = (vencProd[pr] || 0) + saldo;
-        if (atraso > 30) vencAs[as] = (vencAs[as] || 0) + saldo;
-        rentab += interes;
-        rentAs[as] = (rentAs[as] || 0) + interes;
-
-        const f = fechas[i];
-        if (f && f.getUTCMonth() === mesC && f.getUTCFullYear() === anioC) costoDes += KU.num(kCo && c[kCo]);
-
-        carteraTotal += saldo;
-        if (atraso > 30) { capitalVencido += saldo; criticos++; } else carteraSana += saldo;
-    });
-
-    const pct = (a, b) => b > 0 ? (a / b * 100) : 0;
-    const moraPct = pct(capitalVencido, carteraTotal).toFixed(2);
-    const S = v => "S/" + Number(v || 0).toLocaleString("es-PE");
-    const esAdmin = as => KU.asesor(as) === "ADMIN";
-    const medalla = i => i === 0 ? "🥇" : i === 1 ? "🥈" : "🥉";
-
-    const rankingHTML = Object.entries(rankAs).filter(([a]) => !esAdmin(a)).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([a, v], i) => {
-        const n = cliAs[a] ? cliAs[a].size : 0;
-        return `<div class="fin-fila"><span>${medalla(i)} <b>${KU.esc(a)}</b></span><span>👥 ${n}</span><span>💰 ${Math.round(v / 1000)}K</span><span>🎯 ${Math.round(n > 0 ? v / n : 0)}</span></div>`;
-    }).join("");
-
-    const productos = Object.entries(cartProd).sort((a, b) => b[1] - a[1]);
-    const rankingProductoHTML = productos.map(([p, v]) =>
-        `<div class="fin-fila"><span>💰 <b>${KU.esc(p)}</b></span><span>👥 ${cliProd[p].size}</span><span>💵 ${Math.round(v / 1000)}K</span><span>📈 ${pct(v, carteraTotal).toFixed(1)}%</span></div>`).join("");
-
-    const moraProductoHTML = productos.map(([p, v]) => {
-        const venc = vencProd[p] || 0, mora = pct(venc, v);
-        const [color, fondo, borde] = mora <= 5 ? ["#159447", "#F2FAF4", "#22C55E"] : mora <= 10 ? ["#D99A1A", "#FFF9EF", "#D99A1A"] : ["#D64545", "#FFF3F3", "#EF4444"];
-        return `<div class="fin-prod" data-producto="${KU.esc(p)}" style="background:${fondo};border-left-color:${borde}">
-            <div style="font-size:18px;font-weight:700;margin-bottom:8px">${KU.esc(p)}</div>
-            👥 Clientes: <b>${cliProd[p].size}</b><br>💰 Cartera: <b>${S(v)}</b><br>📍 Vencido: <b>${S(venc)}</b><br>📉 Mora: <b style="color:${color}">${mora.toFixed(1)}%</b></div>`;
-    }).join("");
-
-    const nombreDe = c => [kAp && c[kAp], kAm && c[kAm], kNo && c[kNo]].map(x => String(x || "").trim()).filter(Boolean).join(" ");
-    const topClientesHTML = [...data].sort((a, b) => KU.num(b[kS]) - KU.num(a[kS])).slice(0, 30).map((c, i) => `
-        <div class="fin-fila" style="font-size:13px;border-radius:10px">
-            <div style="display:flex;flex-direction:column">
-                <span style="font-weight:700">${i + 1}. ${KU.esc(nombreDe(c))}</span>
-                <span style="font-size:11px;color:#667783">👤 ${KU.esc((kA && c[kA]) || "SIN ASESOR")}</span>
-                <span style="font-size:11px;color:#667783">📦 ${KU.esc((kPr && c[kPr]) || "")}</span>
-            </div>
-            <div style="text-align:right;font-weight:700;color:#159447">💰 ${S(KU.num(c[kS]))}</div>
-        </div>`).join("");
-
-    const rentabilidadHTML = Object.entries(rentAs).sort((a, b) => b[1] - a[1]).map(([a, v], i) =>
-        `<div class="fin-fila" style="border-radius:10px"><span>${i < 3 ? medalla(i) : "🏅"} ${KU.esc(a)}</span><span>💰 ${S(Math.round(v))}</span></div>`).join("");
-
-    // FIX 2: mora del asesor = vencido (>30 días) ÷ CARTERA TOTAL del asesor
-    const moraAsesorHTML = Object.keys(rankAs).map(a =>
-        `<div class="fin-fila" style="border-radius:10px"><span>👨‍💼 ${KU.esc(a)}</span><span>📉 ${pct(vencAs[a] || 0, rankAs[a]).toFixed(1)}%</span></div>`).join("");
-
-    const fc = (ico, lab, val, cls) => `<div class="fin-card ${cls || ""}"><div class="fin-ico">${ico}</div><div>${lab}</div><div class="fin-val">${val}</div></div>`;
-    const nav = (ico, txt, panel) => `<div class="card-resumen" onclick="mostrarPanel('${panel}')">${ico}<br>${txt}</div>`;
-
-    cont.innerHTML = `
-    <div class="fin-nav">
-        ${nav("📊", "Resumen", "resumen")}${nav("👨‍💼", "Asesores", "asesores")}${nav("💰", "Rentabilidad", "rentabilidad")}
-        ${nav("📦", "Productos", "resumen")}${nav("📉", "Mora", "resumen")}${nav("🏆", "Clientes", "clientes")}
-    </div>
-
-    <div id="panelResumen" style="display:block">
-        <div class="fin-grid">
-            ${fc("💰", "Cartera Total", S(carteraTotal))}${fc("💵", "Capital Vencido", S(capitalVencido))}
-            ${fc("💸", "Costo Desembolso", S(costoDes))}${fc("📉", "% Mora", moraPct + "%")}
-            ${fc("🚨", "Clientes +30", criticos)}${fc("🔴", "Mora Total (+1)", S(moraTotal), "rojo")}
-            ${fc("📈", "Rentabilidad", S(rentab))}
-        </div>
-        <div class="fin-duo">
-            <div style="background:#159447"><div style="font-size:24px">🟢</div><div>Cartera Sana</div><div class="fin-val">${S(carteraSana)}</div></div>
-            <div style="background:#D64545"><div style="font-size:24px">🔴</div><div>Cartera Vencida</div><div class="fin-val">${S(capitalVencido)}</div></div>
-        </div>
-        <div class="fin-fila" style="justify-content:center;font-weight:700;margin-top:10px">
-            🟢 ${pct(carteraSana, carteraTotal).toFixed(1)}% &nbsp;|&nbsp; 🔴 ${pct(capitalVencido, carteraTotal).toFixed(1)}%
-        </div>
-    </div>
-
-    <div id="panelAsesores" style="display:none"><h3 class="fin-h3">👨‍💼 Ranking Asesores</h3>${rankingHTML}</div>
-
-    <hr style="margin:15px 0">
-    <h3 class="fin-h3">📊 Cartera por Producto</h3>${rankingProductoHTML}
-    <hr style="margin:15px 0">
-    <h3 class="fin-h3">📉 Mora por Producto</h3>
-    <div id="listaProductos">${moraProductoHTML}</div>
-    <div id="detalleProducto" style="display:none"></div>
-    <hr style="margin:15px 0">
-
-    <div id="panelRentabilidad" style="display:none">
-        <h3 class="fin-h3">💰 RENTABILIDAD POR ASESOR</h3>${rentabilidadHTML}
-        <hr style="margin:15px 0">
-        <h3 class="fin-h3">📉 MORA POR ASESOR</h3>${moraAsesorHTML}
-    </div>
-
-    <div id="panelClientes" style="display:none"><h3 class="fin-h3">🏆 TOP 30 CLIENTES</h3>${topClientesHTML}</div>`;
-
-    // Guarda columnas usadas por el detalle de producto
-    window.__kpiColsDetalle = { kPr, kD, kMo, kCP, kCC, kAp, kAm, kNo };
-}
-
-function mostrarDetalleProducto(producto) {
-    const data = KU.ls("financiero", []);
-    const k = window.__kpiColsDetalle || {};
-    const objetivo = KU.norm(producto);
-    const clientes = data.filter(c => KU.norm((k.kPr && c[k.kPr]) || "") === objetivo)
-        .sort((a, b) => KU.num(b[k.kD]) - KU.num(a[k.kD]));
-    const nombre = c => [k.kAp && c[k.kAp], k.kAm && c[k.kAm], k.kNo && c[k.kNo]].map(x => String(x || "").trim()).filter(Boolean).join(" ");
-    const S = v => "S/" + KU.num(v).toLocaleString("es-PE");
-
-    const filasPC = clientes.map((c, i) => `<tr><td>${i + 1}</td><td>${KU.esc(nombre(c))}</td><td>${S(c[k.kMo])}</td><td>${KU.num(c[k.kD])}</td><td>${S(c[k.kCP])}</td><td>${S(c[k.kCC])}</td></tr>`).join("");
-    const filasMov = clientes.map(c => `
-        <div class="cardDetalle"><div class="nombre">👤 ${KU.esc(nombre(c))}</div>
-        <div class="fila"><span>💰 ${S(c[k.kMo])}</span><span>⏳ ${KU.num(c[k.kD])} días</span></div>
-        <div class="fila"><span>CP</span><b>${S(c[k.kCP])}</b></div><div class="fila"><span>CC</span><b>${S(c[k.kCC])}</b></div></div>`).join("");
-
-    const det = document.getElementById("detalleProducto"), lista = document.getElementById("listaProductos");
-    if (!det || !lista) return;
-    det.innerHTML = `
-        <div style="margin-bottom:15px"><button onclick="volverProductos()" style="width:100%;padding:14px;border:none;border-radius:12px;background:#123F63;color:#fff;font-weight:700;cursor:pointer">← Volver a Productos</button></div>
-        <div style="background:#fff;border-radius:16px;padding:16px;border:1px solid #DEE4EA">
-            <h2 style="margin:0;text-align:center;color:#123F63">${KU.esc(producto)}</h2>
-            <p style="text-align:center">👥 ${clientes.length} Clientes</p>
-            <div class="detallePC"><table style="width:100%;border-collapse:collapse">
-                <thead><tr><th>#</th><th>Nombre y Apellido</th><th>Monto</th><th>Días</th><th>CP</th><th>CC</th></tr></thead>
-                <tbody>${filasPC}</tbody></table></div>
-            <div class="detalleMobile">${filasMov}</div>
-        </div>`;
-    lista.style.display = "none";
-    det.style.display = "block";
-    det.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function volverProductos() {
-    const det = document.getElementById("detalleProducto"), lista = document.getElementById("listaProductos");
-    if (det) det.style.display = "none";
-    if (lista) { lista.style.display = "block"; lista.scrollIntoView({ behavior: "smooth", block: "start" }); }
-}
-
-// ======================================================
-// 12. CARGAS DE EXCEL
-// ======================================================
-
-// Busca la fila de encabezados que contiene una columna dada
-function kpiFilaEncabezado(matriz, nombreColumna, maxFilas = 40) {
-    const buscado = KU.key(nombreColumna);
-    for (let i = 0; i < Math.min(matriz.length, maxFilas); i++) {
-        if ((matriz[i] || []).some(c => KU.key(c) === buscado)) return i;
+    if(!clientesHistorico[asesor]){
+        clientesHistorico[asesor] = new Set();
     }
-    return -1;
-}
 
-function cargarExcelFinanciero() {
-    const input = document.getElementById("excelFinanciero");
-    if (!input || !input.files.length) { alert("Seleccione el archivo financiero."); return; }
-    const archivo = input.files[0];
-    const lector = new FileReader();
+    clientesHistorico[asesor].add(codigoCliente);
 
-    lector.onload = e => {
-        try {
-            const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-            const matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "" });
-            const fe = kpiFilaEncabezado(matriz, "Fecha Desembolso");
-            if (fe === -1) { alert("❌ No se encontró la columna 'Fecha Desembolso' en el Excel."); console.log("Primeras filas:", matriz.slice(0, 10)); return; }
-
-            const json = XLSX.utils.sheet_to_json(hoja, { range: fe, defval: "" });
-            if (!json.length) { alert("❌ El Excel no contiene registros."); return; }
-
-            // Normaliza el nombre de la columna de fecha
-            const kF = Object.keys(json[0]).find(x => KU.key(x) === "FECHADESEMBOLSO");
-            if (kF && kF !== "Fecha Desembolso") json.forEach(f => { f["Fecha Desembolso"] = f[kF]; delete f[kF]; });
-
-            const validas = json.reduce((n, c) => n + (KU.fecha(c["Fecha Desembolso"]) ? 1 : 0), 0);
-            if (!validas) { alert("❌ El Excel tiene la columna Fecha Desembolso, pero no contiene fechas válidas."); return; }
-
-            if (!KU.lsSet("financiero", json)) { alert("❌ La data es muy grande para guardarla en este navegador."); return; }
-            KU.lsSet("nombreFinanciero", archivo.name);
-            KU.lsSet("fechaFinanciero", new Date().toLocaleString());
-
-            const act = document.getElementById("archivoFinancieroActivo");
-            if (act) act.textContent = "📂 Archivo vigente: " + archivo.name;
-
-            mostrarResumenFinanciero();
-            window.dispatchEvent(new Event("carteraActualizadaKPI"));
-            kpiRefrescarWidgets(true);                 // guarda el saldo del día en Firebase
-            guardarDatosFinancieros(json);
-            setTimeout(() => { if (typeof guardarFinancieroFirebase === "function") guardarFinancieroFirebase(); }, 1000);
-
-            alert("✅ Excel financiero cargado y actualizado correctamente.");
-        } catch (err) {
-            console.error("❌ ERROR CARGANDO EXCEL FINANCIERO:", err);
-            alert("❌ Error al cargar el Excel financiero. Revise la consola.");
-        }
-    };
-    lector.readAsArrayBuffer(archivo);
-}
-
-function cargarMetasKPI() {
-    const archivo = document.getElementById("excelMetas").files[0];
-    if (!archivo) { alert("Seleccione el archivo de metas."); return; }
-    const lector = new FileReader();
-
-    lector.onload = e => {
-        try {
-            const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-            const matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "", raw: true });
-
-            let fe = -1;
-            for (let i = 0; i < Math.min(matriz.length, 30); i++) {
-                const fila = matriz[i].map(v => KU.norm(v));
-                if (fila.some(v => v.includes("ASESOR")) && fila.some(v => v.includes("COLOCACION")) && fila.some(v => v.includes("OPERACIONES"))) { fe = i; break; }
-            }
-            if (fe === -1) { alert("❌ No se encontraron los encabezados ASESOR, COLOCACIÓN y OPERACIONES en el archivo de metas."); return; }
-
-            const json = XLSX.utils.sheet_to_json(hoja, { range: fe, defval: "", raw: true }).map(fila => {
-                const claves = Object.keys(fila);
-                const buscar = pats => claves.find(c => pats.some(p => KU.norm(c).includes(p)));
-                const cA = buscar(["ASESOR"]), cC = buscar(["COLOCACION"]), cO = buscar(["OPERACIONES"]);
-                const cCli = claves.find(c => KU.norm(c) === "CLIENTES");
-                const s = { ...fila };
-                if (cA) s["Asesor (A)"] = String(fila[cA] || "").trim();
-                if (cC) s["COLOCACION"] = fila[cC];
-                if (cO) s["OPERACIONES"] = fila[cO];
-                if (cCli) s["META CLIENTES"] = KU.num(fila[cCli]);
-                return s;
-            }).filter(f => String(f["Asesor (A)"] || "").trim() !== "");
-
-            if (!json.length) { alert("❌ Se encontró la estructura del Excel, pero no se encontraron asesores con datos."); return; }
-
-            KU.lsSet("metasKPI", json);
-            KU.lsSet("nombreMetaKPI", archivo.name);
-            KU.lsSet("fechaMetaKPI", new Date().toLocaleString());
-
-            const prod = KU.ls("produccionKPI", []);
-            if (prod.length) generarKPI(prod);
-
-            const ma = document.getElementById("metaActivaKPI");
-            if (ma) { ma.style.display = "block"; ma.textContent = "🎯 Metas activas: " + archivo.name + " • " + json.length + " asesores"; }
-            alert("✅ Metas cargadas correctamente. " + json.length + " asesores detectados.");
-        } catch (err) {
-            console.error("❌ ERROR CARGANDO METAS:", err);
-            alert("❌ Error al leer el archivo de metas.");
-        }
-    };
-    lector.readAsArrayBuffer(archivo);
-}
-
-// Índice de la columna "<palabra> <MES>" con el mes más reciente
-function kpiIdxUltimoMes(fila, palabra) {
-    let mejor = -1, mejorMes = -1;
-    fila.forEach((v, i) => {
-        if (!v.includes(palabra)) return;
-        KPI_CFG.MESES.forEach((m, mi) => { if (kpiMesCoincide(v, m) && mi > mejorMes) { mejorMes = mi; mejor = i; } });
-    });
-    return mejor;
-}
-
-function cargarMetasCobranza() {
-    const input = document.getElementById("excelMetasCobranza");
-    const archivo = input.files[0];
-    if (!archivo) { alert("Seleccione el archivo de metas de cobranza."); return; }
-    const lector = new FileReader();
-
-    lector.onload = e => {
-        try {
-            const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
-            const matriz = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: true });
-
-            let fe = -1, cols = {};
-            for (let i = 0; i < Math.min(matriz.length, 30); i++) {
-                const fila = matriz[i].map(KU.norm);
-                const iU = fila.findIndex(v => v.includes("COBRADOR") || v === "USUARIO" || v === "ASESOR");
-                const iMS = fila.findIndex(v => v.includes("REDUCCION SALDO VENCIDO") || v.includes("META REDUCCION SALDO"));
-                const iMO = fila.findIndex(v => v.includes("REDUCCION OPERACIONES VENCIDAS") || v.includes("META REDUCCION OPERACIONES"));
-                let iSI = fila.findIndex(v => v.includes("SALDO INICIAL")); if (iSI === -1) iSI = kpiIdxUltimoMes(fila, "MORA");
-                let iOI = fila.findIndex(v => v.includes("OPERACIONES INICIALES")); if (iOI === -1) iOI = kpiIdxUltimoMes(fila, "CLIENTES");
-                if ([iU, iMS, iMO, iSI, iOI].every(x => x !== -1)) { fe = i; cols = { u: iU, ms: iMS, mo: iMO, si: iSI, oi: iOI }; break; }
-            }
-            if (fe === -1) { alert("❌ No se reconocieron los encabezados del Excel de metas de cobranza."); console.error("ENCABEZADOS:", matriz); return; }
-
-            const metas = [];
-            for (let i = fe + 1; i < matriz.length; i++) {
-                const f = matriz[i];
-                const usuario = String(f[cols.u] || "").trim().toUpperCase();
-                if (!usuario) continue;
-                metas.push({
-                    "Usuario": usuario,
-                    "Meta Reduccion Saldo": KU.num(f[cols.ms]),
-                    "Meta Reduccion Operaciones": KU.num(f[cols.mo]),
-                    "Saldo Inicial": KU.num(f[cols.si]),
-                    "Operaciones Iniciales": KU.num(f[cols.oi])
-                });
-            }
-
-            const m = metas.find(x => KU.asesor(x["Usuario"]) === KPI_CFG.COBRANZA_USER);
-            if (!m) { alert("❌ El archivo no contiene metas para " + KPI_CFG.COBRANZA_USER + "."); return; }
-
-            KU.lsSet("metasCobranza", metas);
-            KU.lsSet("nombreMetaCobranza", archivo.name);
-            KU.lsSet("fechaMetaCobranza", new Date().toLocaleString("es-PE"));
-
-            const w = document.getElementById("kpiCobranzaWrapper");
-            if (w) w.innerHTML = generarKpiCobranza();
-
-            alert("✅ METAS DE COBRANZA CARGADAS\n\nUsuario: " + m["Usuario"] +
-                "\nMeta reducción saldo: S/ " + m["Meta Reduccion Saldo"].toLocaleString("es-PE") +
-                "\nMeta reducción operaciones: " + m["Meta Reduccion Operaciones"] +
-                "\nSaldo inicial: S/ " + m["Saldo Inicial"].toLocaleString("es-PE") +
-                "\nOperaciones iniciales: " + m["Operaciones Iniciales"] +
-                "\n\n📉 Solo se actualizó el KPI de Cobranza.");
-            input.value = "";
-        } catch (err) {
-            console.error("❌ ERROR METAS COBRANZA:", err);
-            alert("❌ Error al procesar las metas de cobranza.\n\n" + err.message);
-        }
-    };
-    lector.readAsArrayBuffer(archivo);
-}
-
-function cargarExcelKPI() {
-    const archivo = document.getElementById("excelKPI").files[0];
-    if (!archivo) { alert("Seleccione el archivo de producción."); return; }
-    const lector = new FileReader();
-
-    lector.onload = e => {
-        try {
-            const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-            const matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "" });
-            let fe = kpiFilaEncabezado(matriz, "Fecha Desembolso", 30);
-            if (fe === -1) fe = 6;                       // respaldo: formato histórico (fila 7)
-            const json = XLSX.utils.sheet_to_json(hoja, { range: fe, defval: "" });
-            if (!json.length) { alert("❌ El Excel de producción no contiene registros."); return; }
-
-            if (!KU.lsSet("produccionKPI", json)) { alert("❌ La data es muy grande para guardarla en este navegador."); return; }
-            KU.lsSet("nombreProduccionKPI", archivo.name);
-            KU.lsSet("fechaProduccionKPI", new Date().toLocaleString());
-
-            alert("✅ Producción cargada correctamente.");
-            generarKPI(json);
-        } catch (err) {
-            console.error("❌ ERROR CARGANDO PRODUCCIÓN:", err);
-            alert("❌ Error al leer el archivo de producción.");
-        }
-    };
-    lector.readAsArrayBuffer(archivo);
-}
-
-// ======================================================
-// ARCHIVOS ACTIVOS E INICIALIZACIÓN
-// ======================================================
-function mostrarArchivosActivos() {
-    const div = document.getElementById("metaActivaKPI");
-    const nM = localStorage.getItem("nombreMetaKPI"), fM = localStorage.getItem("fechaMetaKPI");
-    const nP = localStorage.getItem("nombreProduccionKPI"), fP = localStorage.getItem("fechaProduccionKPI");
-    if (div) {
-        let h = "";
-        if (nM) h += `📅 Meta vigente: ${KU.esc(nM)}<br>🕒 Cargada: ${KU.esc(fM)}`;
-        if (nP) h += `${h ? "<br><br>" : ""}📂 Producción vigente: ${KU.esc(nP)}<br>🕒 Cargada: ${KU.esc(fP)}`;
-        if (h) div.innerHTML = h;
-    }
-    const arch = document.getElementById("archivoFinancieroActivo");
-    if (arch) arch.textContent = "📂 Archivo vigente: " + (localStorage.getItem("nombreFinanciero") || "Sin archivo");
-}
-
-function iniciarKPI() {
-    kpiInyectarEstilos();
-    mostrarArchivosActivos();
-    cargarGerencialFirebase();
-    try { cargarFinancieroFirebase(); } catch (e) { console.error("❌ ERROR INICIANDO KPI FINANCIERO:", e); }
-    kpiAplicarPermisos();
-}
-
-kpiInyectarEstilos();
-window.addEventListener("load", iniciarKPI);
-
-// ======================================================
-// FUNCIONES EXPUESTAS AL HTML
-// ======================================================
-Object.assign(window, {
-    generarKPI, cargarMetasKPI, cargarExcelKPI, cargarMetasCobranza, cargarExcelFinanciero,
-    mostrarResumenFinanciero, mostrarDetalleProducto, volverProductos, mostrarPanel, toggleKPI,
-    mostrarMorososKPI, cerrarKPIHistorico, consultarKPIHistorico, volverKPIActual,
-    cargarGerencialFirebase, cargarFinancieroFirebase
 });
 
-console.log("✅ KPI CREDICOMPANY listo");
+console.log(
+    "CLIENTES ACUMULADOS POR ASESOR:",
+    Object.fromEntries(
+        Object.entries(clientesHistorico)
+        .map(([asesor, set]) => [
+            asesor,
+            set.size
+        ])
+    )
+);
+
+console.log(
+    "TOTAL CLIENTES ACUMULADOS:",
+    Object.values(clientesHistorico)
+    .reduce(
+        (total, clientes) =>
+            total + clientes.size,
+        0
+    )
+);
+    
+
+if(!ultimaFecha){
+
+    alert(
+    "No existe ninguna fecha válida."
+    );
+
+    return;
+
+}
+
+const meses=[
+"Enero","Febrero","Marzo","Abril",
+"Mayo","Junio","Julio","Agosto",
+"Septiembre","Octubre",
+"Noviembre","Diciembre"
+];
+
+const indiceMes =
+ultimaFecha.getUTCMonth();
+
+const anioActual =
+ultimaFecha.getUTCFullYear();
+
+const mesActual =
+meses[indiceMes];
+
+const mesAnterior =
+meses[(indiceMes+11)%12];
+
+json=jsonGeneral.filter(c=>{
+
+    let fechaExcel=
+    Number(c["Fecha Desembolso"]);
+
+    if(isNaN(fechaExcel))
+    return false;
+
+    let fecha=
+    new Date(
+        (fechaExcel-25569)*
+        86400*1000
+    );
+
+    return(
+
+        fecha.getUTCMonth()
+        ===
+        indiceMes
+
+        &&
+
+        fecha.getUTCFullYear()
+        ===
+        anioActual
+
+    );
+
+});
+
+console.log(
+"KPI:",
+mesActual,
+json.length,
+"REGISTROS"
+);
+    let metas =
+JSON.parse(
+    localStorage.getItem("metasKPI")
+) || [];
+console.log("=================================");
+console.log("METAS KPI CARGADAS:");
+console.log(metas);
+console.log("CANTIDAD DE ASESORES EN METAS:", metas.length);
+console.log("=================================");
+console.log(
+"REGISTROS MES ACTUAL:",
+json.length
+);
+
+// ==========================================
+// CONFIGURACIÓN AUTOMÁTICA DE CLIENTES
+// ==========================================
+// La columna histórica se detecta directamente
+// desde el Excel de METAS. No se escriben meses
+// manualmente en el código.
+//
+// Ejemplo:
+// METAS -> CLIENTES SETIEMBRE
+// DATA  -> Octubre
+// KPI   -> CLIENTES SETIEMBRE | CLIENTES OCTUBRE
+// ==========================================
+
+const mesesKPIClientes = [
+    "ENERO","FEBRERO","MARZO","ABRIL",
+    "MAYO","JUNIO","JULIO","AGOSTO",
+    "SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"
+];
+
+const equivalenciasMesKPI = {
+    "ENERO":"ENERO",
+    "FEBRERO":"FEBRERO",
+    "MARZO":"MARZO",
+    "ABRIL":"ABRIL",
+    "MAYO":"MAYO",
+    "JUNIO":"JUNIO",
+    "JULIO":"JULIO",
+    "AGOSTO":"AGOSTO",
+    "SEPTIEMBRE":"SEPTIEMBRE",
+    "SETIEMBRE":"SEPTIEMBRE",
+    "OCTUBRE":"OCTUBRE",
+    "NOVIEMBRE":"NOVIEMBRE",
+    "DICIEMBRE":"DICIEMBRE"
+};
+
+const normalizarTextoClientes = texto =>
+    String(texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"")
+    .replace(/\s+/g," ")
+    .trim()
+    .toUpperCase();
+
+const mesesClientesEncontrados = [];
+
+const metaReferenciaClientes = metas[0] || {};
+
+Object.keys(metaReferenciaClientes).forEach(col => {
+
+    const nombre = normalizarTextoClientes(col);
+
+    if(!nombre.includes("CLIENTES")) return;
+
+    for(const mesDetectado of mesesKPIClientes){
+
+        const variantes =
+            mesDetectado === "SEPTIEMBRE"
+            ? ["SEPTIEMBRE","SETIEMBRE"]
+            : [mesDetectado];
+
+        if(variantes.some(mes => nombre.includes(mes))){
+
+            mesesClientesEncontrados.push({
+                columna: col,
+                mes: mesDetectado,
+                indice: mesesKPIClientes.indexOf(mesDetectado)
+            });
+
+            break;
+        }
+    }
+});
+
+// Se toma el último mes disponible en la hoja de METAS.
+mesesClientesEncontrados.sort((a,b) => a.indice - b.indice);
+
+const configuracionClientes =
+    mesesClientesEncontrados.length
+    ? mesesClientesEncontrados[mesesClientesEncontrados.length - 1]
+    : null;
+
+const indiceMesClientesHistorico =
+    configuracionClientes
+    ? configuracionClientes.indice
+    : null;
+
+const mesClientesHistorico =
+    configuracionClientes
+    ? configuracionClientes.mes
+    : mesAnterior.toUpperCase();
+
+const mesClientesProduccion =
+    indiceMesClientesHistorico !== null
+    ? mesesKPIClientes[
+        (indiceMesClientesHistorico + 1) % 12
+      ]
+    : mesActual.toUpperCase();
+
+// Año de comparación. Si el histórico es diciembre,
+// el siguiente período corresponde al año siguiente.
+const anioClientesProduccion =
+    indiceMesClientesHistorico === 11
+    ? anioActual + 1
+    : anioActual;
+
+console.log("📊 CLIENTES - MES HISTÓRICO DESDE METAS:", mesClientesHistorico);
+console.log("📊 CLIENTES - MES DE PRODUCCIÓN ESPERADO:", mesClientesProduccion);
+
+    let totalClientes = json.length;
+
+  let montoOtorgadoTotal = 0;
+let costoDesembolsoTotal = 0;
+
+json.forEach(c=>{
+
+    montoOtorgadoTotal +=
+    parseFloat(c["Monto Otorgado"]) || 0;
+let atraso =
+parseFloat(c["Dias de retraso"]) || 0;
+    let costo =
+    parseFloat(c["Costo por Desembolso"]) || 0;
+console.log(
+"COSTO:",
+c["Costo por Desembolso"]
+);  
+
+costoDesembolsoTotal += costo;
+});
+
+    let totalOperaciones = json.length;
+let metaEmpresa = 0;
+
+metas.forEach(m=>{
+
+   metaEmpresa +=
+   parseFloat(
+      String(
+         m["COLOCACION"] ||
+         m["COLOC."] ||
+         0
+      ).replace(/,/g,"")
+   ) || 0;
+
+});
+let avanceEmpresa =
+metaEmpresa > 0
+?
+((montoOtorgadoTotal / metaEmpresa) * 100)
+.toFixed(1)
+:
+0;
+let temGeneral = 0;
+
+json.forEach(c=>{
+
+    temGeneral +=
+    parseFloat(
+        String(c["TEM"] || 0)
+        .replace(",",".")
+    ) || 0;
+
+});
+
+temGeneral =
+totalClientes > 0
+?
+(temGeneral / totalClientes).toFixed(2)
+:
+0;
+
+// ==========================================
+// TABLERO GERENCIAL - RESUMEN EJECUTIVO
+// ==========================================
+
+let estadoMeta =
+    Number(avanceEmpresa) >= 100
+    ? "CUMPLIDO"
+    : Number(avanceEmpresa) >= 80
+    ? "EN RIESGO"
+    : "CRÍTICO";
+
+let colorMeta =
+    Number(avanceEmpresa) >= 100
+    ? "#159447"
+    : Number(avanceEmpresa) >= 80
+    ? "#D99A1A"
+    : "#D64545";
+
+let resumen = `
+
+<div class="kpi-resumen-gerencial" style="
+    margin-bottom:18px;
+">
+
+    <div class="kpi-resumen-encabezado" style="
+    text-align:center;
+    margin-bottom:18px;
+">
+
+        <div style="
+            font-size:26px;
+            font-weight:800;
+            color:#123F63;
+            letter-spacing:.3px;
+        ">
+        🎯 GESTIÓN Y CUMPLIMIENTO DE METAS
+        </div>
+
+        <div style="
+            font-size:13px;
+            color:#657789;
+            margin-top:4px;
+        ">
+            ${mesActual.toUpperCase()} ${anioActual}
+            &nbsp;•&nbsp;
+          Actualizado: ${localStorage.getItem("fechaProduccionKPI") || new Date().toLocaleString("es-PE")}
+        </div>
+
+    </div>
+
+
+    <!-- ================================= -->
+    <!-- INDICADORES PRINCIPALES -->
+    <!-- ================================= -->
+
+    <div class="kpi-resumen-grid" style="
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+        gap:10px;
+    ">
+
+
+        <!-- CLIENTES -->
+
+     <div class="kpi-resumen-card" style="
+            background:#FFFFFF;
+            border:1px solid #DCE4EC;
+            border-top:4px solid #123F63;
+            border-radius:12px;
+            padding:14px;
+            text-align:center;
+            box-shadow:0 3px 10px rgba(18,63,99,.07);
+        ">
+
+            <div style="font-size:23px;">👥</div>
+
+            <div style="
+                font-size:12px;
+                color:#657789;
+                margin-top:3px;
+            ">
+                CLIENTES EN CARTERA
+            </div>
+
+           <div style="
+    font-size:25px;
+    font-weight:800;
+    color:#172B3A;
+    margin-top:3px;
+">
+ ${totalClientesActual}
+</div>
+
+        </div>
+
+
+        <!-- COLOCACIÓN -->
+
+       <div class="kpi-resumen-card" style="
+            background:#FFFFFF;
+            border:1px solid #DCE4EC;
+            border-top:4px solid #159447;
+            border-radius:12px;
+            padding:14px;
+            text-align:center;
+            box-shadow:0 3px 10px rgba(18,63,99,.07);
+        ">
+
+            <div style="font-size:23px;">💰</div>
+
+            <div style="
+                font-size:12px;
+                color:#657789;
+            ">
+                COLOCACIÓN
+            </div>
+
+            <div style="
+                font-size:24px;
+                font-weight:800;
+                color:#172B3A;
+            ">
+                S/${Math.round(montoOtorgadoTotal).toLocaleString("es-PE")}
+            </div>
+
+            <div style="
+                font-size:11px;
+                color:#657789;
+                margin-top:3px;
+            ">
+                Meta: S/${Math.round(metaEmpresa).toLocaleString("es-PE")}
+            </div>
+
+        </div>
+
+
+        <!-- OPERACIONES -->
+
+        <div class="kpi-resumen-card" style="
+            background:#FFFFFF;
+            border:1px solid #DCE4EC;
+            border-top:4px solid #2F6FDB;
+            border-radius:12px;
+            padding:14px;
+            text-align:center;
+            box-shadow:0 3px 10px rgba(18,63,99,.07);
+        ">
+
+            <div style="font-size:23px;">📋</div>
+
+            <div style="
+                font-size:12px;
+                color:#657789;
+            ">
+                OPERACIONES
+            </div>
+
+            <div style="
+                font-size:25px;
+                font-weight:800;
+                color:#172B3A;
+            ">
+                ${totalOperaciones}
+            </div>
+
+        </div>
+
+
+        <!-- TEM -->
+
+        <div class="kpi-resumen-card" style="
+            background:#FFFFFF;
+            border:1px solid #DCE4EC;
+            border-top:4px solid #6653B8;
+            border-radius:12px;
+            padding:14px;
+            text-align:center;
+            box-shadow:0 3px 10px rgba(18,63,99,.07);
+        ">
+
+            <div style="font-size:23px;">📈</div>
+
+            <div style="
+                font-size:12px;
+                color:#657789;
+            ">
+                TEM PROMEDIO
+            </div>
+
+            <div style="
+                font-size:25px;
+                font-weight:800;
+                color:#172B3A;
+            ">
+                ${temGeneral}%
+            </div>
+
+        </div>
+
+
+        <!-- CUMPLIMIENTO -->
+
+        <div class="kpi-resumen-card" style="
+            background:#FFFFFF;
+            border:1px solid #DCE4EC;
+            border-top:4px solid ${colorMeta};
+            border-radius:12px;
+            padding:14px;
+            text-align:center;
+            box-shadow:0 3px 10px rgba(18,63,99,.07);
+        ">
+
+            <div style="font-size:23px;">🎯</div>
+
+            <div style="
+                font-size:12px;
+                color:#657789;
+            ">
+                CUMPLIMIENTO
+            </div>
+
+            <div style="
+                font-size:25px;
+                font-weight:800;
+                color:${colorMeta};
+            ">
+                ${avanceEmpresa}%
+            </div>
+
+            <div style="
+                font-size:11px;
+                font-weight:700;
+                color:${colorMeta};
+                margin-top:3px;
+            ">
+                ${estadoMeta}
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- ================================= -->
+    <!-- BARRA DE CUMPLIMIENTO -->
+    <!-- ================================= -->
+
+    <div style="
+        background:#F6F8FA;
+        border:1px solid #DCE4EC;
+        border-radius:12px;
+        padding:13px;
+        margin-top:12px;
+    ">
+
+        <div style="
+            display:flex;
+            justify-content:space-between;
+            font-size:12px;
+            font-weight:700;
+            margin-bottom:7px;
+        ">
+
+            <span>
+                🎯 Avance de colocación
+            </span>
+
+            <span style="color:${colorMeta};">
+                ${avanceEmpresa}%
+            </span>
+
+        </div>
+
+        <div style="
+            width:100%;
+            height:10px;
+            background:#DCE4EC;
+            border-radius:20px;
+            overflow:hidden;
+        ">
+
+            <div style="
+                width:${Math.min(Number(avanceEmpresa),100)}%;
+                height:100%;
+                background:${colorMeta};
+                border-radius:20px;
+            "></div>
+
+        </div>
+
+        <div style="
+            display:flex;
+            justify-content:space-between;
+            margin-top:6px;
+            font-size:11px;
+            color:#657789;
+        ">
+
+            <span>
+                Real: S/${Math.round(montoOtorgadoTotal).toLocaleString("es-PE")}
+            </span>
+
+            <span>
+                Meta: S/${Math.round(metaEmpresa).toLocaleString("es-PE")}
+            </span>
+
+        </div>
+
+    </div>
+
+</div>
+
+`;
+
+   let ranking = {};
+let operaciones = {};
+let temPromedio = {};
+let clientes = {};
+let moraAsesor = {};
+
+    json.forEach(c => {
+console.log(Object.keys(c));
+        let asesor =
+        (c["Asesor(a)"] || "SIN ASESOR")
+        .trim()
+        .toUpperCase();
+console.log(
+    "ASESOR:",
+    JSON.stringify(c["Asesor(a)"]),
+    "| PRESTAMO:",
+    c["Prestamo"],
+    "| FECHA:",
+    c["Fecha Desembolso"]
+);
+        let monto =
+        parseFloat(c["Monto Otorgado"]) || 0;
+
+        let tem =
+parseFloat(
+    String(c["TEM"])
+    .replace(",",".")
+) || 0;
+
+        let codigoCliente =
+String(c["Cod Cliente"] || "")
+.trim()
+.toUpperCase();
+let saldoCapitalVencido =
+parseFloat(
+    c["Saldo capital vencido"] ??
+    c["Saldo Capital Vencido"] ??
+    c["SALDO CAPITAL VENCIDO"] ??
+    0
+) || 0;
+
+
+       if(!ranking[asesor]){
+
+    ranking[asesor] = 0;
+    operaciones[asesor] = 0;
+    temPromedio[asesor] = [];
+    clientes[asesor] = new Set();
+    moraAsesor[asesor] = 0;
+
+}
+
+        ranking[asesor] += monto;
+        operaciones[asesor]++;
+        temPromedio[asesor].push(tem);
+        
+moraAsesor[asesor] += saldoCapitalVencido;
+       
+      if(codigoCliente){
+
+    clientes[asesor].add(codigoCliente);
+
+}
+
+    });
+
+// =========================================
+// CLIENTES EN CARTERA
+// =========================================
+
+totalClientesActual =
+Object.values(clientesHistorico)
+.reduce(
+    (total, clientes) => total + clientes.size,
+    0
+);
+
+console.log(
+    "CLIENTES EN CARTERA:",
+    totalClientesActual
+);
+    
+// ==========================================
+// RANKING COLOCACIÓN
+// ==========================================
+
+// ==========================================
+// INCLUIR TODOS LOS ASESORES ACTIVOS
+// ==========================================
+usuarios.forEach(u => {
+
+    const asesor = String(
+        u.user || u.usuario || u.nombre || ""
+    ).trim().toUpperCase();
+
+    if (!asesor || asesor === "ADMIN") return;
+
+    ranking[asesor] = Number(ranking[asesor] || 0);
+    operaciones[asesor] = Number(operaciones[asesor] || 0);
+
+    if (!temPromedio[asesor]) temPromedio[asesor] = [];
+    if (!clientes[asesor]) clientes[asesor] = new Set();
+    if (!moraAsesor[asesor]) moraAsesor[asesor] = 0;
+
+});
+
+let top =
+Object.entries(ranking)
+
+.filter(([asesor]) =>
+    asesor.toUpperCase() !== "ADMIN"
+)
+
+.sort((a,b) => b[1] - a[1]);
+console.log("RANKING COLOCACION REAL:", ranking);
+console.log("TOP COLOCACION REAL:", top);
+let mejorAsesor =
+top.length > 0
+?
+top[0]
+:
+null;
+
+if(mejorAsesor){
+
+resumen += `
+
+<div style="
+background:#FFFFFF;
+border-left:5px solid #123F63;
+color:#243746;
+padding:12px;
+border-radius:12px;
+margin-bottom:12px;
+">
+
+<div style="
+font-size:14px;
+font-weight:600;
+color:#667783;
+">
+🏆 Líder del Mes
+</div>
+
+<div style="
+font-size:20px;
+font-weight:bold;
+margin-top:5px;
+">
+${mejorAsesor[0]}
+</div>
+
+<div style="
+font-size:18px;
+margin-top:4px;
+">
+💰 S/${mejorAsesor[1].toLocaleString()}
+</div>
+
+</div>
+`;
+
+}
+
+    // TARJETAS FOTOGRÁFICAS DE ASESORES
+resumen += generarTarjetasAsesores(jsonGeneral);
+   resumen += `
+
+   <style>
+   
+/* KPI POR ASESOR - DISEÑO PROFESIONAL */
+
+.kpi-asesor-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE5ED;
+    border-radius: 10px;
+    padding: 10px;
+    margin-top: 10px;
+    box-shadow: 0 2px 7px rgba(18,63,99,.05);
+}
+
+.kpi-asesor-titulo {
+    margin: 0 0 10px;
+    color: #123F63;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: .3px;
+    text-align: center;
+}
+
+.kpi-asesor-scroll {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 5px;
+}
+
+.kpi-asesor-table {
+    width: 100%;
+    min-width: 1450px;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: center;
+    font-size: 11px;
+    color: #263746;
+    font-variant-numeric: tabular-nums;
+}
+
+.kpi-asesor-table th {
+    background: #123F63;
+    color: #FFFFFF;
+    padding: 7px 5px;
+    font-size: 10px;
+    line-height: 1.15;
+    font-weight: 750;
+    letter-spacing: .12px;
+    white-space: normal;
+    vertical-align: middle;
+    border-right: 1px solid rgba(255,255,255,.12);
+    border-bottom: 2px solid #0B2E4A;
+}
+
+.kpi-asesor-table th:first-child {
+    border-radius: 6px 0 0 0;
+}
+
+.kpi-asesor-table th:last-child {
+    border-radius: 0 6px 0 0;
+    border-right: 0;
+}
+
+.kpi-asesor-table td {
+    padding: 6px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+    vertical-align: middle;
+    border-bottom: 1px solid #E8EDF2;
+}
+
+.kpi-asesor-table tbody tr:nth-child(even):not(.kpi-total-row) {
+    background: #F7F9FB;
+}
+
+.kpi-asesor-table tbody tr:hover:not(.kpi-total-row) {
+    background: #EEF4F8;
+}
+
+.kpi-asesor-table .kpi-total-row td {
+    padding: 9px 7px;
+    font-size: 14px;
+    font-weight: 900;
+    background: #EAF1F6;
+    border-top: 2px solid #123F63;
+    border-bottom: 0;
+    text-align: center;
+}
+
+.kpi-asesor-table .kpi-total-row td:first-child {
+    color: #123F63;
+    font-size: 15px;
+    font-weight: 900;
+    line-height: 1.1;
+    text-align: center;
+}
+
+@media (max-width: 768px) {
+    .kpi-asesor-card {
+        padding: 8px;
+    }
+
+    .kpi-asesor-table {
+        min-width: 1400px;
+    }
+
+    .kpi-asesor-table th {
+        font-size: 9.5px;
+        padding: 6px 4px;
+    }
+
+    .kpi-asesor-table td {
+        font-size: 10.5px;
+        padding: 5px;
+    }
+}
+
+/* =====================================
+   COLUMNA ASESOR FIJA
+===================================== */
+
+.kpi-asesor-table th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    min-width: 90px;
+    background: #123F63;
+    box-shadow: 2px 0 4px rgba(0,0,0,.10);
+}
+
+.kpi-asesor-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    min-width: 90px;
+    background: #FFFFFF;
+    box-shadow: 2px 0 4px rgba(0,0,0,.06);
+}
+
+/* Filas alternadas */
+
+.kpi-asesor-table tbody tr:nth-child(even):not(.kpi-total-row) td:first-child {
+    background: #F7F9FB;
+}
+
+/* Fila TOTAL EMPRESA */
+
+.kpi-asesor-table .kpi-total-row td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background: #EAF1F6;
+}
+
+/* ==========================================
+   KPI GERENCIAL - DISEÑO RESPONSIVE
+========================================== */
+
+@media screen and (max-width: 768px) {
+
+    #kpiResumen .kpi-resumen-gerencial {
+        margin-bottom: 10px !important;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    #kpiResumen .kpi-resumen-encabezado {
+        margin-bottom: 10px !important;
+    }
+
+    #kpiResumen .kpi-resumen-encabezado div:first-child {
+        font-size: 17px !important;
+        line-height: 1.25 !important;
+    }
+
+    #kpiResumen .kpi-resumen-encabezado div:last-child {
+        font-size: 10px !important;
+    }
+
+    /* Dos columnas en celular */
+    #kpiResumen .kpi-resumen-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 7px !important;
+        width: 100%;
+    }
+
+    /* Tarjetas compactas */
+    #kpiResumen .kpi-resumen-card {
+        min-width: 0 !important;
+        padding: 8px 5px !important;
+        border-radius: 9px !important;
+        box-sizing: border-box;
+        overflow: hidden;
+    }
+
+    /* Iconos */
+    #kpiResumen .kpi-resumen-card div:first-child {
+        font-size: 19px !important;
+    }
+
+    /* Nombres de indicadores */
+    #kpiResumen .kpi-resumen-card div:nth-child(2) {
+        font-size: 10px !important;
+        line-height: 1.2 !important;
+    }
+
+    /* Valores principales */
+    #kpiResumen .kpi-resumen-card div:nth-child(3) {
+        font-size: 17px !important;
+        overflow-wrap: anywhere;
+        line-height: 1.2 !important;
+    }
+
+    /* Texto secundario */
+    #kpiResumen .kpi-resumen-card div:nth-child(4) {
+        font-size: 9px !important;
+    }
+
+}
+
+
+/* =========================================
+   KPI ASESOR - COMPACTO LAPTOP Y MÓVIL
+========================================= */
+
+.kpi-asesor-card {
+    padding: 6px !important;
+    margin-top: 5px !important;
+}
+
+.kpi-asesor-titulo {
+    margin-bottom: 5px !important;
+    font-size: 14px !important;
+}
+
+.kpi-asesor-scroll {
+    overflow-x: auto;
+    width: 100%;
+}
+
+.kpi-asesor-scroll table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+}
+
+.kpi-asesor-scroll th,
+.kpi-asesor-scroll td {
+    padding: 4px 5px !important;
+    line-height: 1.15 !important;
+    white-space: nowrap;
+}
+
+.kpi-asesor-scroll th {
+    font-size: 9px !important;
+}
+
+.kpi-asesor-scroll td {
+    font-size: 10px !important;
+}
+
+/* Laptop */
+@media (min-width: 768px) {
+    .kpi-asesor-scroll th,
+    .kpi-asesor-scroll td {
+        padding: 4px 4px !important;
+    }
+}
+
+/* Celular */
+@media (max-width: 600px) {
+    .kpi-asesor-card {
+        padding: 4px !important;
+    }
+
+    .kpi-asesor-scroll th,
+    .kpi-asesor-scroll td {
+        padding: 3px 3px !important;
+        font-size: 8px !important;
+        line-height: 1.1 !important;
+    }
+
+    .kpi-asesor-titulo {
+        font-size: 12px !important;
+    }
+}
+
+/* =========================================
+   COMPACTAR COLUMNAS KPI
+   TEM - VARIACIÓN - MORA
+========================================= */
+
+@media (max-width: 768px) {
+
+    .kpi-asesor-scroll th,
+    .kpi-asesor-scroll td {
+        padding: 2px !important;
+        font-size: 7px !important;
+    }
+
+    .kpi-asesor-scroll th {
+        font-size: 7px !important;
+        line-height: 1 !important;
+    }
+
+    .kpi-asesor-scroll td {
+        line-height: 1.05 !important;
+    }
+
+    .kpi-asesor-scroll table {
+        width: max-content !important;
+        min-width: 100% !important;
+    }
+
+}
+
+/* ==========================================
+   COMPACTACIÓN EXTREMA KPI EN CELULAR
+========================================== */
+
+@media (max-width: 600px) {
+
+    /* Tarjeta KPI */
+    .kpi-asesor-card {
+        padding: 5px !important;
+        margin: 4px !important;
+        border-radius: 8px !important;
+    }
+
+    /* Título */
+    .kpi-asesor-titulo {
+        font-size: 12px !important;
+        margin: 3px 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Botones */
+    .kpi-asesor-card button {
+        min-height: 32px !important;
+        height: 32px !important;
+        padding: 4px 8px !important;
+        font-size: 11px !important;
+        margin: 3px 0 !important;
+        border-radius: 6px !important;
+    }
+
+    /* Selector histórico */
+    .kpi-asesor-card select {
+        min-height: 32px !important;
+        height: 32px !important;
+        padding: 4px 8px !important;
+        font-size: 11px !important;
+        margin: 3px 0 !important;
+    }
+
+    /* Tabla */
+    .kpi-asesor-scroll th,
+    .kpi-asesor-scroll td {
+        padding: 2px 3px !important;
+        font-size: 7px !important;
+        line-height: 1 !important;
+    }
+
+    /* Encabezados */
+    .kpi-asesor-scroll th {
+        font-size: 6.5px !important;
+        padding: 3px 2px !important;
+    }
+
+    /* Filas */
+    .kpi-asesor-scroll tr {
+        height: auto !important;
+    }
+
+    /* Total empresa */
+    .kpi-asesor-scroll tfoot td,
+    .kpi-asesor-scroll tr:last-child td {
+        padding: 3px !important;
+        font-size: 8px !important;
+    }
+
+}
+
+</style>
+
+<div class="card kpi-asesor-card">
+
+<div style="
+display:flex;
+justify-content:space-between;
+align-items:center;
+flex-wrap:wrap;
+gap:10px;
+margin-bottom:12px;
+">
+
+<h4 class="kpi-asesor-titulo" style="margin:0;">
+🎯 KPI POR ASESOR
+</h4>
+
+<div style="
+display:${asesor === "admin" ? "flex" : "none"};
+align-items:center;
+gap:8px;
+flex-wrap:wrap;
+">
+
+<button
+type="button"
+onclick="cerrarKPIHistorico()"
+style="
+background:#123F63;
+color:white;
+border:0;
+padding:9px 12px;
+border-radius:6px;
+font-weight:bold;
+cursor:pointer;
+">
+🔒 Cerrar y guardar mes
+</button>
+
+<select
+id="selectorHistoricoKPI"
+onchange="consultarKPIHistorico(this.value)"
+style="
+padding:9px;
+border:1px solid #CCD6DF;
+border-radius:6px;
+font-weight:600;
+">
+
+<option value="">Consultar histórico mensual</option>
+
+</select>
+
+<button
+type="button"
+onclick="volverKPIActual()"
+style="
+background:#EAF1F6;
+color:#123F63;
+border:1px solid #CCD6DF;
+padding:9px 12px;
+border-radius:6px;
+font-weight:bold;
+cursor:pointer;
+">
+↩ KPI actual
+</button>
+
+</div>
+</div>
+
+<div class="kpi-asesor-scroll">
+
+<table class="kpi-asesor-table">
+<thead>
+<tr>
+
+<th>ASESOR</th>
+<th style="min-width:70px; white-space:normal; line-height:1.1;">
+    META<br>COLOCACIÓN
+</th>
+<th>AVANCE</th>
+<th style="white-space:normal; line-height:1.1;">
+    %<br>AVANCE
+</th>
+<th style="min-width:75px; white-space:normal; line-height:1.1;">
+    META<br>OPERACIONES
+</th>
+<th>AVANCE</th>
+<th>% AVANCE OPER</th>
+<th style="white-space:normal; line-height:1.1;">
+    META<br>CLIENTES
+</th>
+<th>CLIENTES ${mesClientesHistorico}</th>
+<th>CLIENTES ${mesClientesProduccion}</th>
+<th>VARIACIÓN</th>
+<th>TEM ${mesAnterior.toUpperCase()}</th>
+<th>TEM ${mesActual.toUpperCase()}</th>
+<th>VARIACIÓN TEM</th>
+<th>MORA ${mesAnterior.toUpperCase()}</th>
+<th>MORA ${mesActual.toUpperCase()} 31+</th>
+<th>MORA ${mesActual.toUpperCase()} 9-30</th>
+<th>MORA ${mesActual.toUpperCase()} 1-8</th>
+<th>🚦</th>
+
+</tr>
+</thead>
+<tbody>
+`;
+// ==========================
+// MORA ACTUAL (TODA LA CARTERA)
+// ==========================
+
+let mora9a30Asesor = {};
+let mora31MasAsesor = {};
+let mora1a8Asesor = {};
+// ==========================================
+// CLIENTES: HISTÓRICO VS SIGUIENTE PERÍODO
+// ==========================================
+
+// ==========================================
+// CLIENTES EN CARTERA - MES ACTUAL
+// ==========================================
+// IMPORTANTE:
+//
+// NO se cuentan solamente los desembolsos de octubre.
+//
+// Se cuentan TODOS los clientes únicos que existen
+// en la data de producción cargada.
+//
+// Si un cliente tiene varios créditos,
+// cuenta solamente UNA vez.
+//
+// Esto permite comparar:
+//
+// CLIENTES SEPTIEMBRE
+//        VS
+// CLIENTES OCTUBRE
+//
+// Ejemplo:
+//
+// Septiembre = 147
+// Octubre    = 147
+// Variación  = 0
+//
+// Si aparecen 5 clientes nuevos:
+//
+// Septiembre = 147
+// Octubre    = 152
+// Variación  = +5
+// ==========================================
+
+let clientesMesActual = {};
+
+// ==========================================
+// TOMAR TODOS LOS CLIENTES DE LA DATA
+// ==========================================
+
+jsonGeneral.forEach(c => {
+
+    const asesor =
+        String(
+            c["Asesor(a)"] ||
+            ""
+        )
+        .trim()
+        .toUpperCase();
+
+    const codigoCliente =
+        String(
+            c["Cod Cliente"] ||
+            c["COD CLIENTE"] ||
+            c["DNI"] ||
+            c["dni"] ||
+            c["DNI Cliente"] ||
+            c["Documento"] ||
+            c["N° Documento"] ||
+            c["Nº Documento"] ||
+            ""
+        )
+        .trim()
+        .toUpperCase();
+
+    if(!asesor || !codigoCliente){
+        return;
+    }
+
+    // Crear Set para el asesor
+    if(!clientesMesActual[asesor]){
+
+        clientesMesActual[asesor] =
+            new Set();
+
+    }
+
+    // Cliente único
+    clientesMesActual[asesor]
+        .add(codigoCliente);
+
+});
+
+// ==========================================
+// VERIFICACIÓN EN CONSOLA
+// ==========================================
+
+console.log(
+    "📊 CLIENTES ACTUALES POR ASESOR:",
+    Object.fromEntries(
+        Object.entries(clientesMesActual)
+        .map(([asesor,set]) => [
+            asesor,
+            set.size
+        ])
+    )
+);
+
+console.log(
+    "📊 TOTAL CLIENTES ACTUALES:",
+    Object.values(clientesMesActual)
+        .reduce(
+            (total,set) =>
+                total + set.size,
+            0
+        )
+);
+    
+// ==========================================
+// MORA ACTUAL: MOTOR ÚNICO PARA TODOS LOS TRAMOS
+// ==========================================
+const calculoMoraInicialKPI = calcularMoraPorAsesorKPI(
+    obtenerDataGeneralKPI()
+);
+
+mora9a30Asesor = {};
+mora31MasAsesor = {};
+mora1a8Asesor = {};
+
+Object.entries(calculoMoraInicialKPI.asesores).forEach(([asesor, tramos]) => {
+    mora1a8Asesor[asesor] = tramos["1-8"] || 0;
+    mora9a30Asesor[asesor] = tramos["9-30"] || 0;
+    mora31MasAsesor[asesor] = tramos["31+"] || 0;
+});
+
+console.log("📊 MORA INICIAL KPI - MOTOR ÚNICO:", calculoMoraInicialKPI);
+
+// =========================================
+// TOTALES EMPRESA
+// =========================================
+
+let totalMetaColocacion = 0;
+let totalAvanceColocacion = 0;
+
+let totalMetaOperaciones = 0;
+let totalAvanceOperaciones = 0;
+
+let totalClientesHistorico = 0;
+let totalMetaClientes = 0;
+let totalMoraJulio = 0;
+let totalMoraAgosto = 0;
+let totalMoraAgosto31Mas = 0;
+let totalMoraAgosto1Mas = 0;
+
+let sumaTemJulio = 0;
+let sumaTemAgosto = 0;
+let cantidadTemJulio = 0;
+let cantidadTemAgosto = 0;   
+    // ======================================================
+    // TOTALES Y DETALLE POR ASESOR
+    // Se recorren LAS METAS, no la producción.
+    // Por eso todos los asesores aparecen aunque tengan S/0.
+    // ======================================================
+
+    const normalizarAsesor = texto =>
+        String(texto || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g,"")
+        .replace(/\s+/g,"")
+        .trim()
+        .toUpperCase();
+
+   const usuariosActivosKPI = (
+    JSON.parse(localStorage.getItem("usuarios")) || []
+)
+.map(u => normalizarAsesor(u.user || u.nombre || ""))
+.filter(nombre =>
+    nombre &&
+    nombre !== "ADMIN" &&
+    nombre !== "OPERACIONES" &&
+    nombre !== "SLOPEZ"
+);
+
+const metasValidas = metas.filter(meta => {
+
+    const nombreMeta = normalizarAsesor(
+        meta["Asesor (A)"] ||
+        meta["ASESOR"] ||
+        ""
+    );
+
+    return usuariosActivosKPI.includes(nombreMeta);
+});
+
+    console.log("📊 METAS VÁLIDAS PARA TABLA:",metasValidas);
+    console.log("📊 CANTIDAD DE ASESORES EN TABLA:",metasValidas.length);
+
+
+
+    metasValidas.forEach(meta=>{
+
+        const asesor = normalizarAsesor(
+            meta["Asesor (A)"] ||
+            meta["ASESOR"] ||
+            ""
+        );
+
+        const buscarColumna = (tipo,mes)=>{
+
+            const tipoN = normalizarAsesor(tipo);
+            const mesN = normalizarAsesor(mes);
+
+            return Object.keys(meta || {}).find(col=>{
+
+                const nombre = normalizarAsesor(col);
+
+                return nombre.includes(tipoN) && nombre.includes(mesN);
+
+            });
+
+        };
+
+        // ==========================================
+        // DATOS REALES DEL ASESOR
+        // ==========================================
+
+        const colocacion =
+            Number(ranking[asesor] || 0);
+
+        const oper =
+            Number(operaciones[asesor] || 0);
+
+        const tem =
+            temPromedio[asesor] &&
+            temPromedio[asesor].length
+            ?
+            (
+                temPromedio[asesor]
+                .reduce((a,b)=>a+b,0)
+                /
+                temPromedio[asesor].length
+            ).toFixed(2)
+            :
+            "0.00";
+
+        // ==========================================
+        // CLIENTES: METAS VS PRODUCCIÓN
+        // ==========================================
+
+        // HISTÓRICO: columna CLIENTES detectada automáticamente
+        // desde el Excel de METAS.
+        const colClientesHistorico =
+            configuracionClientes
+            ? configuracionClientes.columna
+            : null;
+
+        const clientesHistoricoMes =
+            colClientesHistorico
+            ? Number(
+                String(meta[colClientesHistorico] || 0)
+                .replace(/,/g,"")
+                .replace(",", ".")
+              ) || 0
+            : 0;
+
+        // PRODUCCIÓN: clientes únicos del mes siguiente al histórico.
+        const clientesMesActualAsesor =
+            clientesMesActual[asesor]
+            ? clientesMesActual[asesor].size
+            : 0;
+
+        // META DE CLIENTES DEL ASESOR
+const metaClientes =
+    Number(meta["META CLIENTES"]) || 0;
+
+        // VARIACIÓN.
+        const variacionClientes =
+            clientesMesActualAsesor -
+            clientesHistoricoMes;
+
+        let colorVariacion = "#657789";
+
+        if(variacionClientes > 0){
+            colorVariacion = "#159447";
+        }else if(variacionClientes < 0){
+            colorVariacion = "#D64545";
+        }
+
+       // ==========================================
+// TEM HISTÓRICO - DESDE EXCEL DE METAS
+// ==========================================
+// Detecta automáticamente la columna:
+// TEM SEPTIEMBRE
+// TEM SETIEMBRE
+// TEM OCTUBRE
+// etc.
+//
+// No depende de mesAnterior.
+// ==========================================
+
+let temAnterior = 0;
+
+let columnaTEMHistorico = null;
+
+if(configuracionClientes){
+
+    const mesTEMHistorico =
+        configuracionClientes.mes;
+
+    columnaTEMHistorico =
+        Object.keys(meta || {}).find(col => {
+
+            const nombreColumna =
+                normalizarTextoClientes(col);
+
+            return (
+                nombreColumna.includes("TEM") &&
+                (
+                    nombreColumna.includes(
+                        mesTEMHistorico
+                    ) ||
+                    (
+                        mesTEMHistorico === "SEPTIEMBRE" &&
+                        nombreColumna.includes("SETIEMBRE")
+                    )
+                )
+            );
+
+        });
+
+}
+
+// ==========================================
+// LEER TEM DESDE METAS
+// ==========================================
+
+if(columnaTEMHistorico){
+
+    temAnterior =
+        parseFloat(
+            String(
+                meta[columnaTEMHistorico] || 0
+            )
+            .replace(/%/g,"")
+            .replace(/,/g,".")
+        ) || 0;
+
+}
+
+console.log(
+    "📊 TEM HISTÓRICO:",
+    asesor,
+    columnaTEMHistorico,
+    temAnterior
+);
+
+        // ==========================================
+// VARIACIÓN TEM POR ASESOR
+// ==========================================
+
+const variacionTEM =
+    Number(tem) - Number(temAnterior);
+
+const colorVariacionTEM =
+    variacionTEM > 0
+        ? "#159447"
+        : variacionTEM < 0
+            ? "#D64545"
+            : "#657789";
+
+        
+        // Mora histórica: se toma siempre el mes anterior.
+        let moraAnterior = 0;
+        const colMora = buscarColumna("MORA",mesAnterior);
+
+        if(colMora){
+            moraAnterior =
+                parseFloat(
+                    String(meta[colMora] || 0)
+                    .replace(/,/g,"")
+                    .replace(",",".")
+                ) || 0;
+        }
+
+        // Mora actual desde la cartera/producción actual.
+        const moraTramosAsesor =
+    calculoMoraInicialKPI.asesores[normalizarAsesorMoraKPI(asesor)] ||
+    {"1-8":0,"9-30":0,"31+":0};
+
+const mora9a30 = Number(moraTramosAsesor["9-30"] || 0);
+const mora31Mas = Number(moraTramosAsesor["31+"] || 0);
+const mora1a8 = Number(moraTramosAsesor["1-8"] || 0);
+        // Metas.
+        const metaDesembolso =
+            Number(
+                String(meta["COLOCACION"] || meta["COLOC."] || 0)
+                .replace(/,/g,"")
+                .replace(",",".")
+            ) || 0;
+
+        const metaOperaciones =
+            Number(
+                String(meta["OPERACIONES"] || 0)
+                .replace(/,/g,"")
+                .replace(",",".")
+            ) || 0;
+
+        const porcentajeDesembolso =
+            metaDesembolso > 0
+            ? ((colocacion / metaDesembolso) * 100).toFixed(1)
+            : "0.0";
+
+        const porcentajeOperaciones =
+            metaOperaciones > 0
+            ? ((oper / metaOperaciones) * 100).toFixed(1)
+            : "0.0";
+
+        let colorEstado = "🔴";
+
+        if(Number(porcentajeDesembolso) >= 100){
+            colorEstado = "🟢";
+        }else if(Number(porcentajeDesembolso) >= 80){
+            colorEstado = "🟡";
+        }
+
+        // Fila del asesor.
+        resumen += `
+<tr>
+<td><b>${asesor}</b></td>
+<td>S/${Math.round(metaDesembolso).toLocaleString("es-PE")}</td>
+<td>S/${Math.round(colocacion).toLocaleString("es-PE")}</td>
+<td style="background:${Number(porcentajeDesembolso)>=100?'#22B55A':'#FFFFFF'};color:${Number(porcentajeDesembolso)>=100?'white':'#000000'};font-weight:bold;">${porcentajeDesembolso}%</td>
+<td>${metaOperaciones}</td>
+<td>${oper}</td>
+<td style="background:${Number(porcentajeOperaciones)>=100?'#22B55A':Number(porcentajeOperaciones)>=80?'#E0AA24':'#D64545'};color:white;font-weight:bold;">${porcentajeOperaciones}%</td>
+
+<td><b>${metaClientes}</b></td>
+
+<td>
+    <b>${clientesHistoricoMes}</b>
+</td>
+<td>
+    <b>${clientesMesActualAsesor}</b>
+</td>
+<td style="font-weight:bold;color:${colorVariacion};">${variacionClientes>0?'+':''}${variacionClientes}</td>
+<td>${Number(temAnterior).toFixed(1)}%</td>
+
+<td>${Number(tem).toFixed(2)}%</td>
+
+<td style="
+    color:${colorVariacionTEM};
+    font-weight:800;
+    text-align:center;
+    white-space:nowrap;
+">
+    ${variacionTEM > 0 ? "+" : ""}${variacionTEM.toFixed(1)}
+</td>
+<td>S/${Math.round(moraAnterior).toLocaleString("es-PE")}</td>
+
+   <td
+    data-mora-kpi="31+"
+    data-asesor-kpi="${asesor}"
+    style="
+        font-weight:bold;
+        color:#991B1B;
+        cursor:pointer;
+        text-decoration:underline;
+        text-underline-offset:3px;
+    "
+    title="Ver clientes con mora de 31 días a más"
+    onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '31+')"
+>
+    S/${Math.round(mora31Mas).toLocaleString("es-PE")}
+</td>
+
+<td
+data-mora-kpi="9-30"
+    data-asesor-kpi="${asesor}"
+    style="
+        font-weight:bold;
+        color:#C43D3D;
+        cursor:pointer;
+        text-decoration:underline;
+        text-underline-offset:3px;
+    "
+    title="Ver clientes con mora de 9 a 30 días"
+onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9-30')"
+>
+    S/${Math.round(mora9a30).toLocaleString("es-PE")}
+</td>
+
+<td
+    data-mora-kpi="1-8"
+    data-asesor-kpi="${asesor}"
+    style="
+        font-weight:bold;
+        color:#D97706;
+        cursor:pointer;
+        text-decoration:underline;
+        text-underline-offset:3px;
+    "
+    title="Ver clientes con mora de 1 a 8 días"
+    onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '1-8')"
+>
+    S/${Math.round(mora1a8).toLocaleString("es-PE")}
+</td>
+<td>${colorEstado}</td>
+</tr>
+`;
+
+        // Totales empresa.
+        totalMetaColocacion += metaDesembolso;
+        totalAvanceColocacion += colocacion;
+        totalMetaOperaciones += metaOperaciones;
+        totalAvanceOperaciones += oper;
+        totalMetaClientes += metaClientes;
+        totalClientesHistorico += clientesHistoricoMes;
+        totalClientesSiguiente += clientesMesActualAsesor;
+       totalMoraJulio += moraAnterior;
+
+// Totales separados por rango
+totalMoraAgosto += mora9a30;
+totalMoraAgosto31Mas += mora31Mas;
+totalMoraAgosto1Mas += mora1a8;
+
+        if(Number(temAnterior) > 0){
+            sumaTemJulio += Number(temAnterior);
+            cantidadTemJulio++;
+        }
+
+        if(Number(tem) > 0){
+            sumaTemAgosto += Number(tem);
+            cantidadTemAgosto++;
+        }
+
+    });
+    
+// =========================================
+// TOTAL EMPRESA
+// =========================================
+
+let totalVariacionClientes =
+totalClientesSiguiente - totalClientesHistorico;
+
+let porcentajeTotalColocacion =
+totalMetaColocacion > 0
+?
+(
+    totalAvanceColocacion /
+    totalMetaColocacion *
+    100
+).toFixed(1)
+:
+0;
+
+let porcentajeTotalOperaciones =
+totalMetaOperaciones > 0
+?
+(
+    totalAvanceOperaciones /
+    totalMetaOperaciones *
+    100
+).toFixed(1)
+:
+0;
+
+let temTotalJulio =
+cantidadTemJulio > 0
+?
+(
+    sumaTemJulio /
+    cantidadTemJulio
+).toFixed(1)
+:
+0;
+
+let temTotalAgosto =
+cantidadTemAgosto > 0
+?
+(
+    sumaTemAgosto /
+    cantidadTemAgosto
+).toFixed(1)
+:
+0;
+
+// ==========================================
+// VARIACIÓN TEM TOTAL EMPRESA
+// ==========================================
+
+let variacionTEMTotal =
+    Number(temTotalAgosto) - Number(temTotalJulio);
+
+let colorVariacionTEMTotal =
+    variacionTEMTotal > 0
+        ? "#159447"
+        : variacionTEMTotal < 0
+            ? "#D64545"
+            : "#657789";
+    
+
+let colorTotalVariacion =
+totalVariacionClientes > 0
+?
+"#159447"
+:
+totalVariacionClientes < 0
+?
+"#D64545"
+:
+"#657789";
+
+resumen += `
+
+<tr class="kpi-total-row">
+<td>
+TOTAL<br>EMPRESA
+</td>
+
+<td>
+S/${totalMetaColocacion.toLocaleString("es-PE")}
+</td>
+
+<td>
+S/${Math.round(totalAvanceColocacion).toLocaleString("es-PE")}
+</td>
+
+<td>
+${porcentajeTotalColocacion}%
+</td>
+
+<td>
+${totalMetaOperaciones}
+</td>
+
+<td>
+${totalAvanceOperaciones}
+</td>
+
+<td>
+${porcentajeTotalOperaciones}%
+</td>
+
+<td>
+${totalMetaClientes}
+</td>
+
+<td>
+${totalClientesHistorico}
+</td>
+
+<td>
+${totalClientesSiguiente}
+</td>
+
+<td style="
+color:${colorTotalVariacion};
+">
+${totalVariacionClientes > 0 ? "+" : ""}
+${totalVariacionClientes}
+</td>
+
+<td>
+${temTotalJulio}%
+</td>
+
+<td>
+${temTotalAgosto}%
+</td>
+
+<td style="
+    color:${colorVariacionTEMTotal};
+    font-weight:800;
+    text-align:center;
+">
+    ${variacionTEMTotal > 0 ? "+" : ""}${variacionTEMTotal.toFixed(1)}
+</td>
+
+<td>
+S/${Math.round(totalMoraJulio).toLocaleString("es-PE")}
+</td>
+
+<td data-mora-total-kpi="31+">
+S/${Math.round(totalMoraAgosto31Mas).toLocaleString("es-PE")}
+</td>
+
+<td data-mora-total-kpi="9-30">
+S/${Math.round(totalMoraAgosto).toLocaleString("es-PE")}
+</td>
+
+<td data-mora-total-kpi="1-8">
+S/${Math.round(totalMoraAgosto1Mas).toLocaleString("es-PE")}
+</td>
+
+<td>
+🏢
+</td>
+
+</tr>
+
+`;
+    resumen += `
+</tbody>
+</table>
+</div>
+</div>
+`;
+
+    // ======================================================
+// CUADRO DE DESEMBOLSOS POR ASESOR
+// ======================================================
+
+resumen += generarCuadroDesembolsosAsesor(jsonGeneral);
+// ======================================================
+// KPI DE COBRANZA SLOPEZ
+// BLOQUE INDEPENDIENTE
+// ======================================================
+
+resumen += `
+<div id="kpiCobranzaWrapper">
+    ${generarKpiCobranza()}
+</div>
+`;
+
+    // ======================================================
+// NUEVO KPI REDUCCIÓN DE MORA 31+
+// INDEPENDIENTE DEL KPI ACTUAL
+// ======================================================
+
+resumen += `
+<div id="kpiReduccionMora31Wrapper">
+    ${generarKpiReduccionMora31()}
+</div>
+`;
+    
+localStorage.setItem(
+"rankingKPIHTML",
+rankingKPIHTML
+);
+
+if(document.getElementById("rankingKPI")){
+document.getElementById("rankingKPI").innerHTML =
+rankingKPIHTML;
+}    
+document.getElementById(
+    "kpiResumen"
+).innerHTML = resumen;
+
+localStorage.setItem(
+    "resumenKPI",
+    resumen
+);
+guardarGerencialFirebase(
+    resumen,
+    rankingKPIHTML
+);
+
+
+}
+
+// ======================================================
+// ACTUALIZACIÓN AUTOMÁTICA DE MORA KPI
+// MOTOR ÚNICO - DATA GENERAL / FINANCIERO
+// ======================================================
+window.addEventListener("carteraActualizadaKPI", function(){
+    console.log("🔄 RECALCULANDO MORA KPI DESDE DATA GENERAL...");
+
+    const cartera = obtenerDataGeneralKPI();
+
+    if(!Array.isArray(cartera) || cartera.length === 0){
+        console.warn("⚠️ DATA GENERAL VACÍA: no se actualizará el KPI de mora.");
+        return;
+    }
+
+    const calculo = calcularMoraPorAsesorKPI(cartera);
+    const formato = valor => "S/ " + Math.round(valor || 0).toLocaleString("es-PE");
+
+    // Actualizar celdas por asesor
+    document.querySelectorAll("[data-mora-kpi]").forEach(td => {
+        const asesor = normalizarAsesorMoraKPI(td.dataset.asesorKpi);
+        const tramo = td.dataset.moraKpi;
+        const valor = calculo.asesores[asesor]?.[tramo] || 0;
+        td.textContent = formato(valor);
+    });
+
+    // Actualizar totales de empresa
+    document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
+        const tramo = td.dataset.moraTotalKpi;
+        td.textContent = formato(calculo.totales[tramo] || 0);
+    });
+
+    console.log("✅ KPI MORA RECALCULADO CON DATA GENERAL");
+    console.log("📥 Filas válidas procesadas:", calculo.registros);
+    console.log("📊 Asesores detectados:", Object.keys(calculo.asesores));
+    console.table(calculo.totales);
+    console.table(calculo.asesores);
+});
+
+// ======================================================
+// DETALLE DE CLIENTES MOROSOS - KPI GERENCIAL
+// SOLO MUESTRA NOMBRES Y APELLIDOS
+// ======================================================
+
+function mostrarMorososKPI(asesorSeleccionado, rango){
+
+    // ==========================================
+    // LEER DATA GENERAL
+    // ==========================================
+
+    const data = obtenerDataGeneralKPI();
+
+    // ==========================================
+    // NORMALIZAR
+    // ==========================================
+
+    const normalizar = valor => {
+
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g,"")
+            .trim()
+            .toUpperCase();
+
+    };
+
+    // ==========================================
+    // ESCAPAR HTML
+    // ==========================================
+
+    const escaparHTML = texto => {
+
+        return String(texto || "")
+            .replace(/&/g,"&amp;")
+            .replace(/</g,"&lt;")
+            .replace(/>/g,"&gt;")
+            .replace(/"/g,"&quot;")
+            .replace(/'/g,"&#039;");
+
+    };
+
+    // ==========================================
+    // FILTRAR CLIENTES POR ASESOR Y MORA
+    // ==========================================
+
+    const clientes = new Set();
+
+    data.forEach(c => {
+
+        const asesor = normalizarAsesorMoraKPI(
+            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Asesor de crédito","Usuario","Asesor Crédito"])
+        );
+
+        const atraso = convertirNumeroMoraKPI(
+            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"])
+        );
+
+        // ======================================
+        // VALIDAR ASESOR
+        // ======================================
+
+        if(
+            asesor !== normalizarAsesorMoraKPI(asesorSeleccionado)
+        ){
+            return;
+        }
+
+        // ======================================
+        // VALIDAR RANGO DE MORA
+        // ======================================
+
+        let perteneceRango = false;
+
+        if(rango === "31+"){
+            perteneceRango = atraso >= 31;
+        }
+
+       if(rango === "9-30"){
+    perteneceRango = atraso >= 9 && atraso <= 30;
+}
+
+        if(rango === "1-8"){
+            perteneceRango =
+                atraso >= 1 && atraso <= 8;
+        }
+
+        if(!perteneceRango){
+            return;
+        }
+
+        // ======================================
+        // OBTENER NOMBRE DEL CLIENTE
+        // ======================================
+
+       const nombre = [
+    c["Apellido Paterno"] || "",
+    c["Apellido Materno"] || "",
+    c["Nombre"] || ""
+]
+.map(valor => String(valor).trim())
+.filter(Boolean)
+.join(" ")
+.trim();
+
+        if(nombre){
+            clientes.add(nombre);
+        }
+
+    });
+
+    // ==========================================
+    // ORDENAR ALFABÉTICAMENTE
+    // ==========================================
+
+    const lista = [...clientes].sort(
+        (a,b) => a.localeCompare(b,"es")
+    );
+
+    // ==========================================
+    // TITULO SEGÚN RANGO
+    // ==========================================
+
+    let tituloRango = "";
+
+    if(rango === "31+"){
+        tituloRango = "31 DÍAS A MÁS";
+    }
+
+    if(rango === "9-30"){
+        tituloRango = "9 A 30 DÍAS";
+    }
+
+    if(rango === "9+"){
+        tituloRango = "9 DÍAS A MÁS";
+    }
+
+    if(rango === "1-8"){
+        tituloRango = "1 A 8 DÍAS";
+    }
+
+    // ==========================================
+    // CREAR VENTANA
+    // ==========================================
+
+    let modal = document.getElementById(
+        "modalMorososKPI"
+    );
+
+    if(!modal){
+
+        modal = document.createElement("div");
+
+        modal.id = "modalMorososKPI";
+
+        modal.style.cssText = `
+            position:fixed;
+            inset:0;
+            z-index:99999;
+            background:rgba(0,0,0,.55);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            padding:12px;
+        `;
+
+        document.body.appendChild(modal);
+
+    }
+
+    // ==========================================
+    // LISTADO DE NOMBRES
+    // ==========================================
+
+    const listado = lista.length
+
+        ? lista.map((nombre,i) => `
+            <div style="
+                padding:8px 12px;
+border-bottom:1px solid #E5E7EB;
+font-size:15px;
+font-weight:600;
+color:#1F2937;
+line-height:1.3;
+            ">
+                ${i+1}. ${escaparHTML(nombre)}
+            </div>
+        `).join("")
+
+        : `
+            <div style="
+                padding:20px;
+                text-align:center;
+                color:#64748B;
+            ">
+                No se encontraron clientes en este rango.
+            </div>
+        `;
+
+    // ==========================================
+// CONTENIDO DEL MODAL - DISEÑO COMPACTO
+// ==========================================
+
+modal.innerHTML = `
+
+    <div style="
+        width:100%;
+        max-width:520px;
+        max-height:72vh;
+        background:white;
+        border-radius:12px;
+        overflow:hidden;
+        box-shadow:0 12px 35px rgba(0,0,0,.25);
+        display:flex;
+        flex-direction:column;
+    ">
+
+        <!-- ENCABEZADO -->
+        <div style="
+            background:#153F63;
+            color:white;
+            padding:12px 16px;
+        ">
+
+            <div style="
+                font-size:16px;
+                font-weight:800;
+            ">
+                📋 CLIENTES MOROSOS
+            </div>
+
+            <div style="
+                font-size:12px;
+                margin-top:4px;
+                opacity:.9;
+            ">
+                ${escaparHTML(asesorSeleccionado)}
+                · ${tituloRango}
+            </div>
+
+        </div>
+
+        <!-- LISTADO -->
+        <div style="
+            overflow-y:auto;
+            flex:1;
+            min-height:0;
+        ">
+
+            ${listado}
+
+        </div>
+
+        <!-- PIE -->
+        <div style="
+            padding:9px 12px;
+            background:#F1F5F9;
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            gap:10px;
+        ">
+
+            <strong style="
+                font-size:14px;
+                color:#1E293B;
+            ">
+                CLIENTES: ${lista.length}
+            </strong>
+
+            <button
+                onclick="document.getElementById('modalMorososKPI').remove()"
+                style="
+                    background:#153F63;
+                    color:white;
+                    border:none;
+                    padding:8px 20px;
+                    border-radius:7px;
+                    font-size:14px;
+                    font-weight:bold;
+                    cursor:pointer;
+                "
+            >
+                CERRAR
+            </button>
+
+        </div>
+
+    </div>
+
+`;
+
+}
+// ======================================================
+// KPI DE COBRANZA - SLOPEZ
+// SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS
+// ======================================================
+
+function generarKpiCobranza(){
+
+    // ==========================================
+// CONFIGURACIÓN DE COBRANZA
+// ==========================================
+
+const USUARIO_COBRANZA = "SLOPEZ";
+
+// LEER METAS DESDE EXCEL DE COBRANZA
+const metasCobranza = JSON.parse(
+    localStorage.getItem("metasCobranza") || "[]"
+);
+
+const metaUsuario = metasCobranza.find(m =>
+    String(m["Usuario"] || "")
+        .trim()
+        .toUpperCase() === USUARIO_COBRANZA
+);
+
+// METAS
+const META_REDUCCION_SALDO =
+    Number(metaUsuario?.["Meta Reduccion Saldo"]) || 3000;
+
+const META_REDUCCION_OPERACIONES =
+    Number(metaUsuario?.["Meta Reduccion Operaciones"]) || 5;
+
+// BASE INICIAL
+const SALDO_INICIAL =
+    Number(metaUsuario?.["Saldo Inicial"]) || 88245;
+
+const OPERACIONES_INICIALES =
+    Number(metaUsuario?.["Operaciones Iniciales"]) || 70;
+    
+
+    // ==================================================
+    // LEER DATA GENERAL
+    // ==================================================
+
+    const data = obtenerDataGeneralKPI();
+
+
+    // ==================================================
+    // NORMALIZAR TEXTO
+    // ==================================================
+
+    const normalizar = valor => {
+
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .trim()
+            .toUpperCase();
+
+    };
+
+
+    // ==================================================
+    // CONVERTIR NUMEROS
+    // ==================================================
+
+    const numero = valor => {
+
+        if(valor == null || valor === ""){
+            return 0;
+        }
+
+        return Number(
+            String(valor)
+                .replace(/,/g,"")
+                .replace(/S\/?/gi,"")
+                .trim()
+        ) || 0;
+
+    };
+
+
+    // ==================================================
+    // SI NO EXISTE DATA GENERAL
+    // ==================================================
+
+    if(!data.length){
+
+        return `
+        <div style="
+            margin-top:18px;
+            padding:16px;
+            border-radius:14px;
+            background:#FFF7ED;
+            border:1px solid #FED7AA;
+            color:#9A3412;
+        ">
+
+            <h3 style="
+                margin:0 0 8px;
+                font-size:17px;
+            ">
+                📉 KPI DE COBRANZA - SLOPEZ
+            </h3>
+
+            <p style="margin:0">
+                Cargue la Data General para actualizar
+                los indicadores de cobranza.
+            </p>
+
+        </div>
+        `;
+
+    }
+
+
+    // ==================================================
+    // FILTRAR CARTERA SLOPEZ
+    // 31 DÍAS A MÁS
+    // ==================================================
+
+    const cartera = data.filter(c => {
+
+        const usuario = normalizarAsesorMoraKPI(
+            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Usuario"])
+        );
+
+        const atraso = convertirNumeroMoraKPI(
+            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora"])
+        );
+
+        return usuario === normalizarAsesorMoraKPI(USUARIO_COBRANZA)
+            && atraso >= 31;
+
+    });
+
+   // ==========================================
+// SUMAR SALDO CAPITAL DE CARTERA 31+
+// ==========================================
+
+let saldoActual = 0;
+
+cartera.forEach(c => {
+    saldoActual += convertirNumeroMoraKPI(
+        buscarCampoMoraKPI(c,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
+    );
+});
+
+    // ==================================================
+    // CONTAR OPERACIONES ÚNICAS
+    // ==================================================
+
+    const operacionesUnicas = new Set();
+    cartera.forEach(c => {
+
+        const prestamo = String(
+            buscarCampoMoraKPI(c,["Prestamo","Préstamo","N° Prestamo","Número de préstamo","Cod Operacion","Código Operación"]) || ""
+        ).trim();
+
+        if(prestamo){
+
+            operacionesUnicas.add(prestamo);
+
+        }
+
+    });
+
+    const operacionesActuales =
+        operacionesUnicas.size;
+    // ==================================================
+    // CALCULAR REDUCCIÓN
+    // ==================================================
+
+    const reduccionSaldo =
+        SALDO_INICIAL - saldoActual;
+
+    const reduccionOperaciones =
+        OPERACIONES_INICIALES - operacionesActuales;
+
+
+    // ==================================================
+    // CUMPLIMIENTO DE META
+    // ==================================================
+
+    const cumplimientoSaldo =
+
+        META_REDUCCION_SALDO > 0
+
+        ? Math.max(
+            0,
+            (reduccionSaldo / META_REDUCCION_SALDO) * 100
+        )
+
+        : 0;
+
+
+    const cumplimientoOperaciones =
+
+        META_REDUCCION_OPERACIONES > 0
+
+        ? Math.max(
+            0,
+            (reduccionOperaciones /
+            META_REDUCCION_OPERACIONES) * 100
+        )
+
+        : 0;
+
+
+    // ==================================================
+    // BARRAS DE PROGRESO
+    // ==================================================
+
+    const progresoSaldo = Math.min(
+        100,
+        Math.max(0,cumplimientoSaldo)
+    );
+
+
+    const progresoOperaciones = Math.min(
+        100,
+        Math.max(0,cumplimientoOperaciones)
+    );
+
+
+    // ==================================================
+    // FORMATO MONETARIO
+    // ==================================================
+
+    const moneda = valor => {
+
+        return "S/ " + Number(valor || 0)
+            .toLocaleString("es-PE",{
+                minimumFractionDigits:2,
+                maximumFractionDigits:2
+            });
+
+    };
+
+
+    // ==================================================
+    // ESTADO
+    // ==================================================
+
+    const colorSaldo =
+        cumplimientoSaldo >= 100
+        ? "#16A34A"
+        : cumplimientoSaldo >= 80
+        ? "#F59E0B"
+        : "#DC2626";
+
+
+    const colorOperaciones =
+        cumplimientoOperaciones >= 100
+        ? "#16A34A"
+        : cumplimientoOperaciones >= 80
+        ? "#F59E0B"
+        : "#DC2626";
+
+
+  // ==================================================
+// HTML KPI - COMPACTO Y PROFESIONAL
+// ==================================================
+
+return `
+
+<style>
+
+/* ==========================================
+   KPI COBRANZA - CREDICOMPANY
+   DISEÑO COMPACTO
+========================================== */
+
+#kpiCobranzaCompacto{
+    margin-top:6px !important;
+    padding:8px !important;
+    border-radius:10px !important;
+    box-shadow:0 1px 4px rgba(0,0,0,.04) !important;
+    box-sizing:border-box !important;
+    width:100% !important;
+}
+
+/* ENCABEZADO */
+
+#kpiCobranzaCompacto .cob-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:5px;
+    margin-bottom:8px !important;
+}
+
+#kpiCobranzaCompacto .cob-titulo{
+    margin:0 !important;
+    color:#123F63;
+    font-size:13px !important;
+    font-weight:700;
+    line-height:1.2 !important;
+}
+
+#kpiCobranzaCompacto .cob-subtitulo{
+    margin-top:2px !important;
+    color:#64748B;
+    font-size:9px !important;
+    line-height:1.2 !important;
+}
+
+#kpiCobranzaCompacto .cob-badge{
+    background:#FEE2E2;
+    color:#991B1B;
+    padding:3px 6px !important;
+    border-radius:20px;
+    font-size:8px !important;
+    font-weight:bold;
+    white-space:nowrap;
+}
+
+/* TARJETAS */
+
+#kpiCobranzaCompacto .cob-grid{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+    gap:5px !important;
+}
+
+#kpiCobranzaCompacto .cob-card{
+    min-width:0 !important;
+    width:100% !important;
+    padding:6px !important;
+    border-radius:7px !important;
+    box-sizing:border-box !important;
+    overflow:hidden !important;
+}
+
+#kpiCobranzaCompacto .cob-label{
+    font-size:8px !important;
+    line-height:1.15 !important;
+    color:#64748B;
+    margin:0 !important;
+}
+
+#kpiCobranzaCompacto .cob-value{
+    font-size:11px !important;
+    font-weight:700 !important;
+    line-height:1.15 !important;
+    margin-top:2px !important;
+    letter-spacing:-0.3px !important;
+    white-space:nowrap !important;
+    overflow:hidden !important;
+    display:block !important;
+    max-width:100% !important;
+}
+
+/* PROGRESO */
+
+#kpiCobranzaCompacto .cob-progreso{
+    margin-top:7px !important;
+}
+
+#kpiCobranzaCompacto .cob-progreso-titulo{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:4px !important;
+    font-size:8px !important;
+    font-weight:600;
+    margin-bottom:3px !important;
+}
+
+#kpiCobranzaCompacto .cob-barra{
+    height:4px !important;
+    background:#E5E7EB;
+    border-radius:20px;
+    overflow:hidden;
+}
+
+#kpiCobranzaCompacto .cob-barra-interna{
+    height:100%;
+    border-radius:20px;
+    transition:width .3s;
+}
+
+/* BASE INICIAL */
+
+#kpiCobranzaCompacto .cob-base{
+    margin-top:7px !important;
+    padding:6px !important;
+    background:#F8FAFC;
+    border-radius:7px !important;
+    color:#64748B;
+    font-size:8px !important;
+    line-height:1.25 !important;
+}
+
+/* ==========================================
+   CELULAR
+========================================== */
+
+@media(max-width:600px){
+
+    #kpiCobranzaCompacto{
+        margin:4px 0 !important;
+        padding:6px !important;
+        border-radius:8px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-header{
+        margin-bottom:5px !important;
+        gap:3px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-titulo{
+        font-size:12px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-subtitulo{
+        font-size:8px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-badge{
+        font-size:7px !important;
+        padding:2px 5px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-grid{
+        grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+        gap:4px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-card{
+        padding:5px !important;
+        border-radius:6px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-label{
+        font-size:7px !important;
+        line-height:1.1 !important;
+    }
+
+    #kpiCobranzaCompacto .cob-value{
+        font-size:10px !important;
+        margin-top:2px !important;
+        line-height:1.1 !important;
+    }
+
+    #kpiCobranzaCompacto .cob-progreso{
+        margin-top:5px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-progreso-titulo{
+        font-size:7px !important;
+        margin-bottom:2px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-barra{
+        height:3px !important;
+    }
+
+    #kpiCobranzaCompacto .cob-base{
+        margin-top:5px !important;
+        padding:5px !important;
+        font-size:7px !important;
+        line-height:1.2 !important;
+    }
+
+}
+</style>
+
+
+<div id="kpiCobranzaCompacto" style="
+    background:#FFFFFF;
+    border:1px solid #DCE5ED;
+">
+
+
+    <!-- ENCABEZADO -->
+
+    <div class="cob-header">
+
+        <div>
+
+            <h2 class="cob-titulo">
+                📉 KPI DE COBRANZA
+            </h2>
+
+            <div class="cob-subtitulo">
+                Usuario: <b>SLOPEZ</b>
+                · Cartera de 31 días a más
+            </div>
+
+        </div>
+
+        <div class="cob-badge">
+            🔴 COBRANZA PESADA
+        </div>
+
+    </div>
+
+
+    <!-- TARJETAS -->
+
+    <div class="cob-grid">
+
+
+        <!-- META SALDO -->
+
+        <div class="cob-card" style="
+            background:#EFF6FF;
+            border:1px solid #DBEAFE;
+        ">
+
+            <div class="cob-label">
+                🎯 Meta reducción saldo
+            </div>
+
+            <div class="cob-value" style="
+                color:#1D4ED8;
+            ">
+                ${moneda(META_REDUCCION_SALDO)}
+            </div>
+
+        </div>
+
+
+        <!-- REDUCCIÓN SALDO -->
+
+        <div class="cob-card" style="
+            background:#F0FDF4;
+            border:1px solid #DCFCE7;
+        ">
+
+            <div class="cob-label">
+                📉 Reducción saldo
+            </div>
+
+            <div class="cob-value" style="
+                color:${colorSaldo};
+            ">
+                ${moneda(reduccionSaldo)}
+            </div>
+
+        </div>
+
+
+        <!-- SALDO ACTUAL -->
+
+        <div class="cob-card" style="
+            background:#FFF7ED;
+            border:1px solid #FED7AA;
+        ">
+
+            <div class="cob-label">
+                🔴 Saldo actual 31+
+            </div>
+
+            <div class="cob-value" style="
+                color:#C2410C;
+            ">
+                ${moneda(saldoActual)}
+            </div>
+
+        </div>
+
+
+        <!-- META OPERACIONES -->
+
+        <div class="cob-card" style="
+            background:#F5F3FF;
+            border:1px solid #DDD6FE;
+        ">
+
+            <div class="cob-label">
+                🎯 Meta reducción operaciones
+            </div>
+
+            <div class="cob-value" style="
+                color:#6D28D9;
+            ">
+                ${META_REDUCCION_OPERACIONES}
+            </div>
+
+        </div>
+
+
+        <!-- REDUCCIÓN OPERACIONES -->
+
+        <div class="cob-card" style="
+            background:#F0FDF4;
+            border:1px solid #DCFCE7;
+        ">
+
+            <div class="cob-label">
+                ✅ Reducción operaciones
+            </div>
+
+            <div class="cob-value" style="
+                color:${colorOperaciones};
+            ">
+                ${reduccionOperaciones}
+            </div>
+
+        </div>
+
+
+        <!-- OPERACIONES ACTUALES -->
+
+        <div class="cob-card" style="
+            background:#FEF2F2;
+            border:1px solid #FECACA;
+        ">
+
+            <div class="cob-label">
+                📋 Operaciones actuales
+            </div>
+
+            <div class="cob-value" style="
+                color:#B91C1C;
+            ">
+                ${operacionesActuales}
+            </div>
+
+        </div>
+
+
+    </div>
+
+
+    <!-- PROGRESO SALDO -->
+
+    <div class="cob-progreso">
+
+        <div class="cob-progreso-titulo">
+
+            <span>
+                📉 Cumplimiento reducción saldo
+            </span>
+
+            <span style="color:${colorSaldo}">
+                ${cumplimientoSaldo.toFixed(1)}%
+            </span>
+
+        </div>
+
+        <div class="cob-barra">
+
+            <div class="cob-barra-interna" style="
+                width:${progresoSaldo}%;
+                background:${colorSaldo};
+            "></div>
+
+        </div>
+
+    </div>
+
+
+    <!-- PROGRESO OPERACIONES -->
+
+    <div class="cob-progreso">
+
+        <div class="cob-progreso-titulo">
+
+            <span>
+                🎯 Cumplimiento reducción operaciones
+            </span>
+
+            <span style="color:${colorOperaciones}">
+                ${cumplimientoOperaciones.toFixed(1)}%
+            </span>
+
+        </div>
+
+        <div class="cob-barra">
+
+            <div class="cob-barra-interna" style="
+                width:${progresoOperaciones}%;
+                background:${colorOperaciones};
+            "></div>
+
+        </div>
+
+    </div>
+
+
+    <!-- BASE INICIAL -->
+
+    <div class="cob-base">
+
+        <b>📌 Base inicial de octubre</b>
+
+        <br>
+
+        Saldo inicial:
+        ${moneda(SALDO_INICIAL)}
+
+        <br>
+
+        Operaciones iniciales:
+        ${OPERACIONES_INICIALES}
+
+        <br><br>
+
+        <b>📌 Filtro aplicado:</b>
+
+        <br>
+
+        Usuario SLOPEZ ·
+        31 días de atraso a más
+
+    </div>
+
+
+</div>
+
+`;
+
+}
+
+// ======================================================
+// NUEVO KPI INDEPENDIENTE
+// REDUCCIÓN DE MORA 31+
+// SOLO CARTERA SLOPEZ
+// ======================================================
+
+function generarKpiReduccionMora31(){
+
+    const USUARIO = "SLOPEZ";
+    const META_MENSUAL = 3000;
+    const META_SEMANAL = 750;
+    const BONO_SEMANAL = 250;
+    const BONO_MENSUAL = 800;
+
+    // ==========================================
+    // LEER DATA GENERAL
+    // ==========================================
+
+    const data = obtenerDataGeneralKPI();
+
+    // ==========================================
+    // NORMALIZAR
+    // ==========================================
+
+    const normalizar = valor => {
+
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .trim()
+            .toUpperCase();
+
+    };
+
+    const numero = valor => {
+
+        if(valor == null || valor === ""){
+            return 0;
+        }
+
+        return Number(
+            String(valor)
+                .replace(/,/g, "")
+                .replace(/S\/?/gi, "")
+                .trim()
+        ) || 0;
+
+    };
+
+    // ==========================================
+    // FILTRAR EXCLUSIVAMENTE SLOPEZ
+    // MORA DE 31 DÍAS A MÁS
+    // ==========================================
+
+    const cartera = data.filter(c => {
+
+        const usuario = normalizarAsesorMoraKPI(
+            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Usuario"])
+        );
+
+        const atraso = convertirNumeroMoraKPI(
+            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora"])
+        );
+
+        return usuario === normalizarAsesorMoraKPI(USUARIO)
+            && atraso >= 31;
+
+    });
+
+    // ==========================================
+    // CALCULAR SALDO ACTUAL
+    // ==========================================
+
+    let saldoActual = 0;
+
+    cartera.forEach(c => {
+
+        saldoActual += convertirNumeroMoraKPI(
+            buscarCampoMoraKPI(c,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
+        );
+
+    });
+
+    // ==========================================
+    // HISTORIAL INDEPENDIENTE
+    // ==========================================
+
+    const STORAGE =
+        "historialKpiReduccionMora31";
+
+    let historial = JSON.parse(
+        localStorage.getItem(STORAGE) || "[]"
+    );
+
+    if(!Array.isArray(historial)){
+        historial = [];
+    }
+
+    // ==========================================
+    // FECHA ACTUAL
+    // ==========================================
+
+    const ahora = new Date();
+
+    const fecha = [
+        ahora.getFullYear(),
+        String(ahora.getMonth() + 1).padStart(2,"0"),
+        String(ahora.getDate()).padStart(2,"0")
+    ].join("-");
+
+    // ==========================================
+    // GUARDAR / ACTUALIZAR SALDO DEL DÍA
+    // ==========================================
+
+    const registroHoy = historial.find(r =>
+        r.usuario === USUARIO
+        && r.fecha === fecha
+    );
+
+    if(registroHoy){
+
+        registroHoy.saldo = saldoActual;
+
+    }else{
+
+        historial.push({
+
+            usuario: USUARIO,
+            fecha: fecha,
+            saldo: saldoActual
+
+        });
+
+    }
+
+    localStorage.setItem(
+        STORAGE,
+        JSON.stringify(historial)
+    );
+
+    // ==========================================
+    // HISTORIAL DEL MES ACTUAL
+    // ==========================================
+
+    const mesActual =
+        fecha.substring(0,7);
+
+    const historialMes = historial
+        .filter(r =>
+            r.usuario === USUARIO
+            && r.fecha.substring(0,7) === mesActual
+        )
+        .sort((a,b) =>
+            a.fecha.localeCompare(b.fecha)
+        );
+
+    const saldoInicialMes =
+        historialMes.length
+        ? historialMes[0].saldo
+        : saldoActual;
+
+    const reduccionMensual =
+        saldoInicialMes - saldoActual;
+
+    const cumplimientoMensual =
+        META_MENSUAL > 0
+        ? Math.max(
+            0,
+            reduccionMensual / META_MENSUAL * 100
+        )
+        : 0;
+
+    // ==========================================
+    // INICIO DE SEMANA: LUNES
+    // ==========================================
+
+    const lunes = new Date(ahora);
+
+    const diaSemana = lunes.getDay();
+
+    const diferencia =
+        diaSemana === 0
+        ? 6
+        : diaSemana - 1;
+
+    lunes.setDate(
+        lunes.getDate() - diferencia
+    );
+
+    const fechaLunes = [
+        lunes.getFullYear(),
+        String(lunes.getMonth() + 1).padStart(2,"0"),
+        String(lunes.getDate()).padStart(2,"0")
+    ].join("-");
+
+    // ==========================================
+    // HISTORIAL DE LA SEMANA
+    // ==========================================
+
+    const historialSemana = historial
+        .filter(r =>
+            r.usuario === USUARIO
+            && r.fecha >= fechaLunes
+            && r.fecha <= fecha
+        )
+        .sort((a,b) =>
+            a.fecha.localeCompare(b.fecha)
+        );
+
+    const saldoInicialSemana =
+        historialSemana.length
+        ? historialSemana[0].saldo
+        : saldoActual;
+
+    const reduccionSemanal =
+        saldoInicialSemana - saldoActual;
+
+    const cumplimientoSemanal =
+        META_SEMANAL > 0
+        ? Math.max(
+            0,
+            reduccionSemanal / META_SEMANAL * 100
+        )
+        : 0;
+
+    // ==========================================
+    // BONIFICACIONES
+    // ==========================================
+
+    const bonoSemana =
+        reduccionSemanal >= META_SEMANAL
+        ? BONO_SEMANAL
+        : 0;
+
+    const bonoMes =
+        reduccionMensual >= META_MENSUAL
+        ? BONO_MENSUAL
+        : 0;
+
+    // ==========================================
+    // FORMATO MONETARIO
+    // ==========================================
+
+    const moneda = valor => {
+
+        return "S/ " + Number(valor || 0)
+            .toLocaleString("es-PE",{
+                minimumFractionDigits:2,
+                maximumFractionDigits:2
+            });
+
+    };
+
+    const colorMensual =
+        cumplimientoMensual >= 100
+        ? "#16A34A"
+        : "#DC2626";
+
+    const colorSemanal =
+        cumplimientoSemanal >= 100
+        ? "#16A34A"
+        : "#DC2626";
+
+   // ==========================================
+// DISEÑO COMPACTO RESPONSIVE
+// CUADRO DIARIO DE REDUCCIÓN DE MORA
+// ==========================================
+
+const dias = [
+    "LUNES",
+    "MARTES",
+    "MIÉRCOLES",
+    "JUEVES",
+    "VIERNES",
+    "SÁBADO"
+];
+
+const diasCortos = [
+    "L",
+    "M",
+    "MI",
+    "J",
+    "V",
+    "S"
+];
+
+const registrosPorFecha = {};
+
+historial.forEach(r => {
+
+    if(r.usuario === USUARIO){
+
+        registrosPorFecha[r.fecha] = r.saldo;
+
+    }
+
+});
+
+// ==========================================
+// GENERAR FECHAS DE LA SEMANA
+// ==========================================
+
+const fechasSemana = [];
+
+for(let i = 0; i < 6; i++){
+
+    const fechaDia = new Date(lunes);
+
+    fechaDia.setDate(
+        lunes.getDate() + i
+    );
+
+    fechasSemana.push([
+        fechaDia.getFullYear(),
+        String(fechaDia.getMonth() + 1).padStart(2,"0"),
+        String(fechaDia.getDate()).padStart(2,"0")
+    ].join("-"));
+
+}
+
+// ==========================================
+// SALDO BASE DE LA SEMANA
+// ==========================================
+
+let saldoBaseSemana = saldoInicialSemana;
+
+// ==========================================
+// CALCULAR REDUCCIÓN POR DÍA
+// ==========================================
+
+const reduccionesDiarias = [];
+
+for(let i = 0; i < 6; i++){
+
+    const fechaDia = fechasSemana[i];
+
+    const saldoDia =
+        registrosPorFecha[fechaDia];
+
+    if(saldoDia === undefined){
+
+        reduccionesDiarias.push(null);
+
+        continue;
+
+    }
+
+    let saldoAnterior = null;
+
+    if(i === 0){
+
+        const registrosAnteriores = historial
+            .filter(r =>
+                r.usuario === USUARIO
+                && r.fecha < fechaLunes
+            )
+            .sort((a,b) =>
+                b.fecha.localeCompare(a.fecha)
+            );
+
+        if(registrosAnteriores.length){
+
+            saldoAnterior =
+                registrosAnteriores[0].saldo;
+
+        }else{
+
+            saldoAnterior = saldoDia;
+
+        }
+
+    }else{
+
+        saldoAnterior =
+            registrosPorFecha[fechasSemana[i - 1]];
+
+    }
+
+    if(saldoAnterior === undefined || saldoAnterior === null){
+
+        reduccionesDiarias.push(null);
+
+    }else{
+
+        reduccionesDiarias.push(
+            saldoAnterior - saldoDia
+        );
+
+    }
+
+}
+
+// ==========================================
+// FORMATO COMPACTO
+// ==========================================
+
+const formatoCompacto = valor => {
+
+    if(valor === null || valor === undefined){
+
+        return "—";
+
+    }
+
+    return Number(valor).toLocaleString("es-PE",{
+        minimumFractionDigits:0,
+        maximumFractionDigits:0
+    });
+
+};
+
+// ==========================================
+// GENERAR COLUMNAS DIARIAS
+// ==========================================
+
+let columnasDias = "";
+
+for(let i = 0; i < 6; i++){
+
+    const valor = reduccionesDiarias[i];
+
+    const color =
+        valor === null
+        ? "#64748B"
+        : valor >= 0
+        ? "#15803D"
+        : "#DC2626";
+
+    columnasDias += `
+
+        <td style="
+            text-align:center;
+            color:${color};
+            font-weight:700;
+        ">
+            ${valor === null
+                ? "—"
+                : formatoCompacto(valor)
+            }
+        </td>
+
+    `;
+
+}
+
+// ==========================================
+// TABLA KPI
+// ==========================================
+
+return `
+
+<div id="kpiReduccionMora31"
+style="
+    width:100%;
+    margin-top:8px;
+    background:#FFFFFF;
+    border:1px solid #D8E3EF;
+    border-radius:8px;
+    overflow:hidden;
+    box-sizing:border-box;
+">
+
+    <div style="
+        padding:8px 10px;
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        flex-wrap:wrap;
+        gap:5px;
+    ">
+
+        <div style="
+            font-size:13px;
+            font-weight:800;
+            color:#173F67;
+        ">
+            📉 REDUCCIÓN DE MORA 31+
+        </div>
+
+        <div style="
+            font-size:9px;
+            color:#64748B;
+        ">
+            SLOPEZ · CARTERA ASIGNADA
+        </div>
+
+    </div>
+
+    <div style="
+        width:100%;
+        overflow-x:auto;
+        -webkit-overflow-scrolling:touch;
+    ">
+
+        <table style="
+            width:100%;
+            min-width:620px;
+            border-collapse:collapse;
+            font-size:10px;
+        ">
+
+            <thead>
+
+                <tr style="
+                    background:#28577D;
+                    color:#FFFFFF;
+                ">
+
+                    <th style="padding:6px 4px;">
+                        ASESOR
+                    </th>
+
+                    <th style="padding:6px 4px;">
+                        SALDO INICIAL
+                    </th>
+
+                    ${dias.map((d,i) => `
+                        <th style="
+                            padding:5px 3px;
+                            min-width:45px;
+                        ">
+                            <span class="kpi-mora-dia-largo">
+                                ${d}
+                            </span>
+
+                            <span class="kpi-mora-dia-corto">
+                                ${diasCortos[i]}
+                            </span>
+                        </th>
+                    `).join("")}
+
+                    <th style="
+                        padding:6px 4px;
+                        background:#1D466A;
+                    ">
+                        TOTAL
+                    </th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <tr style="
+                    background:#FFFFFF;
+                    color:#173F67;
+                ">
+
+                    <td style="
+                        padding:7px 4px;
+                        text-align:center;
+                        font-weight:800;
+                        border:1px solid #D6E1EC;
+                    ">
+                        SLOPEZ
+                    </td>
+
+                    <td style="
+                        padding:7px 4px;
+                        text-align:center;
+                        font-weight:700;
+                        border:1px solid #D6E1EC;
+                    ">
+                        ${formatoCompacto(saldoBaseSemana)}
+                    </td>
+
+                    ${columnasDias}
+
+                    <td style="
+                        padding:7px 4px;
+                        text-align:center;
+                        font-weight:800;
+                        background:#E8F0FA;
+                        border:1px solid #D6E1EC;
+                        color:${reduccionSemanal >= 0
+                            ? "#15803D"
+                            : "#DC2626"};
+                    ">
+                        ${formatoCompacto(reduccionSemanal)}
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <div style="
+        display:grid;
+        grid-template-columns:repeat(4,minmax(0,1fr));
+        gap:3px;
+        padding:6px;
+        background:#F3F6FA;
+        border-top:1px solid #D6E1EC;
+    ">
+
+        <div style="
+            text-align:center;
+            padding:4px 2px;
+        ">
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                META
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:#1D4ED8;
+            ">
+                ${formatoCompacto(META_SEMANAL)}
+            </strong>
+
+        </div>
+
+        <div style="
+            text-align:center;
+            padding:4px 2px;
+        ">
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                REDUCCIÓN
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:${colorSemanal};
+            ">
+                ${formatoCompacto(reduccionSemanal)}
+            </strong>
+
+        </div>
+
+        <div style="
+            text-align:center;
+            padding:4px 2px;
+        ">
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                CUMPLIMIENTO
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:${colorSemanal};
+            ">
+                ${cumplimientoSemanal.toFixed(0)}%
+            </strong>
+
+        </div>
+
+        <div style="
+            text-align:center;
+            padding:4px 2px;
+        ">
+
+            <div style="
+                font-size:8px;
+                color:#64748B;
+            ">
+                BONO
+            </div>
+
+            <strong style="
+                font-size:10px;
+                color:${bonoSemana > 0
+                    ? "#15803D"
+                    : "#64748B"};
+            ">
+                S/${formatoCompacto(bonoSemana)}
+            </strong>
+
+        </div>
+
+    </div>
+
+</div>
+
+<style>
+
+#kpiReduccionMora31 .kpi-mora-dia-corto{
+    display:none;
+}
+
+@media(max-width:600px){
+
+    #kpiReduccionMora31{
+        font-size:9px !important;
+    }
+
+    #kpiReduccionMora31 .kpi-mora-dia-largo{
+        display:none;
+    }
+
+    #kpiReduccionMora31 .kpi-mora-dia-corto{
+        display:inline;
+    }
+
+    #kpiReduccionMora31 table{
+        min-width:520px !important;
+        font-size:9px !important;
+    }
+
+    #kpiReduccionMora31 th,
+    #kpiReduccionMora31 td{
+        padding:4px 2px !important;
+    }
+
+    #kpiReduccionMora31 > div:first-child{
+        padding:6px 8px !important;
+    }
+
+}
+
+</style>
+
+`;
+
+}
+
+// ======================================================
+// HISTÓRICO MENSUAL KPI CREDICOMPANY
+// ======================================================
+
+function cerrarKPIHistorico(){
+
+    const resumen = document.getElementById("kpiResumen");
+
+    if(!resumen){
+        alert("No se encontró el cuadro KPI.");
+        return;
+    }
+
+  const fecha = new Date();
+
+const periodo = localStorage.getItem("periodoProduccionKPI");
+
+if(!periodo || !/^\d{4}-\d{2}$/.test(periodo)){
+
+    alert("No se encontró un periodo válido de producción. Vuelve a cargar el Excel.");
+
+    return;
+
+}
+
+const [anio, mes] = periodo.split("-");
+
+    const confirmar = confirm(
+        `¿Deseas guardar el cierre KPI del periodo ${periodo}?`
+    );
+
+    if(!confirmar) return;
+
+    const tabla = resumen.querySelector(".kpi-asesor-card");
+
+    if(!tabla){
+        alert("No se encontró la tabla KPI por asesor.");
+        return;
+    }
+
+    const datos = {
+        periodo: periodo,
+        fechaCierre: fecha.toISOString(),
+        html: tabla.outerHTML
+    };
+
+    db.ref("kpiHistoricoMensual/" + periodo)
+    .once("value")
+    .then(snapshot=>{
+
+       if(snapshot.exists()){
+
+    alert(
+        "ATENCIÓN: El periodo " + periodo +
+        " ya tiene un cierre registrado.\n\n" +
+        "No se permitirá modificar el histórico existente."
+    );
+
+    return;
+
+}
+
+        return db.ref("kpiHistoricoMensual/" + periodo)
+        .set(datos);
+
+    })
+    .then(resultado=>{
+
+        if(resultado === undefined) return;
+
+        alert("Cierre KPI guardado correctamente.");
+
+        cargarSelectorHistoricoKPI();
+
+    })
+    .catch(error=>{
+
+        console.error("ERROR HISTÓRICO KPI:",error);
+
+        alert("No se pudo guardar el histórico. Revisa Firebase.");
+
+    });
+
+}
+
+
+// ======================================================
+// CARGAR MESES DISPONIBLES
+// ======================================================
+
+function cargarSelectorHistoricoKPI(){
+
+    const selector =
+        document.getElementById("selectorHistoricoKPI");
+
+    if(!selector) return;
+
+    db.ref("kpiHistoricoMensual")
+    .once("value")
+    .then(snapshot=>{
+
+        const historicos = snapshot.val() || {};
+
+        selector.innerHTML =
+        '<option value="">Consultar histórico mensual</option>';
+
+        Object.keys(historicos)
+        .sort()
+        .reverse()
+        .forEach(periodo=>{
+
+            const opcion = document.createElement("option");
+
+            opcion.value = periodo;
+            opcion.textContent = periodo;
+
+            selector.appendChild(opcion);
+
+        });
+
+    })
+    .catch(error=>{
+
+        console.error("ERROR CARGANDO HISTÓRICO:",error);
+
+    });
+
+}
+
+
+// ======================================================
+// CONSULTAR UN MES GUARDADO
+// ======================================================
+
+function consultarKPIHistorico(periodo){
+
+    if(!periodo) return;
+
+    db.ref("kpiHistoricoMensual/" + periodo)
+    .once("value")
+    .then(snapshot=>{
+
+        const datos = snapshot.val();
+
+        if(!datos || !datos.html){
+
+            alert("No se encontró información de ese periodo.");
+            return;
+
+        }
+
+        const resumen = document.getElementById("kpiResumen");
+
+        if(!resumen) return;
+
+        resumen.innerHTML = datos.html;
+
+    })
+    .catch(error=>{
+
+        console.error("ERROR CONSULTANDO HISTÓRICO:",error);
+
+        alert("No se pudo consultar el histórico.");
+
+    });
+
+}
+
+
+// ======================================================
+// VOLVER AL KPI ACTUAL
+// ======================================================
+
+function volverKPIActual(){
+
+    const selector =
+        document.getElementById("selectorHistoricoKPI");
+
+    if(selector){
+        selector.value = "";
+    }
+
+    cargarGerencialFirebase();
+
+}
+
+// ======================================================
+// FIREBASE KPI GERENCIAL
+// ======================================================
+function guardarGerencialFirebase(
+    resumen,
+    rankingKPIHTML
+){
+
+    db.ref("kpiGerencial").set({
+
+        resumen,
+        rankingKPIHTML,
+
+        nombreMeta:
+        localStorage.getItem("nombreMetaKPI") || "",
+
+        fechaMeta:
+        localStorage.getItem("fechaMetaKPI") || "",
+
+        nombreProduccion:
+        localStorage.getItem("nombreProduccionKPI") || "",
+
+        fechaProduccion:
+        localStorage.getItem("fechaProduccionKPI") || "",
+
+        fechaActualizacion:
+        new Date().toLocaleString()
+
+    })
+
+    .then(()=>{
+
+        console.log(
+            "✅ KPI GERENCIAL FIREBASE"
+        );
+
+    })
+
+    .catch(error=>{
+
+        console.error(
+            "❌ ERROR KPI GERENCIAL",
+            error
+        );
+
+    });
+
+}
+
+function cargarGerencialFirebase(){
+
+    db.ref("kpiGerencial")
+    .once("value")
+    .then(snapshot=>{
+
+        const datos = snapshot.val();
+console.log("================================");
+console.log("GERENCIAL FIREBASE");
+console.log(datos);
+console.log("================================");
+        if(!datos) return;
+
+     if(datos.fechaProduccion){
+
+}
+       console.log("RESUMEN GERENCIAL:", datos.resumen);
+
+const divResumen = document.getElementById("kpiResumen");
+
+console.log("DIV KPI:", divResumen);
+
+if(divResumen){
+
+    divResumen.innerHTML = datos.resumen || "";
+
+}
+
+        if(
+            datos.rankingKPIHTML &&
+            document.getElementById("rankingKPI")
+        ){
+
+            document.getElementById(
+                "rankingKPI"
+            ).innerHTML =
+            datos.rankingKPIHTML;
+
+        }
+        
+cargarSelectorHistoricoKPI();
+        console.log(
+            "✅ KPI GERENCIAL DESDE FIREBASE"
+        );
+
+    })
+
+    .catch(error=>{
+
+        console.error(
+            "❌ ERROR CARGANDO KPI GERENCIAL",
+            error
+        );
+
+    });
+
+}
+// ======================================================
+// FIREBASE KPI FINANCIERO
+// ======================================================
+
+function cargarFinancieroFirebase(){
+
+    db.ref("kpiFinanciero")
+    .once("value")
+    .then(snapshot=>{
+
+        const datos = snapshot.val();
+        const divFinanciero = document.getElementById("resumenFinanciero");
+
+        if(datos){
+
+            // Restaurar datos del Excel
+            if(datos.datos){
+
+                localStorage.setItem(
+                    "financiero",
+                    JSON.stringify(datos.datos)
+                );
+
+                mostrarResumenFinanciero();
+
+            }
+            // Si no existen datos, mostrar el HTML guardado
+            else if(divFinanciero){
+
+                divFinanciero.innerHTML = datos.html || "";
+
+            }
+
+            console.log("✅ KPI FINANCIERO DESDE FIREBASE");
+
+        }
+        else{
+
+            let financieroGuardado =
+            localStorage.getItem("financiero");
+
+            if(financieroGuardado){
+
+                mostrarResumenFinanciero();
+
+            }
+
+        }
+
+    })
+    .catch(error=>{
+
+        console.error(
+            "❌ ERROR CARGANDO KPI FINANCIERO",
+            error
+        );
+
+    });
+
+}
+// ======================================================
+// FUNCIONES GENERALES
+// ======================================================
+function toggleKPI(asesor){
+
+    let detalle =
+    document.getElementById(
+        "detalle_" + asesor
+    );
+
+    if(!detalle) return;
+
+    if(detalle.style.display==="none"){
+
+        detalle.style.display="block";
+
+    }else{
+
+        detalle.style.display="none";
+}
+
+ }
+function mostrarPanel(panel){
+
+let resumen =
+document.getElementById("panelResumen");
+
+let asesores =
+document.getElementById("panelAsesores");
+
+let rentabilidad =
+document.getElementById("panelRentabilidad");
+
+let clientes =
+document.getElementById("panelClientes");
+
+if(resumen)
+resumen.style.display="none";
+
+if(asesores)
+asesores.style.display="none";
+
+if(rentabilidad)
+rentabilidad.style.display="none";
+
+if(clientes)
+clientes.style.display="none";
+
+if(panel==="resumen")
+resumen.style.display="block";
+
+if(panel==="asesores")
+asesores.style.display="block";
+
+if(panel==="rentabilidad")
+rentabilidad.style.display="block";
+
+if(panel==="clientes")
+clientes.style.display="block";
+
+}
+// ======================================================
+// ARCHIVOS ACTIVOS
+// ======================================================
+
+function mostrarArchivosActivos(){
+
+    let div =
+    document.getElementById("metaActivaKPI");
+
+    let nombre =
+    localStorage.getItem("nombreMetaKPI");
+
+    let fecha =
+    localStorage.getItem("fechaMetaKPI");
+
+    if(div && nombre){
+
+        div.innerHTML =
+        `📅 Meta vigente: ${nombre}<br>
+        🕒 Cargada: ${fecha}`;
+
+    }
+
+    let nombreProd =
+    localStorage.getItem("nombreProduccionKPI");
+
+    let fechaProd =
+    localStorage.getItem("fechaProduccionKPI");
+
+    if(div && nombreProd){
+
+        div.innerHTML +=
+        `<br><br>
+        📂 Producción vigente: ${nombreProd}<br>
+        🕒 Cargada: ${fechaProd}`;
+
+    }
+
+    let nombreFinanciero =
+    localStorage.getItem("nombreFinanciero");
+
+    let archivo =
+    document.getElementById(
+        "archivoFinancieroActivo"
+    );
+
+    if(archivo){
+
+        archivo.innerHTML =
+        "📂 Archivo vigente: " +
+        (nombreFinanciero || "Sin archivo");
+
+    }
+
+}
+// ======================================================
+// INICIALIZACIÓN
+// ======================================================
+window.addEventListener("load", iniciarKPI);
+
+function iniciarKPI(){
+
+    mostrarArchivosActivos();
+
+    // KPI GERENCIAL
+    cargarGerencialFirebase();
+
+    // KPI FINANCIERO
+    // Se carga únicamente cuando exista información válida
+    try{
+        cargarFinancieroFirebase();
+    }catch(error){
+        console.error(
+            "❌ ERROR INICIANDO KPI FINANCIERO:",
+            error
+        );
+    }
+
+}
+// ======================================================
+// KPI FINANCIERO
+// CARGAR DATA GENERAL
+// ======================================================
+
+function cargarExcelFinanciero(){
+
+    const input =
+        document.getElementById("excelFinanciero");
+
+    if(!input || !input.files.length){
+
+        alert("Seleccione el archivo financiero.");
+
+        return;
+    }
+
+    const archivo = input.files[0];
+
+    const lector = new FileReader();
+
+    lector.onload = function(e){
+
+        try{
+
+            const data =
+                new Uint8Array(
+                    e.target.result
+                );
+
+            const wb =
+                XLSX.read(
+                    data,
+                    {
+                        type:"array"
+                    }
+                );
+
+            const hoja =
+                wb.Sheets[
+                    wb.SheetNames[0]
+                ];
+
+            /*
+            ==================================================
+            LEER TODO EL EXCEL COMO MATRIZ
+            ==================================================
+            */
+
+            const filas =
+                XLSX.utils.sheet_to_json(
+                    hoja,
+                    {
+                        header:1,
+                        defval:""
+                    }
+                );
+
+            console.log(
+                "📊 FILAS LEÍDAS:",
+                filas.length
+            );
+
+            /*
+            ==================================================
+            BUSCAR AUTOMÁTICAMENTE LA FILA DE ENCABEZADOS
+            ==================================================
+            */
+
+            let filaEncabezado = -1;
+
+            for(
+                let i = 0;
+                i < filas.length;
+                i++
+            ){
+
+                const fila =
+                    filas[i];
+
+                const existeFecha =
+                    fila.some(
+                        celda =>
+                        String(celda)
+                        .trim()
+                        .toLowerCase()
+                        ===
+                        "fecha desembolso"
+                    );
+
+                if(existeFecha){
+
+                    filaEncabezado = i;
+
+                    break;
+                }
+
+            }
+
+            console.log(
+                "📌 FILA ENCABEZADOS:",
+                filaEncabezado + 1
+            );
+
+            /*
+            ==================================================
+            SI NO ENCUENTRA FECHA DE DESEMBOLSO
+            ==================================================
+            */
+
+            if(filaEncabezado === -1){
+
+                console.error(
+                    "❌ No se encontró 'Fecha Desembolso'."
+                );
+
+                console.log(
+                    "Primeras filas del Excel:",
+                    filas.slice(0,10)
+                );
+
+                alert(
+                    "❌ No se encontró la columna 'Fecha Desembolso' en el Excel."
+                );
+
+                return;
+            }
+
+            /*
+            ==================================================
+            CONVERTIR DESDE LA FILA CORRECTA
+            ==================================================
+            */
+
+            const json =
+                XLSX.utils.sheet_to_json(
+                    hoja,
+                    {
+                        range:filaEncabezado,
+                        defval:""
+                    }
+                );
+
+            console.log(
+                "📊 REGISTROS FINANCIEROS:",
+                json.length
+            );
+
+            console.log(
+                "📋 ENCABEZADOS ENCONTRADOS:",
+                Object.keys(
+                    json[0] || {}
+                )
+            );
+
+            /*
+            ==================================================
+            VALIDAR ENCABEZADOS NECESARIOS
+            ==================================================
+            */
+
+            if(!json.length){
+
+                alert(
+                    "❌ El Excel no contiene registros."
+                );
+
+                return;
+            }
+
+            const encabezados =
+                Object.keys(
+                    json[0]
+                );
+
+            const tieneFecha =
+                encabezados.some(
+                    x =>
+                    String(x)
+                    .trim()
+                    .toLowerCase()
+                    ===
+                    "fecha desembolso"
+                );
+
+            if(!tieneFecha){
+
+                console.error(
+                    "❌ ENCABEZADOS:",
+                    encabezados
+                );
+
+                alert(
+                    "❌ No se encontró la columna Fecha Desembolso."
+                );
+
+                return;
+            }
+
+            /*
+            ==================================================
+            NORMALIZAR NOMBRE DE COLUMNA
+            ==================================================
+            */
+
+            json.forEach(fila => {
+
+                const claveFecha =
+                    Object.keys(fila)
+                    .find(
+                        x =>
+                        String(x)
+                        .trim()
+                        .toLowerCase()
+                        ===
+                        "fecha desembolso"
+                    );
+
+                if(
+                    claveFecha &&
+                    claveFecha !== "Fecha Desembolso"
+                ){
+
+                    fila["Fecha Desembolso"] =
+                        fila[claveFecha];
+
+                    delete fila[claveFecha];
+
+                }
+
+            });
+
+            /*
+            ==================================================
+            VALIDAR FECHAS
+            ==================================================
+            */
+
+            let fechasValidas = 0;
+
+            json.forEach(c => {
+
+                const valor =
+                    c["Fecha Desembolso"];
+
+                if(
+                    valor !== undefined &&
+                    valor !== null &&
+                    valor !== ""
+                ){
+
+                    if(
+                        typeof valor === "number"
+                    ){
+
+                        if(!isNaN(valor)){
+                            fechasValidas++;
+                        }
+
+                    }
+                    else{
+
+                        const fecha =
+                            new Date(valor);
+
+                        if(
+                            !isNaN(
+                                fecha.getTime()
+                            )
+                        ){
+
+                            fechasValidas++;
+
+                        }
+
+                    }
+
+                }
+
+            });
+
+            console.log(
+                "📅 FECHAS VÁLIDAS:",
+                fechasValidas
+            );
+
+            if(!fechasValidas){
+
+                alert(
+                    "❌ El Excel tiene la columna Fecha Desembolso, pero no contiene fechas válidas."
+                );
+
+                return;
+            }
+
+            /*
+            ==================================================
+            GUARDAR LOCALMENTE
+            ==================================================
+            */
+
+            localStorage.setItem(
+                "financiero",
+                JSON.stringify(json)
+            );
+
+            localStorage.setItem(
+                "nombreFinanciero",
+                archivo.name
+            );
+
+            localStorage.setItem(
+                "fechaFinanciero",
+                new Date().toLocaleString()
+            );
+
+            /*
+            ==================================================
+            ACTUALIZAR ARCHIVO ACTIVO
+            ==================================================
+            */
+
+            const archivoActivo =
+                document.getElementById(
+                    "archivoFinancieroActivo"
+                );
+
+            if(archivoActivo){
+
+                archivoActivo.innerHTML =
+                    "📂 Archivo vigente: " +
+                    archivo.name;
+
+            }
+
+            /*
+            ==================================================
+            GENERAR KPI
+            ==================================================
+            */
+
+            mostrarResumenFinanciero();
+
+            // ==================================================
+
+// ======================================================
+// ACTUALIZACIÓN COMPLETA DESPUÉS DE CARGAR DATA GENERAL
+// ======================================================
+
+setTimeout(() => {
+
+    // 1. ACTUALIZAR KPI COBRANZA
+    const wrapperCobranza =
+        document.getElementById("kpiCobranzaWrapper");
+
+    if(wrapperCobranza){
+
+        wrapperCobranza.innerHTML =
+            generarKpiCobranza();
+
+    }
+
+    // 2. ACTUALIZAR KPI REDUCCIÓN MORA 31+
+    const wrapperMora31 =
+        document.getElementById("kpiReduccionMora31Wrapper");
+
+    if(wrapperMora31){
+
+        wrapperMora31.innerHTML =
+            generarKpiReduccionMora31();
+
+    }
+
+    // 3. DISPARAR RECÁLCULO DE MORA DEL KPI GERENCIAL
+    window.dispatchEvent(
+        new Event("carteraActualizadaKPI")
+    );
+
+    console.log("======================================");
+    console.log("✅ DATA GENERAL ACTUALIZADA");
+    console.log("✅ KPI COBRANZA ACTUALIZADO");
+    console.log("✅ KPI REDUCCIÓN MORA ACTUALIZADO");
+    console.log("✅ MORA POR ASESOR RECALCULADA");
+    console.log("======================================");
+
+}, 500);
+            /*
+            ==================================================
+            GUARDAR DATA COMPLETA EN FIREBASE
+            ==================================================
+            */
+
+            guardarDatosFinancieros(
+                json
+            );
+
+            /*
+            ==================================================
+            GUARDAR RESUMEN EN FIREBASE
+            ==================================================
+            */
+
+            setTimeout(
+                () => {
+
+                    guardarFinancieroFirebase();
+
+                },
+                1000
+            );
+
+            alert(
+                "✅ Excel financiero cargado y actualizado correctamente."
+            );
+
+        }
+        catch(error){
+
+            console.error(
+                "❌ ERROR CARGANDO EXCEL FINANCIERO:",
+                error
+            );
+
+            alert(
+                "❌ Error al cargar el Excel financiero. Revise la consola."
+            );
+
+        }
+
+    };
+
+    lector.readAsArrayBuffer(
+        archivo
+    );
+
+}
+function cargarFinancieroFirebase(){
+
+    db.ref("kpiFinanciero")
+    .once("value")
+    .then(snapshot => {
+
+        const datos =
+            snapshot.val();
+
+        const divFinanciero =
+            document.getElementById(
+                "resumenFinanciero"
+            );
+
+        if(!datos){
+            return;
+        }
+
+        /*
+        ============================================
+        VALIDAR DATOS DE FIREBASE
+        ============================================
+        */
+
+        if(
+            Array.isArray(datos.datos) &&
+            datos.datos.length > 0
+        ){
+
+            const primeraFila =
+                datos.datos[0];
+
+            /*
+            Solo procesar si la data tiene
+            la estructura correcta.
+            */
+
+            if(
+                primeraFila &&
+                Object.keys(
+                    primeraFila
+                ).some(
+                    clave =>
+                    String(clave)
+                    .trim()
+                    .toLowerCase()
+                    ===
+                    "fecha desembolso"
+                )
+            ){
+
+                localStorage.setItem(
+                    "financiero",
+                    JSON.stringify(
+                        datos.datos
+                    )
+                );
+
+                mostrarResumenFinanciero();
+
+                console.log(
+                    "✅ KPI FINANCIERO RESTAURADO DESDE FIREBASE"
+                );
+
+            }
+            else{
+
+                console.warn(
+                    "⚠️ Firebase contiene datos financieros antiguos. No se procesarán."
+                );
+
+            }
+
+        }
+        else if(
+            divFinanciero &&
+            datos.html
+        ){
+
+            divFinanciero.innerHTML =
+                datos.html;
+
+        }
+
+    })
+    .catch(error => {
+
+        console.error(
+            "❌ ERROR CARGANDO KPI FINANCIERO:",
+            error
+        );
+
+    });
+
+}
+
+function guardarDatosFinancieros(datos){
+
+    // ==========================================
+    // LIMPIAR COLUMNAS PARA FIREBASE
+    // ==========================================
+
+    const datosLimpios = datos.map(fila => {
+
+        const nuevaFila = {};
+
+        Object.keys(fila).forEach(clave => {
+
+            const claveLimpia =
+                String(clave)
+                .replace(/\./g, "")
+                .replace(/#/g, "")
+                .replace(/\$/g, "")
+                .replace(/\//g, "")
+                .replace(/\[/g, "")
+                .replace(/\]/g, "")
+                .trim();
+
+            nuevaFila[claveLimpia] = fila[clave];
+
+        });
+
+        return nuevaFila;
+
+    });
+
+    db.ref("kpiFinanciero/datos")
+    .set(datosLimpios)
+
+    .then(() => {
+
+        console.log(
+            "✅ Datos financieros guardados:",
+            datosLimpios.length
+        );
+
+    })
+
+    .catch(error => {
+
+        console.error(
+            "❌ Error guardando datos financieros:",
+            error
+        );
+
+    });
+
+}
+function mostrarResumenFinanciero(){
+let data =
+JSON.parse(
+localStorage.getItem(
+"financiero"
+)
+) || [];
+
+const esMovil = window.innerWidth <= 768;
+    
+let carteraTotal = 0;
+let capitalVencido = 0;
+let moraTotal = 0;
+let carteraSana = 0;
+let moraPorcentaje = 0;
+let clientesCriticos = 0;
+let rentabilidad = 0;
+let rankingCartera = {};
+let carteraProducto = {};
+let vencidoProducto = {};
+let clientesProducto = {};
+let costoDesembolsoTotal = 0;
+let registrosMes = 0;
+let rankingAsesores = {};
+let rentabilidadAsesor = {};
+let clientesAsesor = {};
+let moraAsesor = {};
+let vencidoAsesor = {};
+    let ultimaFecha = null;
+
+data.forEach(c=>{
+let fechaValor = c["Fecha Desembolso"];
+
+let fecha = null;
+
+if(typeof fechaValor === "number"){
+
+    fecha = new Date(
+        (fechaValor - 25569) * 86400 * 1000
+    );
+
+}else{
+
+    fecha = new Date(fechaValor);
+
+}
+
+if(!isNaN(fecha.getTime())){
+
+    if(!ultimaFecha || fecha > ultimaFecha){
+
+        ultimaFecha = fecha;
+
+    }
+
+}
+
+
+});
+if(!ultimaFecha){
+
+alert(
+"No se encontró ninguna fecha de desembolso válida"
+);
+
+return;
+
+}
+
+// ==========================================
+// GUARDAR PERIODO DE PRODUCCIÓN PARA HISTÓRICO
+// ==========================================
+
+localStorage.setItem(
+    "periodoProduccionKPI",
+    ultimaFecha.getUTCFullYear() + "-" +
+    String(ultimaFecha.getUTCMonth() + 1).padStart(2, "0")
+);
+    
+    let mesConsulta =
+ultimaFecha.getUTCMonth();
+
+let anioConsulta =
+ultimaFecha.getUTCFullYear();
+  console.log(
+"ULTIMA FECHA:",
+ultimaFecha
+);
+
+
+console.log(
+"MES DETECTADO:",
+mesConsulta + 1
+);
+
+console.log(
+"AÑO DETECTADO:",
+anioConsulta
+);
+data.forEach(c=>{
+
+let saldo =
+parseFloat(c["Saldo Capital"]) || 0;
+
+let atraso =
+parseFloat(c["Dias de retraso"]) || 0;
+
+if(atraso >= 1){
+
+    moraTotal += saldo;
+
+}
+let asesor =
+(c["Asesor(a)"] || "SIN ASESOR")
+.toString()
+.trim()
+.toUpperCase();
+if(!moraAsesor[asesor]){
+    moraAsesor[asesor] = 0;
+}
+
+if(!vencidoAsesor[asesor]){
+    vencidoAsesor[asesor] = 0;
+}
+
+if(atraso > 30){
+
+    moraAsesor[asesor] += saldo;
+
+}
+let producto =
+(c["Producto"] || "SIN PRODUCTO")
+.toString()
+.trim()
+.toUpperCase();
+let dni =
+(c["DNI"] || "")
+.toString()
+.trim();
+if(!clientesAsesor[asesor]){
+clientesAsesor[asesor] = new Set();
+}
+
+if(dni){
+clientesAsesor[asesor].add(dni);
+}
+if(!clientesProducto[producto]){
+clientesProducto[producto] = new Set();
+}
+
+if(dni){
+clientesProducto[producto].add(dni);
+}
+if(!carteraProducto[producto]){
+carteraProducto[producto] = 0;
+}
+
+carteraProducto[producto] += saldo;
+if(!rankingCartera[asesor]){
+rankingCartera[asesor] = 0;
+}
+
+rankingCartera[asesor] += saldo;
+if(!vencidoProducto[producto]){
+vencidoProducto[producto] = 0;
+}
+
+if(atraso > 0){
+vencidoProducto[producto] += saldo;
+}
+if(atraso > 30){
+
+vencidoAsesor[asesor] += saldo;
+
+}
+let interes =
+parseFloat(c["Interes Devengado"]) || 0;
+
+rentabilidad += interes;
+    if(!rentabilidadAsesor[asesor]){
+    rentabilidadAsesor[asesor] = 0;
+}
+
+rentabilidadAsesor[asesor] += interes;
+let costo =
+parseFloat(c["Costo por Desembolso"]) || 0;
+
+let fechaExcel =
+parseFloat(c["Fecha Desembolso"]);
+
+if(!isNaN(fechaExcel)){
+
+let fecha =
+new Date(
+Date.UTC(
+1899,
+11,
+30 + fechaExcel
+)
+);
+
+if(
+fecha.getUTCMonth() === mesConsulta
+&&
+fecha.getUTCFullYear() === anioConsulta
+){
+
+costoDesembolsoTotal += costo;
+registrosMes++;
+
+console.log(
+"SUMANDO:",
+fecha,
+"COSTO:",
+costo,
+"ACUMULADO:",
+costoDesembolsoTotal
+);
+
+}
+
+}
+
+carteraTotal += saldo;
+if(!rankingAsesores[asesor]){
+
+rankingAsesores[asesor] = 0;
+
+}
+
+rankingAsesores[asesor] += saldo;
+
+   if(atraso > 30){
+
+capitalVencido += saldo;
+
+}else{
+
+carteraSana += saldo;
+
+}
+if(atraso > 30){
+
+clientesCriticos++;
+
+}
+});
+console.log(
+Object.keys(rankingAsesores)
+);
+let rankingHTML = "";
+
+Object.entries(rankingAsesores)
+.filter(([asesor]) =>
+    asesor.toLowerCase() !== "admin"
+)
+
+.sort((a,b)=>b[1]-a[1])
+
+.slice(0,7)
+
+.forEach((r,index)=>{
+
+let medalla = "🥉";
+
+if(index===0) medalla="🥇";
+if(index===1) medalla="🥈";
+
+let cantidadClientes =
+clientesAsesor[r[0]]
+?
+clientesAsesor[r[0]].size
+:
+0;
+
+let ticket =
+cantidadClientes > 0
+?
+(r[1] / cantidadClientes)
+:
+0;
+
+rankingHTML += `
+
+<div style="
+background:white;
+padding:12px;
+margin:6px 0;
+border-radius:12px;
+border:1px solid #DEE4EA;
+font-size:14px;
+font-weight:500;
+box-shadow:0 2px 7px rgba(18,63,99,.06);
+display:flex;
+justify-content:space-between;
+align-items:center;
+flex-wrap:wrap;
+">
+
+<span>
+${medalla}
+<b>${r[0]}</b>
+</span>
+
+<span>
+👥 ${cantidadClientes}
+</span>
+
+<span>
+💰 ${Math.round(r[1]/1000)}K
+</span>
+
+<span>
+🎯 ${Math.round(ticket)}
+</span>
+
+</div>
+
+`;
+
+});
+    console.log(
+"TOTAL COSTO DESEMBOLSO:",
+costoDesembolsoTotal
+);
+    console.log(
+"REGISTROS FINANCIEROS:",
+data.length
+);
+    console.log(
+"REGISTROS MES:",
+registrosMes
+);
+moraPorcentaje =
+carteraTotal > 0
+?
+((capitalVencido / carteraTotal) * 100).toFixed(2)
+:
+0;
+let topCartera =
+Object.entries(rankingCartera)
+.sort((a,b)=>b[1]-a[1])
+.slice(0,5);
+let moraProductoHTML = "";
+let rankingProductoHTML = "";
+Object.entries(carteraProducto)
+.sort((a,b)=>b[1]-a[1])
+.forEach(r=>{
+
+let cantidadClientes =
+clientesProducto[r[0]]
+?
+clientesProducto[r[0]].size
+:
+0;
+let participacion =
+carteraTotal > 0
+?
+((r[1] / carteraTotal) * 100).toFixed(1)
+:
+0;
+rankingProductoHTML += `
+
+<div style="
+background:white;
+padding:12px;
+border-radius:12px;
+border:1px solid #E8EEF3;
+margin:6px 0;
+display:flex;
+justify-content:space-between;
+align-items:center;
+flex-wrap:wrap;
+font-size:14px;
+">
+
+<span>
+💰 <b>${r[0]}</b>
+</span>
+
+<span>
+👥 ${cantidadClientes}
+</span>
+
+<span>
+💵 ${Math.round(r[1]/1000)}K
+</span>
+
+<span>
+📈 ${participacion}%
+</span>
+
+</div>
+
+`;
+
+});
+Object.entries(carteraProducto)
+.sort((a,b)=>b[1]-a[1])
+.forEach(r=>{
+let cantidadClientes =
+clientesProducto[r[0]]
+?
+clientesProducto[r[0]].size
+:
+0;
+let cartera =
+r[1];
+
+let vencido =
+vencidoProducto[r[0]] || 0;
+
+let mora =
+cartera > 0
+?
+((vencido / cartera) * 100).toFixed(1)
+:
+0;
+
+let color =
+mora <= 5
+? "#159447"
+: mora <= 10
+? "#D99A1A"
+: "#D64545";
+
+let fondo =
+mora <= 5
+? "#F2FAF4"
+: mora <= 10
+? "#FFF9EF"
+: "#FFF3F3";
+
+let borde =
+mora <= 5
+? "#22C55E"
+: mora <= 10
+? "#D99A1A"
+: "#EF4444";
+moraProductoHTML += `
+<div
+onclick="mostrarDetalleProducto('${r[0]}')"
+style="
+background:${fondo};
+color:#243746;
+border-left:5px solid ${borde};
+padding:14px;
+margin:10px 0;
+border-radius:12px;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+cursor:pointer;
+transition:.25s;
+">
+<div style="
+font-size:18px;
+font-weight:700;
+margin-bottom:8px;
+">
+${r[0]}
+</div>
+
+👥 Clientes: <b>${cantidadClientes}</b><br>
+
+💰 Cartera: <b>S/${cartera.toLocaleString()}</b><br>
+
+📍 Vencido: <b>S/${vencido.toLocaleString()}</b><br>
+
+📉 Mora: <b>${mora}%</b>
+
+</div>
+`;
+});
+
+let topClientesHTML = "";
+
+let topClientes = [...data]
+
+.sort((a,b)=>
+
+(parseFloat(b["Saldo Capital"]) || 0)
+
+-
+
+(parseFloat(a["Saldo Capital"]) || 0)
+
+)
+
+.slice(0,30);
+
+topClientes.forEach((c,index)=>{
+
+topClientesHTML += `
+
+<div style="
+background:white;
+padding:10px;
+margin:5px 0;
+border-radius:10px;
+border:1px solid #DEE4EA;
+display:flex;
+justify-content:space-between;
+font-size:13px;
+">
+
+<div style="
+display:flex;
+flex-direction:column;
+">
+
+<span style="
+font-weight:bold;
+">
+${index+1}. ${
+(
+(c["Apellido Paterno"] || "") + " " +
+(c["Apellido Materno"] || "") + " " +
+(c["Nombre"] || "")
+).trim()
+}
+</span>
+
+<span style="
+font-size:11px;
+color:#667783;
+">
+👤 ${c["Asesor(a)"] || "SIN ASESOR"}
+</span>
+
+<span style="
+font-size:11px;
+color:#667783;
+">
+📦 ${c["Producto"] || ""}
+</span>
+
+</div>
+
+<div style="
+text-align:right;
+font-weight:bold;
+color:#159447;
+">
+💰 S/${(parseFloat(c["Saldo Capital"]) || 0).toLocaleString()}
+</div>
+
+</div>
+
+`;
+
+});
+let moraAsesorHTML = "";
+
+Object.keys(moraAsesor)
+
+.forEach(asesor=>{
+
+let cartera =
+moraAsesor[asesor] || 0;
+
+let vencido =
+vencidoAsesor[asesor] || 0;
+
+let mora =
+cartera > 0
+?
+((vencido / cartera) * 100)
+.toFixed(1)
+:
+0;
+
+moraAsesorHTML += `
+
+<div style="
+background:white;
+padding:12px;
+margin:6px 0;
+border-radius:10px;
+border:1px solid #DEE4EA;
+display:flex;
+justify-content:space-between;
+font-size:14px;
+">
+
+<span>
+👨‍💼 ${asesor}
+</span>
+
+<span>
+📉 ${mora}%
+</span>
+
+</div>
+
+`;
+
+});
+    let rentabilidadHTML = "";
+
+Object.entries(rentabilidadAsesor)
+
+.sort((a,b)=>b[1]-a[1])
+
+.forEach((r,index)=>{
+
+let medalla = "🏅";
+
+if(index===0) medalla="🥇";
+if(index===1) medalla="🥈";
+if(index===2) medalla="🥉";
+
+rentabilidadHTML += `
+
+<div style="
+background:white;
+padding:12px;
+margin:6px 0;
+border-radius:10px;
+border:1px solid #DEE4EA;
+display:flex;
+justify-content:space-between;
+font-size:14px;
+">
+
+<span>
+${medalla} ${r[0]}
+</span>
+
+<span>
+💰 S/${Math.round(r[1]).toLocaleString()}
+</span>
+
+</div>
+
+`;
+
+});
+let rankingCarteraHTML = "";
+
+topCartera.forEach((r,index)=>{
+
+let medalla = "🥉";
+
+if(index===0) medalla="🥇";
+if(index===1) medalla="🥈";
+
+rankingCarteraHTML += `
+<div style="
+font-size:13px;
+margin:5px 0;
+">
+${medalla}
+${r[0]}
+→ S/${r[1].toLocaleString()}
+</div>
+`;
+
+});
+document.getElementById(
+"resumenFinanciero"
+).innerHTML =
+
+`
+
+<style>
+/* =========================================
+   KPI FINANCIERO - DISEÑO COMPACTO
+   ESCRITORIO Y CELULAR
+========================================= */
+
+#resumenFinanciero {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* BOTONES DE NAVEGACIÓN */
+
+#resumenFinanciero .card-resumen {
+    min-height: 65px !important;
+    height: auto !important;
+    padding: 9px 5px !important;
+    margin: 0 !important;
+    border-radius: 11px !important;
+    font-size: 12px !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    box-shadow: 0 2px 6px rgba(18,63,99,.06) !important;
+}
+
+/* TARJETAS DE INDICADORES */
+
+#panelResumen > div:first-child {
+    gap: 7px !important;
+    margin-bottom: 8px !important;
+}
+
+#panelResumen > div:first-child > div {
+    min-height: 65px !important;
+    height: auto !important;
+    padding: 8px 5px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+/* ICONOS */
+
+#panelResumen > div:first-child > div > div:first-child {
+    font-size: 17px !important;
+    margin-bottom: 2px !important;
+}
+
+/* VALORES PRINCIPALES */
+
+#panelResumen > div:first-child > div > div:last-child {
+    font-size: 16px !important;
+    line-height: 1.15 !important;
+    font-weight: 800 !important;
+}
+
+/* TARJETAS CARTERA SANA Y VENCIDA */
+
+#panelResumen > div:nth-child(2) {
+    gap: 7px !important;
+    margin-top: 8px !important;
+}
+
+#panelResumen > div:nth-child(2) > div {
+    padding: 9px !important;
+    border-radius: 10px !important;
+}
+
+/* CONTENEDORES GENERALES */
+
+#panelResumen > div {
+    box-sizing: border-box;
+}
+
+/* AJUSTES PARA CELULARES */
+
+@media screen and (max-width: 768px) {
+
+    #resumenFinanciero {
+        padding: 0 !important;
+    }
+
+    #resumenFinanciero .card-resumen {
+        min-height: 58px !important;
+        padding: 7px 4px !important;
+        font-size: 11px !important;
+    }
+
+    #panelResumen > div:first-child {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+
+    #panelResumen > div:first-child > div {
+        min-height: 62px !important;
+        padding: 6px 4px !important;
+    }
+
+    #panelResumen > div:first-child > div > div:first-child {
+        font-size: 15px !important;
+    }
+
+    #panelResumen > div:first-child > div > div:last-child {
+        font-size: 15px !important;
+    }
+
+    #panelResumen > div:nth-child(2) {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+
+    #panelResumen > div:nth-child(2) > div {
+        padding: 8px 5px !important;
+    }
+}
+
+/* =====================================
+   TARJETAS COMPACTAS DE BONOS
+===================================== */
+
+#bonosTarjetasCompactas {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    margin: 7px 0 9px;
+}
+
+.bono-card-compacta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px;
+    border: 1px solid #dbe4ee;
+    border-radius: 8px;
+    background: #f8fafc;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.bono-card-compacta.ganado {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.bono-avatar {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #24547b;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+/* =====================================
+   CONTROL DEFINITIVO DE FOTOS
+   CUADRO DE DESEMBOLSOS
+===================================== */
+
+#cuadroDesembolsosAsesor .bono-avatar {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    flex: 0 0 38px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+#cuadroDesembolsosAsesor .bono-avatar img {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    border-radius: 50% !important;
+    display: block !important;
+    flex: 0 0 38px !important;
+}
+
+/* EVITA QUE CUALQUIER IMAGEN SE EXPANDA */
+#cuadroDesembolsosAsesor img {
+    max-width: 38px !important;
+    max-height: 38px !important;
+}
+
+.bono-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.bono-nombre {
+    font-size: 8px;
+    font-weight: 800;
+    color: #123B63;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bono-monto {
+    font-size: 12px;
+    font-weight: 900;
+    color: #64748b;
+    margin-top: 2px;
+    white-space: nowrap;
+}
+
+.bono-card-compacta.ganado .bono-monto {
+    color: #15803d;
+}
+
+.bono-etiqueta {
+    font-size: 7px;
+    color: #64748b;
+    margin-top: 1px;
+}
+
+/* CELULAR */
+@media screen and (max-width: 600px) {
+
+    #bonosTarjetasCompactas {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+    }
+
+    .bono-card-compacta {
+        padding: 5px;
+        gap: 5px;
+    }
+
+    #cuadroDesembolsosAsesor .bono-avatar {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    flex: 0 0 34px !important;
+}
+
+#cuadroDesembolsosAsesor .bono-avatar img {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    min-height: 34px !important;
+    max-height: 34px !important;
+}
+
+    .bono-nombre {
+        font-size: 7px;
+    }
+
+    .bono-monto {
+        font-size: 11px;
+    }
+
+    .bono-etiqueta {
+        font-size: 7px;
+    }
+}
+
+</style>
+
+<div style="
+display:grid;
+grid-template-columns:${esMovil ? "repeat(2,1fr)" : "repeat(3,1fr)"};
+gap:${esMovil ? "6px" : "8px"};
+margin-bottom:${esMovil ? "10px" : "15px"};
+">
+
+<div class="card-resumen"
+onclick="mostrarPanel('resumen')">
+📊<br>Resumen
+</div>
+
+<div class="card-resumen"
+onclick="mostrarPanel('asesores')">
+👨‍💼<br>Asesores
+</div>
+
+<div class="card-resumen"
+onclick="mostrarPanel('rentabilidad')">
+💰<br>Rentabilidad
+</div>
+
+<div class="card-resumen"
+onclick="mostrarPanel('resumen')">
+📦<br>Productos
+</div>
+
+<div class="card-resumen"
+onclick="mostrarPanel('resumen')">
+📉<br>Mora
+</div>
+
+<div class="card-resumen"
+onclick="mostrarPanel('clientes')">
+🏆<br>Clientes
+</div>
+
+</div>
+
+<div id="panelResumen"
+style="display:block;">
+
+<div style="
+display:grid;
+grid-template-columns:${esMovil ? "repeat(2,1fr)" : "repeat(2,1fr)"};
+gap:${esMovil ? "6px" : "10px"};
+">
+
+<div style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DEE4EA;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+text-align:center;
+min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};
+">
+<div style="
+font-size:28px;
+margin-bottom:5px;
+">
+💰
+</div>
+<div>Cartera Total</div>
+<div style="font-size:${esMovil ? "16px" : "22px"};;font-weight:bold;">
+S/${carteraTotal.toLocaleString()}
+</div>
+</div>
+
+<div style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DEE4EA;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+text-align:center;
+min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};
+">
+<div style="font-size:${esMovil ? "16px" : "22px"};">💵</div>
+<div>Capital Vencido</div>
+<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
+S/${capitalVencido.toLocaleString()}
+</div>
+</div>
+<div style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DEE4EA;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+text-align:center;
+min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};
+">
+<div style="font-size:${esMovil ? "16px" : "22px"};">💸</div>
+<div>Costo Desembolso</div>
+<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
+S/${costoDesembolsoTotal.toLocaleString()}
+</div>
+</div>
+<div style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DEE4EA;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+padding:10px;
+border-radius:12px;
+text-align:center;
+min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};
+">
+<div style="font-size:${esMovil ? "16px" : "22px"};">📉</div>
+<div>% Mora</div>
+<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
+${moraPorcentaje}%
+</div>
+</div>
+<div style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DEE4EA;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+padding:10px;
+border-radius:12px;
+text-align:center;
+min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};
+">
+<div style="font-size:${esMovil ? "16px" : "22px"};">🚨</div>
+<div>Clientes +30</div>
+<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
+${clientesCriticos}
+</div>
+</div>
+
+<div style="
+background:#FFF7F7;
+color:#991B1B;
+border:1px solid #F1C1C1;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+padding:10px;
+border-radius:12px;
+text-align:center;
+min-height:80px;min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};">
+
+<div style="font-size:${esMovil ? "16px" : "22px"};">🔴</div>
+
+<div>Mora Total (+1)</div>
+
+<div style="
+font-size:20px;
+font-weight:bold;
+">
+
+S/${moraTotal.toLocaleString()}
+
+</div>
+
+</div>
+
+<div style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DEE4EA;
+box-shadow:0 3px 10px rgba(18,63,99,.07);
+text-align:center;
+min-height:${esMovil ? "62px" : "80px"};
+padding:${esMovil ? "6px" : "10px"};
+">
+<div style="font-size:${esMovil ? "16px" : "22px"};;">📈</div>
+<div>Rentabilidad</div>
+<div style="font-size:18px;font-weight:bold;">
+S/${rentabilidad.toLocaleString()}
+</div>
+</div>
+</div>
+<div style="
+display:grid;
+grid-template-columns:repeat(2,1fr);
+gap:10px;
+margin-top:15px;
+">
+
+<div style="
+background:#159447;
+color:white;
+padding:15px;
+border-radius:12px;
+text-align:center;
+">
+
+<div style="font-size:24px;">
+🟢
+</div>
+
+<div>
+Cartera Sana
+</div>
+
+<div style="
+font-size:${esMovil ? "16px" : "22px"};
+font-weight:bold;
+">
+S/${carteraSana.toLocaleString()}
+</div>
+
+</div>
+
+<div style="
+background:#D64545;
+color:white;
+padding:15px;
+border-radius:12px;
+text-align:center;
+">
+
+<div style="font-size:24px;">
+🔴
+</div>
+
+<div>
+Cartera Vencida
+</div>
+
+<div style="
+font-size:${esMovil ? "16px" : "22px"};
+font-weight:bold;
+">
+S/${capitalVencido.toLocaleString()}
+</div>
+
+</div>
+
+</div>
+
+<div style="
+background:#FFFFFF;
+border:1px solid #DEE4EA;
+padding:15px;
+border-radius:12px;
+margin-top:10px;
+text-align:center;
+font-weight:bold;
+">
+
+🟢 ${((carteraSana/carteraTotal)*100).toFixed(1)}%
+
+&nbsp;&nbsp;|&nbsp;&nbsp;
+
+🔴 ${((capitalVencido/carteraTotal)*100).toFixed(1)}%
+
+</div>
+<div style="
+background:#FFFFFF;
+padding:20px;
+border-radius:16px;
+box-shadow:0 3px 12px rgba(18,63,99,.07);
+margin-top:15px;
+">
+</div>
+
+</div>
+
+<div id="panelAsesores"
+style="display:none;">
+
+<h3 style="
+text-align:center;
+color:black;
+">
+👨‍💼 Ranking Asesores
+</h3>
+
+${rankingHTML}
+
+</div>
+
+<hr style="margin:15px 0;">
+<h3 style="
+text-align:center;
+color:black;
+">
+📊 Cartera por Producto
+</h3>
+
+${rankingProductoHTML}
+<hr style="margin:15px 0;">
+
+<h3 style="
+text-align:center;
+color:black;
+">
+📉 Mora por Producto
+</h3>
+
+<div id="listaProductos">
+
+${moraProductoHTML}
+
+</div>
+
+<div id="detalleProducto" style="display:none;"></div>
+
+<hr style="margin:15px 0;">
+
+<div id="panelRentabilidad"
+style="display:none;">
+
+<h3 style="
+text-align:center;
+color:black;
+">
+💰 RENTABILIDAD POR ASESOR
+</h3>
+
+${rentabilidadHTML}
+<hr style="margin:15px 0;">
+
+<h3 style="
+text-align:center;
+color:black;
+">
+📉 MORA POR ASESOR
+</h3>
+
+${moraAsesorHTML}
+</div>
+<hr style="margin:15px 0;">
+
+<div id="panelClientes"
+style="display:none;">
+
+<h3 style="
+text-align:center;
+color:black;
+">
+🏆 TOP 30 CLIENTES
+</h3>
+
+${topClientesHTML}
+
+</div>
+`;
+
+}
+function cargarMetasKPI(){
+
+    const archivo =
+    document.getElementById("excelMetas").files[0];
+
+    if(!archivo){
+        alert("Seleccione el archivo de metas.");
+        return;
+    }
+
+    const lector = new FileReader();
+
+    lector.onload = function(e){
+
+        try{
+
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data,{type:"array"});
+            const hoja = wb.Sheets[wb.SheetNames[0]];
+
+            // Detectar automáticamente la fila real de encabezados.
+            const matriz = XLSX.utils.sheet_to_json(hoja,{
+                header:1,
+                defval:"",
+                raw:true
+            });
+
+            let filaEncabezado = -1;
+
+            for(let i=0; i<Math.min(matriz.length,30); i++){
+
+                const fila = matriz[i].map(v =>
+                    String(v || "").trim().toUpperCase()
+                );
+
+                const tieneAsesor = fila.some(v => v.includes("ASESOR"));
+                const tieneColocacion = fila.some(v =>
+                    v.includes("COLOCACION") || v.includes("COLOCACIÓN")
+                );
+                const tieneOperaciones = fila.some(v => v.includes("OPERACIONES"));
+
+                if(tieneAsesor && tieneColocacion && tieneOperaciones){
+                    filaEncabezado = i;
+                    break;
+                }
+            }
+
+            if(filaEncabezado === -1){
+                alert("❌ No se encontraron los encabezados ASESOR, COLOCACIÓN y OPERACIONES en el archivo de metas.");
+                console.error("ENCABEZADOS ENCONTRADOS:", matriz.slice(0,15));
+                return;
+            }
+
+            let json = XLSX.utils.sheet_to_json(hoja,{
+                range:filaEncabezado,
+                defval:"",
+                raw:true
+            });
+
+            const normalizarTexto = texto =>
+                String(texto || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g,"")
+                .replace(/\s+/g," ")
+                .trim()
+                .toUpperCase();
+
+            json = json.map(fila => {
+
+                const claves = Object.keys(fila);
+
+                const buscarClave = patrones => claves.find(clave => {
+                    const n = normalizarTexto(clave);
+                    return patrones.some(p => n.includes(p));
+                });
+
+                const claveAsesor = buscarClave(["ASESOR"]);
+                const claveColocacion = buscarClave(["COLOCACION"]);
+                const claveOperaciones = buscarClave(["OPERACIONES"]);
+               const claveClientes = claves.find(clave =>
+    normalizarTexto(clave) === "CLIENTES"
+);
+
+const salida = {...fila};
+
+if (claveAsesor) {
+    salida["Asesor (A)"] = String(
+        fila[claveAsesor] || ""
+    ).trim();
+}
+
+if (claveColocacion) {
+    salida["COLOCACION"] = fila[claveColocacion];
+}
+
+if (claveOperaciones) {
+    salida["OPERACIONES"] = fila[claveOperaciones];
+}
+
+if (claveClientes) {
+    salida["META CLIENTES"] =
+        Number(fila[claveClientes]) || 0;
+}
+
+return salida;
+            }).filter(fila =>
+                String(fila["Asesor (A)"] || "").trim() !== ""
+            );
+
+            if(!json.length){
+                alert("❌ Se encontró la estructura del Excel, pero no se encontraron asesores con datos.");
+                return;
+            }
+
+            localStorage.setItem("metasKPI",JSON.stringify(json));
+            localStorage.setItem("nombreMetaKPI",archivo.name);
+            localStorage.setItem("fechaMetaKPI",new Date().toLocaleString());
+
+            // ACTUALIZAR LA TABLA KPI CON LAS METAS RECIÉN CARGADAS
+const produccionGuardada = JSON.parse(
+    localStorage.getItem("produccionKPI") || "[]"
+);
+
+if (
+    produccionGuardada.length > 0 &&
+    typeof generarKPI === "function"
+) {
+    generarKPI(produccionGuardada);
+}
+
+            const metaActiva = document.getElementById("metaActivaKPI");
+
+            if(metaActiva){
+                metaActiva.style.display = "block";
+                metaActiva.innerHTML =
+                    "🎯 Metas activas: " + archivo.name +
+                    " • " + json.length + " asesores";
+            }
+
+            console.log("✅ METAS CARGADAS:",json);
+            console.log("📌 FILA DE ENCABEZADOS DETECTADA:",filaEncabezado + 1);
+            console.log("📌 ASESORES CARGADOS:",json.map(m => m["Asesor (A)"]));
+
+            alert("✅ Metas cargadas correctamente. " + json.length + " asesores detectados.");
+
+        }catch(error){
+            console.error("❌ ERROR CARGANDO METAS:",error);
+            alert("❌ Error al leer el archivo de metas.");
+        }
+
+    };
+
+        lector.readAsArrayBuffer(archivo);
+
+}
+
+window.cargarExcelKPI = cargarExcelKPI;
+
+// EXPONER FUNCIÓN PARA EL HTML
+window.cargarExcelKPI = cargarExcelKPI;
+
+// ======================================================
+// DETALLE MORA POR PRODUCTO
+// ======================================================
+
+function cargarMetasCobranza(){
+
+    const input = document.getElementById("excelMetasCobranza");
+    const archivo = input.files[0];
+
+    if(!archivo){
+        alert("Seleccione el archivo de metas de cobranza.");
+        return;
+    }
+
+    const lector = new FileReader();
+
+    lector.onload = function(e){
+
+        try{
+
+            const data = new Uint8Array(e.target.result);
+
+            const wb = XLSX.read(data,{
+                type:"array"
+            });
+
+            const hoja = wb.Sheets[wb.SheetNames[0]];
+
+            const matriz = XLSX.utils.sheet_to_json(
+                hoja,
+                {
+                    header:1,
+                    defval:"",
+                    raw:true
+                }
+            );
+
+            // ==========================================
+            // NORMALIZAR ENCABEZADOS
+            // ==========================================
+
+            const normalizar = texto => {
+
+                return String(texto || "")
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g,"")
+                    .replace(/\s+/g," ")
+                    .trim()
+                    .toUpperCase();
+
+            };
+
+            // ==========================================
+// DETECTAR ENCABEZADOS DEL EXCEL REAL
+// ==========================================
+
+let filaEncabezado = -1;
+
+let columnas = {};
+
+for(let i = 0; i < Math.min(matriz.length,30); i++){
+
+    const fila = matriz[i].map(normalizar);
+
+    const idxUsuario = fila.findIndex(v =>
+        v.includes("COBRADOR") ||
+        v === "USUARIO" ||
+        v === "ASESOR"
+    );
+
+    const idxMetaSaldo = fila.findIndex(v =>
+        v.includes("REDUCCION SALDO VENCIDO") ||
+        v.includes("META REDUCCION SALDO")
+    );
+
+    const idxMetaOperaciones = fila.findIndex(v =>
+        v.includes("REDUCCION OPERACIONES VENCIDAS") ||
+        v.includes("META REDUCCION OPERACIONES")
+    );
+
+    const idxSaldoInicial = fila.findIndex(v =>
+        v.includes("MORA OCTUBRE") ||
+        v.includes("SALDO INICIAL")
+    );
+
+    const idxOperacionesIniciales = fila.findIndex(v =>
+        v.includes("CLIENTES OCTUBRE") ||
+        v.includes("OPERACIONES INICIALES")
+    );
+
+    if(
+        idxUsuario !== -1 &&
+        idxMetaSaldo !== -1 &&
+        idxMetaOperaciones !== -1 &&
+        idxSaldoInicial !== -1 &&
+        idxOperacionesIniciales !== -1
+    ){
+
+        filaEncabezado = i;
+
+        columnas = {
+            usuario:idxUsuario,
+            metaSaldo:idxMetaSaldo,
+            metaOperaciones:idxMetaOperaciones,
+            saldoInicial:idxSaldoInicial,
+            operacionesIniciales:idxOperacionesIniciales
+        };
+
+        break;
+    }
+}
+
+if(filaEncabezado === -1){
+
+    alert(
+        "❌ No se reconocieron los encabezados del Excel de metas de cobranza."
+    );
+
+    console.error("ENCABEZADOS:",matriz);
+
+    return;
+}
+
+// ==========================================
+// LEER FILAS DIRECTAMENTE POR POSICIÓN
+// ==========================================
+
+const metas = [];
+
+for(let i = filaEncabezado + 1; i < matriz.length; i++){
+
+    const fila = matriz[i];
+
+    const usuario = String(
+        fila[columnas.usuario] || ""
+    ).trim().toUpperCase();
+
+    if(!usuario){
+        continue;
+    }
+
+    const numero = valor => {
+
+        if(valor == null || valor === ""){
+            return 0;
+        }
+
+        return Number(
+            String(valor)
+                .replace(/,/g,"")
+                .replace(/S\/?/gi,"")
+                .trim()
+        ) || 0;
+    };
+
+    metas.push({
+
+        "Usuario":usuario,
+
+        "Meta Reduccion Saldo":
+            numero(fila[columnas.metaSaldo]),
+
+        "Meta Reduccion Operaciones":
+            numero(fila[columnas.metaOperaciones]),
+
+        "Saldo Inicial":
+            numero(fila[columnas.saldoInicial]),
+
+        "Operaciones Iniciales":
+            numero(fila[columnas.operacionesIniciales])
+
+    });
+}
+
+            // ==========================================
+            // VALIDAR USUARIO SLOPEZ
+            // ==========================================
+
+            const metaSLOPEZ = metas.find(m =>
+                m["Usuario"] === "SLOPEZ"
+            );
+
+            if(!metaSLOPEZ){
+
+                alert(
+                    "❌ El archivo no contiene metas para SLOPEZ."
+                );
+
+                console.error("METAS LEÍDAS:",metas);
+
+                return;
+
+            }
+
+            // ==========================================
+            // GUARDAR METAS DE COBRANZA
+            // ==========================================
+
+            localStorage.setItem(
+                "metasCobranza",
+                JSON.stringify(metas)
+            );
+
+            localStorage.setItem(
+                "nombreMetaCobranza",
+                archivo.name
+            );
+
+            localStorage.setItem(
+                "fechaMetaCobranza",
+                new Date().toLocaleString("es-PE")
+            );
+
+            // ==========================================
+            // ACTUALIZAR SOLO KPI COBRANZA
+            // ==========================================
+
+            const contenedor =
+                document.getElementById("kpiCobranzaWrapper");
+
+            if(contenedor){
+
+                contenedor.innerHTML =
+                    generarKpiCobranza();
+
+            }else{
+
+                console.warn(
+                    "No se encontró kpiCobranzaWrapper. " +
+                    "Primero cargue o actualice el KPI."
+                );
+
+            }
+
+            // ==========================================
+            // CONFIRMAR
+            // ==========================================
+
+            alert(
+                "✅ METAS DE COBRANZA CARGADAS\n\n" +
+                "Usuario: " + metaSLOPEZ["Usuario"] +
+                "\nMeta reducción saldo: S/ " +
+                metaSLOPEZ["Meta Reduccion Saldo"].toLocaleString("es-PE") +
+                "\nMeta reducción operaciones: " +
+                metaSLOPEZ["Meta Reduccion Operaciones"] +
+                "\nSaldo inicial: S/ " +
+                metaSLOPEZ["Saldo Inicial"].toLocaleString("es-PE") +
+                "\nOperaciones iniciales: " +
+                metaSLOPEZ["Operaciones Iniciales"] +
+                "\n\n📉 Solo se actualizó el KPI de Cobranza."
+            );
+
+            console.log(
+                "✅ METAS DE COBRANZA:",
+                metas
+            );
+
+            input.value = "";
+
+        }catch(error){
+
+            console.error(
+                "❌ ERROR METAS COBRANZA:",
+                error
+            );
+
+            alert(
+                "❌ Error al procesar las metas de cobranza.\n\n" +
+                error.message
+            );
+
+        }
+
+    };
+
+    lector.readAsArrayBuffer(archivo);
+
+}
+// ==========================================
+// CARGAR PRODUCCIÓN KPI
+// ==========================================
+function cargarExcelKPI(){
+
+    const archivo =
+    document.getElementById("excelKPI").files[0];
+
+    if(!archivo){
+        alert("Seleccione el archivo de producción.");
+        return;
+    }
+
+    const lector = new FileReader();
+
+    lector.onload = function(e){
+        const data =
+        new Uint8Array(e.target.result);
+
+        const wb =
+        XLSX.read(data,{type:"array"});
+
+        const hoja =
+        wb.Sheets[wb.SheetNames[0]];
+
+        const json =
+XLSX.utils.sheet_to_json(
+    hoja,
+    {
+        range: 6,
+        defval: ""
+    }
+);
+
+        localStorage.setItem(
+            "produccionKPI",
+            JSON.stringify(json)
+        );
+
+        localStorage.setItem(
+            "nombreProduccionKPI",
+            archivo.name
+        );
+
+        localStorage.setItem(
+            "fechaProduccionKPI",
+            new Date().toLocaleString()
+        );
+
+        alert("✅ Producción cargada correctamente.");
+
+generarKPI(json);
+
+    };
+
+    lector.readAsArrayBuffer(archivo);
+
+}
+// ======================================================
+// DETALLE MORA POR PRODUCTO
+// ======================================================
+function mostrarDetalleProducto(producto){
+
+const data=JSON.parse(localStorage.getItem("financiero"))||[];
+
+const clientes=data.filter(c=>
+String(c["Producto"]||"").trim().toUpperCase()===producto.toUpperCase()
+).sort((a,b)=>
+(parseFloat(b["Dias de retraso"])||0)-
+(parseFloat(a["Dias de retraso"])||0)
+);
+
+let html=`
+<div style="margin-bottom:15px">
+<button onclick="volverProductos()" style="width:100%;padding:14px;border:none;border-radius:12px;background:#123F63;color:#fff;font-weight:bold;cursor:pointer">
+← Volver a Productos
+</button>
+</div>
+
+<div style="background:#fff;border-radius:16px;padding:16px;border:1px solid #DEE4EA">
+<h2 style="margin:0;text-align:center;color:#123F63">${producto}</h2>
+<p style="text-align:center">👥 ${clientes.length} Clientes</p>
+
+<div class="detallePC">
+<table style="width:100%;border-collapse:collapse">
+<thead>
+<tr>
+<th>#</th>
+<th>Nombre y Apellido</th>
+<th>Monto</th>
+<th>Días</th>
+<th>CP</th>
+<th>CC</th>
+</tr>
+</thead>
+<tbody>
+`;
+
+clientes.forEach((c,i)=>{
+const nombre=`${c["Apellido Paterno"]||""} ${c["Apellido Materno"]||""} ${c["Nombre"]||""}`.replace(/\s+/g," ").trim();
+html+=`
+<tr>
+<td>${i+1}</td>
+<td>${nombre}</td>
+<td>S/${(parseFloat(c["Monto Otorgado"])||0).toLocaleString()}</td>
+<td>${parseFloat(c["Dias de retraso"])||0}</td>
+<td>S/${(parseFloat(c["CP"])||0).toLocaleString()}</td>
+<td>S/${(parseFloat(c["CC"])||0).toLocaleString()}</td>
+</tr>`;
+});
+
+html+=`
+</tbody>
+</table>
+</div>
+
+<div class="detalleMobile">
+`;
+
+clientes.forEach(c=>{
+const nombre=`${c["Apellido Paterno"]||""} ${c["Apellido Materno"]||""} ${c["Nombre"]||""}`.replace(/\s+/g," ").trim();
+html+=`
+<div class="cardDetalle">
+<div class="nombre">👤 ${nombre}</div>
+<div class="fila"><span>💰 S/${(parseFloat(c["Monto Otorgado"])||0).toLocaleString()}</span><span>⏳ ${parseFloat(c["Dias de retraso"])||0} días</span></div>
+<div class="fila"><span>CP</span><b>S/${(parseFloat(c["CP"])||0).toLocaleString()}</b></div>
+<div class="fila"><span>CC</span><b>S/${(parseFloat(c["CC"])||0).toLocaleString()}</b></div>
+</div>`;
+});
+
+html+=`
+</div>
+</div>
+`;
+
+document.getElementById("listaProductos").style.display="none";
+document.getElementById("detalleProducto").style.display="block";
+document.getElementById("detalleProducto").innerHTML=html;
+document.getElementById("detalleProducto").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function volverProductos(){
+
+document.getElementById("detalleProducto").style.display="none";
+
+document.getElementById("listaProductos").style.display="block";
+
+document.getElementById("listaProductos")
+.scrollIntoView({
+behavior:"smooth",
+block:"start"
+});
+
+}
+// ==========================================================
+
+// ==========================================================
+
+// CREDICOMPANY - DESEMBOLSOS POR ASESOR DE LUNES A SABADO
+
+// Agrupa por asesor y suma los desembolsos de cada dia.
+
+// Usa la semana (lunes-sabado) que contiene la fecha mas reciente
+
+// presente en los datos recibidos desde Cargar Produccion.
+
+// ==========================================================
+
+ 
+
+function generarCuadroDesembolsosAsesor(produccion) {
+
+    const filas = Array.isArray(produccion) ? produccion : [];
+
+ 
+
+    const normalizar = valor => String(valor ?? "")
+
+        .normalize("NFD")
+
+        .replace(/[\u0300-\u036f]/g, "")
+
+        .replace(/\s+/g, " ")
+
+        .trim()
+
+        .toUpperCase();
+
+ 
+
+    const escapar = valor => String(valor ?? "").replace(/[&<>"']/g, c => ({
+
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+
+    }[c]));
+
+ 
+
+    const buscarColumna = (fila, opciones) => {
+
+        const claves = Object.keys(fila || {});
+
+        for (const opcion of opciones) {
+
+            const exacta = claves.find(k => normalizar(k) === normalizar(opcion));
+
+            if (exacta) return exacta;
+
+        }
+
+        for (const opcion of opciones) {
+
+            const parcial = claves.find(k => normalizar(k).includes(normalizar(opcion)));
+
+            if (parcial) return parcial;
+
+        }
+
+        return null;
+
+    };
+
+ 
+
+    const convertirFecha = valor => {
+
+        if (valor instanceof Date && !isNaN(valor.getTime())) {
+
+            return new Date(Date.UTC(valor.getFullYear(), valor.getMonth(), valor.getDate()));
+
+        }
+
+ 
+
+        // Numero serial de fecha de Excel.
+
+        if (typeof valor === "number" && Number.isFinite(valor)) {
+
+            const fecha = new Date(Date.UTC(1899, 11, 30) + Math.floor(valor) * 86400000);
+
+            return isNaN(fecha.getTime()) ? null : fecha;
+
+        }
+
+ 
+
+        if (valor == null || String(valor).trim() === "") return null;
+
+        const texto = String(valor).trim();
+
+        let m = texto.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+
+        let fecha;
+
+ 
+
+        if (m) {
+
+            fecha = new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+
+        } else {
+
+            // Maneja cadenas ISO y formatos que el navegador pueda interpretar.
+
+            fecha = new Date(texto);
+
+            if (!isNaN(fecha.getTime())) {
+
+                fecha = new Date(Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()));
+
+            }
+
+        }
+
+        return !fecha || isNaN(fecha.getTime()) ? null : fecha;
+
+    };
+
+ 
+
+    const convertirNumero = valor => {
+
+        if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+
+        let texto = String(valor ?? "").trim().replace(/[S\/\s]/g, "");
+
+        // Ejemplo: 1,805.00 -> 1805.00
+
+        texto = texto.replace(/,/g, "");
+
+        const n = Number(texto);
+
+        return Number.isFinite(n) ? n : 0;
+
+    };
+
+ 
+
+    const formatoSoles = valor => Number(valor || 0).toLocaleString("es-PE", {
+
+        minimumFractionDigits: 2,
+
+        maximumFractionDigits: 2
+
+    });
+
+ 
+
+    const mostrarAviso = mensaje => `
+
+        <section id="cuadroDesembolsosAsesor" class="desembolsos-panel">
+
+            <h3>DESEMBOLSOS POR ASESOR · LUNES A SÁBADO</h3>
+
+            <p>${escapar(mensaje)}</p>
+
+        </section>`;
+
+ 
+
+    if (!filas.length) {
+
+        return mostrarAviso("No se recibieron registros. Verifica que Cargar Producción haya cargado la data.");
+
+    }
+
+ 
+
+    const muestra = filas.find(f => f && typeof f === "object") || {};
+
+ 
+
+    // Columnas esperadas en DATA GENERAL / Cargar Produccion.
+
+    const colFecha = buscarColumna(muestra, ["Fecha Desembolso", "Fecha de Desembolso"]);
+
+    const colMonto = buscarColumna(muestra, [
+
+        "Monto Otorgado", "Monto Desembolsado", "Total Desembolsado", "Monto"
+
+    ]);
+
+    const colAsesor = buscarColumna(muestra, ["Asesor(a)", "Asesor"]);
+
+    const colCliente = buscarColumna(muestra, ["Cliente", "Apellidos y Nombres", "Nombre Cliente"]);
+
+    const colCodigo = buscarColumna(muestra, [
+
+        "Cod Cliente", "Código Cliente", "Codigo Cliente", "DNI", "Documento"
+
+    ]);
+
+ 
+
+    if (!colFecha || !colMonto || !colAsesor) {
+
+        return mostrarAviso(
+
+            "No se reconocieron las columnas de fecha de desembolso, monto y asesor. Revisa los encabezados del Excel."
+
+        );
+
+    }
+
+ 
+
+    const registros = filas.map(f => {
+
+        const fecha = convertirFecha(f[colFecha]);
+
+        const asesor = String(f[colAsesor] ?? "").trim() || "SIN ASESOR";
+
+        const nombreCliente = colCliente ? String(f[colCliente] ?? "").trim() : "";
+
+        const codigoCliente = colCodigo ? String(f[colCodigo] ?? "").trim() : "";
+
+        const llaveCliente = normalizar(codigoCliente || nombreCliente);
+
+ 
+
+        return {
+
+            fecha,
+
+            asesor,
+
+            llaveAsesor: normalizar(asesor),
+
+            llaveCliente,
+
+            monto: convertirNumero(f[colMonto])
+
+        };
+
+    }).filter(r => r.fecha && r.llaveAsesor && r.llaveCliente);
+
+ 
+
+    if (!registros.length) {
+
+        return mostrarAviso("No se encontraron registros con fecha, asesor y cliente válidos.");
+
+    }
+   const ahora = new Date();
+
+const inicioSemana = new Date(Date.UTC(
+    ahora.getFullYear(),
+    ahora.getMonth(),
+    ahora.getDate()
+));
+
+const diaSemana = inicioSemana.getUTCDay();
+
+const retroceso = diaSemana === 0 ? 6 : diaSemana - 1;
+
+inicioSemana.setUTCDate(
+    inicioSemana.getUTCDate() - retroceso
+);
+
+inicioSemana.setUTCHours(0, 0, 0, 0);
+ 
+
+    const dias = [];
+
+    for (let i = 0; i < 6; i++) {
+
+        const fecha = new Date(inicioSemana);
+
+        fecha.setUTCDate(inicioSemana.getUTCDate() + i);
+
+        dias.push(fecha);
+
+    }
+    const fechaFinSemana = dias[5];
+
+    const claveFecha = fecha => [
+
+        fecha.getUTCFullYear(),
+
+        String(fecha.getUTCMonth() + 1).padStart(2, "0"),
+
+        String(fecha.getUTCDate()).padStart(2, "0")
+
+    ].join("-");
+
+ 
+
+    const fechaEnRango = registros.filter(r =>
+
+        claveFecha(r.fecha) >= claveFecha(inicioSemana) &&
+
+        claveFecha(r.fecha) <= claveFecha(fechaFinSemana)
+
+    );
+    const nombresDias = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
+
+    const fechaCorta = fecha => `${String(fecha.getUTCDate()).padStart(2, "0")}/${String(fecha.getUTCMonth() + 1).padStart(2, "0")}`;
+
+    const fechaCompleta = fecha => `${fechaCorta(fecha)}/${fecha.getUTCFullYear()}`;
+
+ 
+
+    const grupos = new Map();
+
+ 
+
+    fechaEnRango.forEach(r => {
+
+        if (!grupos.has(r.llaveAsesor)) {
+
+            grupos.set(r.llaveAsesor, {
+
+                asesor: r.asesor,
+
+                clientes: new Set(),
+
+                operaciones: 0,
+
+               dias: [0, 0, 0, 0, 0, 0],
+                operacionesDias: [0, 0, 0, 0, 0, 0]
+
+            });
+
+        }
+
+ 
+
+        const grupo = grupos.get(r.llaveAsesor);
+
+        grupo.clientes.add(r.llaveCliente);
+
+        grupo.operaciones += 1;
+
+ 
+
+        const indiceDia = Math.round((r.fecha - inicioSemana) / 86400000);
+
+       if (indiceDia >= 0 && indiceDia <= 5) {
+    grupo.dias[indiceDia] += r.monto;
+    grupo.operacionesDias[indiceDia] += 1;
+}
+
+    });
+
+ 
+
+    const gruposOrdenados = [...grupos.values()].sort(
+
+        (a, b) => a.asesor.localeCompare(b.asesor, "es")
+
+    );
+
+ 
+
+    let totalGeneralDias = [0, 0, 0, 0, 0, 0];
+
+    let totalClientes = 0;
+
+    let totalOperaciones = 0;
+
+ 
+
+    const rangoTexto = `${fechaCorta(inicioSemana)} al ${fechaCorta(fechaFinSemana)}/${fechaFinSemana.getUTCFullYear()}`;
+
+ 
+
+    let html = `
+
+    <style>
+
+        #cuadroDesembolsosAsesor {
+
+            margin-top: 9px;
+
+            padding: 8px;
+
+            width: 100%;
+
+            box-sizing: border-box;
+
+            background: #fff;
+
+            border: 1px solid #dbe4ee;
+
+            border-radius: 10px;
+
+            box-shadow: 0 2px 8px rgba(18,59,99,.06);
+
+            font-family: Arial, sans-serif;
+
+        }
+
+        #cuadroDesembolsosAsesor h3 {
+
+            text-align: center;
+
+            color: #123B63;
+
+            font-size: 15px;
+
+            font-weight: 800;
+
+            margin: 2px 0 5px;
+
+        }
+
+        #cuadroDesembolsosAsesor .meta {
+
+            text-align: right;
+
+            color: #526579;
+
+            font-size: 10px;
+
+            margin: 0 0 6px;
+
+        }
+
+        #cuadroDesembolsosAsesor .scroll {
+
+            width: 100%;
+
+            overflow-x: auto;
+
+            -webkit-overflow-scrolling: touch;
+
+        }
+
+        #cuadroDesembolsosAsesor table {
+
+            width: 100%;
+
+            min-width: 790px;
+
+            border-collapse: collapse;
+
+            font-size: 10px;
+
+            color: #17212b;
+
+        }
+
+        #cuadroDesembolsosAsesor th {
+
+            background: #24547b;
+
+            color: #fff;
+
+            border: 1px solid #d6dee7;
+
+            padding: 6px 4px;
+
+            text-align: center;
+
+            white-space: normal;
+
+            font-size: 9px;
+
+        }
+
+        #cuadroDesembolsosAsesor td {
+
+            border: 1px solid #d6dee7;
+
+            padding: 5px 4px;
+
+            line-height: 1.15;
+
+        }
+
+        #cuadroDesembolsosAsesor tbody tr:nth-child(even) {
+
+            background: #f7fafc;
+
+        }
+
+        #cuadroDesembolsosAsesor .asesor {
+
+            color: #123B63;
+
+            font-weight: 800;
+
+            white-space: nowrap;
+
+            text-align: center;
+
+        }
+
+        #cuadroDesembolsosAsesor .clientes,
+
+        #cuadroDesembolsosAsesor .operaciones {
+
+            text-align: center;
+
+            white-space: nowrap;
+
+            font-weight: 700;
+
+        }
+
+        #cuadroDesembolsosAsesor .monto {
+
+            text-align: right;
+
+            white-space: nowrap;
+
+            font-variant-numeric: tabular-nums;
+
+        }
+
+        #cuadroDesembolsosAsesor .total-semana {
+
+            background: #edf3fb;
+
+            font-weight: 800;
+
+        }
+
+        #cuadroDesembolsosAsesor tfoot td {
+
+            background: #dce6f7;
+
+            font-weight: 800;
+
+            border-top: 2px solid #123B63;
+
+        }
+
+        @media screen and (max-width: 600px) {
+
+            #cuadroDesembolsosAsesor {
+
+                margin-top: 6px;
+
+                padding: 5px;
+
+                border-radius: 8px;
+
+            }
+
+            #cuadroDesembolsosAsesor h3 {
+
+                font-size: 12px;
+
+            }
+
+            #cuadroDesembolsosAsesor .meta {
+
+                font-size: 9px;
+
+            }
+
+            #cuadroDesembolsosAsesor table {
+
+                min-width: 740px;
+
+                font-size: 9px;
+
+            }
+
+            #cuadroDesembolsosAsesor th {
+
+                padding: 5px 3px;
+
+                font-size: 8px;
+
+            }
+
+            #cuadroDesembolsosAsesor td {
+
+                padding: 4px 3px;
+
+            }
+
+        }
+
+    </style>
+
+    <section id="cuadroDesembolsosAsesor" class="desembolsos-panel">
+
+        <h3>CUADRO DE DESEMBOLSOS POR ASESOR · LUNES A SÁBADO</h3>
+
+        <p class="meta">Semana: <b>${rangoTexto}</b> · Asesores: ${gruposOrdenados.length}</p>
+
+<!-- TARJETAS COMPACTAS DE BONOS -->
+<div id="bonosTarjetasCompactas">
+    <!--BONOS_CARDS-->
+</div>
+
+<div class="scroll">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+
+                        <th>ASESOR</th>
+
+                        <th>CLIENTES</th>
+
+                        ${dias.map((d, i) => `<th>${nombresDias[i]}<br>${fechaCorta(d)}</th>`).join("")}
+
+                        <th>TOTAL SEMANAL</th>
+                          <th>OPERACIONES</th>
+                            <th>DÍAS</th>
+                            <th>BONO CONSTANCIA</th>
+                            <th>BONO PRODUCCIÓN</th>
+                            <th>TOTAL BONO</th>
+                            <th>MENSAJE</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>`;
+
+ 
+let totalBonoConstancia = 0;
+let totalBonoProduccion = 0;
+let totalBonosSemana = 0;
+
+// DATOS PARA LAS TARJETAS COMPACTAS DE BONOS
+const tarjetasBonos = [];
+    
+    gruposOrdenados.forEach(g => {
+
+        const cantidadClientes = g.clientes.size;
+
+        totalClientes += cantidadClientes;
+
+        totalOperaciones += g.operaciones;
+
+ 
+
+        const sumaSemanal = g.dias.reduce((s, n) => s + n, 0);
+
+        // ======================================
+// BONOS SEMANALES CREDICOMPANY
+// ======================================
+
+const diasCumplidos = g.operacionesDias.filter(n => n > 0).length;
+
+// BONO 1: CONSTANCIA
+const bonoConstancia = diasCumplidos === 6 ? 50 : 0;
+
+// BONO 2: PRODUCCIÓN ACUMULATIVO
+// CADA S/10,000 GENERA S/30 ADICIONALES
+
+const tramosProduccion = Math.floor(sumaSemanal / 10000);
+
+const bonoProduccion = tramosProduccion * 30;
+
+const bonoTotal = bonoConstancia + bonoProduccion;
+
+        // REGISTRAR BONOS PARA LAS TARJETAS VISUALES
+tarjetasBonos.push({
+    asesor: g.asesor,
+    bonoConstancia: bonoConstancia,
+    bonoProduccion: bonoProduccion,
+    bonoTotal: bonoTotal,
+    sumaSemanal: sumaSemanal,
+    diasCumplidos: diasCumplidos
+});
+        
+        totalBonoConstancia += bonoConstancia;
+        totalBonoProduccion += bonoProduccion;
+        totalBonosSemana += bonoTotal;
+
+// ======================================
+// MENSAJE MOTIVACIONAL DINÁMICO
+// ======================================
+let mensajeBono = "";
+
+if (bonoTotal > 0) {
+
+    mensajeBono = `🏆 ¡GANASTE S/ ${bonoTotal}!`;
+
+} else if (diasCumplidos === 5) {
+
+    mensajeBono = "🔥 ¡A UN DÍA DE GANAR S/50!";
+
+} else if (diasCumplidos === 4) {
+
+    mensajeBono = "💪 ¡SOLO FALTAN 2 DÍAS!";
+
+} else if (diasCumplidos >= 3) {
+
+    mensajeBono = "🚀 ¡VAS POR BUEN CAMINO!";
+
+} else if (diasCumplidos >= 1) {
+
+    mensajeBono = "⚡ ¡CADA DÍA CUENTA!";
+
+} else {
+
+    mensajeBono = "📈 ¡EMPIEZA TU RACHA!";
+}
+
+        g.dias.forEach((n, i) => totalGeneralDias[i] += n);
+
+        html += `
+
+            <tr>
+
+                <td class="asesor">${escapar(g.asesor)}</td>
+
+                <td class="clientes">${String(cantidadClientes).padStart(2, "0")}</td>
+
+                ${g.dias.map(n => `<td class="monto">${formatoSoles(n)}</td>`).join("")}
+
+                <td class="monto total-semana">${formatoSoles(sumaSemanal)}</td>
+<td class="operaciones">${g.operaciones}</td>
+
+<td class="operaciones">
+${diasCumplidos}/6
+</td>
+
+<td class="monto">
+S/ ${formatoSoles(bonoConstancia)}
+</td>
+
+<td class="monto">
+S/ ${formatoSoles(bonoProduccion)}
+</td>
+
+<td class="monto total-semana">
+S/ ${formatoSoles(bonoTotal)}
+</td>
+
+<td style="
+    text-align:center;
+    font-weight:800;
+    color:#123B63;
+    white-space:nowrap;
+">
+${mensajeBono}
+</td>
+
+            </tr>`;
+
+    });
+
+ 
+
+    const totalGeneral = totalGeneralDias.reduce((s, n) => s + n, 0);
+
+ 
+
+    html += `
+
+                </tbody>
+
+                <tfoot>
+
+                    <tr>
+
+                        <td class="asesor">TOTAL GENERAL</td>
+
+                        <td class="clientes">${String(totalClientes).padStart(2, "0")}</td>
+
+                        ${totalGeneralDias.map(n => `<td class="monto">${formatoSoles(n)}</td>`).join("")}
+
+                        <td class="monto">${formatoSoles(totalGeneral)}</td>
+
+                       <td class="operaciones">${totalOperaciones}</td>
+
+<td class="operaciones">—</td>
+
+<td class="monto">
+S/ ${formatoSoles(totalBonoConstancia)}
+</td>
+
+<td class="monto">
+S/ ${formatoSoles(totalBonoProduccion)}
+</td>
+
+<td class="monto total-semana">
+S/ ${formatoSoles(totalBonosSemana)}
+</td>
+
+<td class="operaciones">
+🏆 BONOS
+</td>
+
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+    </section>`;
+
+ // ======================================
+// GENERAR TARJETAS COMPACTAS DE BONOS
+// ======================================
+// OBTENER USUARIOS Y SUS FOTOGRAFÍAS
+const usuariosBonos = JSON.parse(
+    localStorage.getItem("usuarios")
+) || [];
+const tarjetasBonosHTML = tarjetasBonos
+    .slice()
+    .sort((a, b) => b.bonoTotal - a.bonoTotal)
+    .map(item => {
+
+        const nombre = String(item.asesor || "").trim();
+
+// BUSCAR PERFIL DEL COLABORADOR
+const usuarioPerfil = usuariosBonos.find(u =>
+    String(u.user || u.usuario || u.nombre || "")
+        .trim()
+        .toUpperCase() === nombre.toUpperCase()
+);
+
+// OBTENER FOTO DEL PERFIL
+const foto = usuarioPerfil?.foto || "";
+
+// INICIALES SI NO TIENE FOTO
+const iniciales = nombre
+    .split(/\s+/)
+    .map(p => p.charAt(0))
+    .join("")
+    .substring(0, 2)
+    .toUpperCase();
+
+const tieneBono = item.bonoTotal > 0;
+
+        return `
+            <div class="bono-card-compacta ${tieneBono ? "ganado" : ""}">
+
+               <div class="bono-avatar">
+    ${
+        foto
+        ? `<img src="${foto}" alt="${nombre}"
+             onerror="this.style.display='none'">`
+        : iniciales
+    }
+</div>
+
+                <div class="bono-info">
+
+                    <div class="bono-nombre">
+                        ${escapar(nombre)}
+                    </div>
+
+                    <div class="bono-monto">
+                        S/ ${formatoSoles(item.bonoTotal)}
+                    </div>
+
+                    <div class="bono-etiqueta">
+                        ${tieneBono ? "🏆 BONO GANADO" : "BONO EN PROGRESO"}
+                    </div>
+
+                </div>
+
+            </div>
+        `;
+    })
+    .join("");
+
+// Insertar tarjetas en el espacio reservado
+
+html = html.replace(
+    "<!--BONOS_CARDS-->",
+    tarjetasBonosHTML
+);
+
+    return html;
+
+}
+
+// ==========================================
+// EXPONER FUNCIONES KPI AL HTML
+// ==========================================
+
+window.cargarMetasKPI = cargarMetasKPI;
+window.cargarExcelKPI = cargarExcelKPI;
+window.cargarMetasCobranza = cargarMetasCobranza;
+
+console.log("✅ FUNCIONES KPI EXPUESTAS:", {
+    cargarMetasKPI: typeof window.cargarMetasKPI,
+    cargarExcelKPI: typeof window.cargarExcelKPI,
+    cargarMetasCobranza: typeof window.cargarMetasCobranza
+});

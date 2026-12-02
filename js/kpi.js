@@ -93,7 +93,21 @@ function generarTarjetasAsesores(produccion){
     <style>
     #tarjetasMetasAsesores{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;}
     .tarjeta-meta-asesor{display:flex;align-items:center;gap:10px;padding:10px;background:#fff;border:1px solid #DCE5ED;border-radius:12px;box-shadow:0 2px 6px rgba(18,63,99,.06);}
-    .tarjeta-meta-foto{width:55px;height:55px;min-width:55px;border-radius:50%;overflow:hidden;background:#123F63;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:18px;}
+   .tarjeta-meta-foto{
+    width:70px;
+    height:70px;
+    min-width:70px;
+    border-radius:50%;
+    overflow:hidden;
+    background:#123F63;
+    color:white;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:bold;
+    font-size:22px;
+    border:2px solid #DCE5ED;
+}
     .tarjeta-meta-foto img{width:100%;height:100%;object-fit:cover;}
     .tarjeta-meta-info{flex:1;min-width:0;}
     .tarjeta-meta-nombre{font-size:12px;font-weight:800;color:#123F63;}
@@ -102,7 +116,12 @@ function generarTarjetasAsesores(produccion){
     .tarjeta-meta-barra{height:6px;background:#E5E7EB;border-radius:10px;overflow:hidden;margin-top:6px;}
     .tarjeta-meta-barra div{height:100%;border-radius:10px;}
     .tarjeta-meta-porcentaje{font-size:9px;color:#64748B;margin-top:3px;}
-    @media(max-width:600px){#tarjetasMetasAsesores{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}.tarjeta-meta-asesor{padding:6px;gap:6px;}.tarjeta-meta-foto{width:38px;height:38px;min-width:38px;font-size:13px;}.tarjeta-meta-nombre{font-size:10px;}.tarjeta-meta-avance{font-size:13px;}.tarjeta-meta-meta{font-size:8px;}}
+    @media(max-width:600px){#tarjetasMetasAsesores{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}.tarjeta-meta-asesor{padding:6px;gap:6px;}.tarjeta-meta-foto{
+    width:50px;
+    height:50px;
+    min-width:50px;
+    font-size:16px;
+}.tarjeta-meta-nombre{font-size:10px;}.tarjeta-meta-avance{font-size:13px;}.tarjeta-meta-meta{font-size:8px;}}
     </style>
     ${html}
     </div>`;

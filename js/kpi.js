@@ -6973,12 +6973,12 @@ for(let i = 0; i < Math.min(matriz.length,30); i++){
     );
 
     const idxSaldoInicial = fila.findIndex(v =>
-        v.includes("MORA OCTUBRE") ||
+     v.includes("MORA") ||
         v.includes("SALDO INICIAL")
     );
 
     const idxOperacionesIniciales = fila.findIndex(v =>
-        v.includes("CLIENTES OCTUBRE") ||
+        v.includes("CLIENTES") ||
         v.includes("OPERACIONES INICIALES")
     );
 

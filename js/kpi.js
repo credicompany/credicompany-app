@@ -1601,9 +1601,14 @@ dataMoraKPI.forEach(c => {
         c["Dias de retraso"] || 0
     ) || 0;
 
-    const saldo = Number(
-        c["Saldo Capital"] || 0
-    ) || 0;
+   const saldo = Number(
+    c["Saldo Capital"] || 0
+) || 0;
+
+// EXCLUIR OPERACIONES SIN SALDO PENDIENTE
+if(!asesor || saldo <= 0){
+    return;
+}
 
  // ==========================================
 // INICIALIZAR MORA POR RANGO

@@ -16,23 +16,6 @@
 // ======================================================
 // KPI GERENCIAL
 // ======================================================
-// ======================================================
-// FUENTE ÚNICA DE DATA GENERAL (CARTERA VIGENTE)
-// ======================================================
-// Todas las vistas de mora leen la misma cartera guardada
-// por cargarExcelFinanciero(). Nunca reutiliza DATA de producción.
-function obtenerDataGeneralKPI(){
-    try{
-        const raw = localStorage.getItem("financiero");
-        if(!raw) return [];
-        const data = JSON.parse(raw);
-        return Array.isArray(data) ? data : [];
-    }catch(error){
-        console.error("❌ Error leyendo DATA GENERAL del KPI:", error);
-        return [];
-    }
-}
-
 // ==========================================
 // TARJETAS DE ASESORES CON FOTO Y METAS
 // ==========================================
@@ -1969,7 +1952,7 @@ console.log(
 // MORA ACTUAL: MOTOR ÚNICO PARA TODOS LOS TRAMOS
 // ==========================================
 const calculoMoraInicialKPI = calcularMoraPorAsesorKPI(
-    obtenerDataGeneralKPI()
+    JSON.parse(localStorage.getItem("financiero") || "[]")
 );
 
 mora9a30Asesor = {};
@@ -2614,7 +2597,13 @@ guardarGerencialFirebase(
 window.addEventListener("carteraActualizadaKPI", function(){
     console.log("🔄 RECALCULANDO MORA KPI DESDE DATA GENERAL...");
 
-    const cartera = obtenerDataGeneralKPI();
+    let cartera = [];
+    try{
+        cartera = JSON.parse(localStorage.getItem("financiero") || "[]");
+    }catch(error){
+        console.error("❌ Error al leer financiero:", error);
+        return;
+    }
 
     if(!Array.isArray(cartera) || cartera.length === 0){
         console.warn("⚠️ DATA GENERAL VACÍA: no se actualizará el KPI de mora.");
@@ -2656,7 +2645,9 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
     // LEER DATA GENERAL
     // ==========================================
 
-    const data = obtenerDataGeneralKPI();
+    const data = JSON.parse(
+        localStorage.getItem("financiero") || "[]"
+    );
 
     // ==========================================
     // NORMALIZAR
@@ -2774,13 +2765,9 @@ function mostrarMorososKPI(asesorSeleccionado, rango){
         tituloRango = "31 DÍAS A MÁS";
     }
 
-    if(rango === "9-30"){
-        tituloRango = "9 A 30 DÍAS";
-    }
-
-    if(rango === "9+"){
-        tituloRango = "9 DÍAS A MÁS";
-    }
+   if(rango === "9+"){
+    tituloRango = "9 DÍAS A MÁS";
+}
 
     if(rango === "1-8"){
         tituloRango = "1 A 8 DÍAS";
@@ -2981,7 +2968,9 @@ const OPERACIONES_INICIALES =
     // LEER DATA GENERAL
     // ==================================================
 
-    const data = obtenerDataGeneralKPI();
+    const data = JSON.parse(
+        localStorage.getItem("financiero")
+    ) || [];
 
 
     // ==================================================
@@ -3673,7 +3662,9 @@ function generarKpiReduccionMora31(){
     // LEER DATA GENERAL
     // ==========================================
 
-    const data = obtenerDataGeneralKPI();
+    const data = JSON.parse(
+        localStorage.getItem("financiero") || "[]"
+    );
 
     // ==========================================
     // NORMALIZAR
@@ -8234,3 +8225,4 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
+

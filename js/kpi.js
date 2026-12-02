@@ -1591,24 +1591,28 @@ const dataMoraKPI = Array.isArray(jsonGeneral) ? jsonGeneral : [];
 
 dataMoraKPI.forEach(c => {
 
-    const asesor = String(
-        c["Asesor(a)"] || ""
-    )
-    .trim()
-    .toUpperCase();
+    // La asignación se toma exclusivamente de DATA GENERAL.
+    // No usar Usuario, Responsable ni Cobrador como sustitutos.
+    const asesor = String(c["Asesor(a)"] ?? c["Asesor"] ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase();
 
-    const atraso = Number(
-        c["Dias de retraso"] || 0
-    ) || 0;
+    const convertirNumeroMoraKPI = valor => {
+        if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+        let texto = String(valor ?? "").trim().replace(/S\/?/gi, "").replace(/\s/g, "");
+        if(texto.includes(",") && texto.includes(".")) texto = texto.replace(/,/g, "");
+        else if(texto.includes(",")) texto = texto.replace(/\./g, "").replace(/,/g, ".");
+        const numero = Number(texto.replace(/[^0-9.-]/g, ""));
+        return Number.isFinite(numero) ? numero : 0;
+    };
 
-   const saldo = Number(
-    c["Saldo Capital"] || 0
-) || 0;
+    const atraso = convertirNumeroMoraKPI(c["Dias de retraso"] ?? c["Días de retraso"]);
+    const saldo = convertirNumeroMoraKPI(c["Saldo Capital"]);
 
-// EXCLUIR OPERACIONES SIN SALDO PENDIENTE
-if(!asesor || saldo <= 0){
-    return;
-}
+    // Excluir filas sin asesor asignado y operaciones sin saldo pendiente.
+    if(!asesor || saldo <= 0) return;
 
  // ==========================================
 // INICIALIZAR MORA POR RANGO
@@ -2291,27 +2295,9 @@ window.addEventListener("carteraActualizadaKPI", function(){
     // ==================================================
 
     function normalizarAsesorMora(valor){
-
-        const nombre = normalizarTextoMora(valor);
-
-        if(nombre.includes("benites")){
-            return "ebenites";
-        }
-
-        if(nombre.includes("tleon") || nombre.includes("leon")){
-            return "tleon";
-        }
-
-        if(nombre.includes("bhuerta") || nombre.includes("huerta")){
-            return "bhuerta";
-        }
-
-        if(nombre.includes("slopez") || nombre.includes("lopez")){
-            return "slopez";
-        }
-
-        return nombre;
-
+        // Coincidencia exacta tras quitar tildes, espacios y signos.
+        // Evita que nombres que solo contienen "LEON" se asignen a TLEON.
+        return normalizarTextoMora(valor).toUpperCase();
     }
 
     // ==================================================
@@ -2403,14 +2389,10 @@ window.addEventListener("carteraActualizadaKPI", function(){
     cartera.forEach(c => {
 
         // ASESOR
+        // La cartera asignada se determina por la columna Asesor(a).
+        // "Asesor" queda solo como compatibilidad con archivos antiguos.
         const asesor = normalizarAsesorMora(
-            obtenerCampoMora(c,[
-                "Asesor(a)",
-                "Asesor",
-                "Asesor de crédito",
-                "Usuario",
-                "Asesor Crédito"
-            ])
+            obtenerCampoMora(c, ["Asesor(a)", "Asesor"])
         );
 
         // DÍAS DE MORA
@@ -2596,12 +2578,8 @@ if(atraso >= 9){
             .trim();
 
     function normalizarAsesor(valor){
-        const nombre = normalizarTexto(valor);
-        if(nombre.includes("benites")) return "ebenites";
-        if(nombre.includes("tleon") || nombre.includes("leon")) return "tleon";
-        if(nombre.includes("bhuerta") || nombre.includes("huerta")) return "bhuerta";
-        if(nombre.includes("slopez") || nombre.includes("lopez")) return "slopez";
-        return nombre;
+        // Comparación exacta: nunca inferir el asesor por coincidencia parcial.
+        return normalizarTexto(valor).toUpperCase();
     }
 
     function normalizarCampo(valor){
@@ -2693,9 +2671,10 @@ if(atraso >= 9){
         // asesor coincidente, saldo capital mayor a cero y rango de atraso.
         const operaciones = data.map(fila => {
 
+            // Única fuente de asignación: Asesor(a) de DATA GENERAL.
+            // "Asesor" se admite únicamente por compatibilidad de encabezado.
             const asesor = normalizarAsesor(obtenerCampo(fila, [
-                "Asesor(a)", "Asesor", "Asesor de crédito", "Asesor de Credito",
-                "Usuario", "Asesor Crédito", "Asesor asignado", "Responsable", "Cobrador"
+                "Asesor(a)", "Asesor"
             ]));
 
             const dias = convertirNumero(obtenerCampo(fila, [
@@ -2909,14 +2888,18 @@ if(atraso >= 9){
             if(e.target === modal) modal.remove();
         };
 
-        console.log("KPI - DETALLE DE MORA", {
-            asesor: st.asesor,
+        console.log("KPI - DETALLE DE MORA (ASIGNACIÓN ESTRICTA)", {
+            archivo: localStorage.getItem("nombreFinanciero") || "DATA GENERAL",
+            asesorSolicitado: st.asesor,
+            asesorNormalizado: asesorBuscado,
             rango: st.rango,
             registrosDataGeneral: data.length,
             operaciones: operaciones.length,
             saldoCapital: totalSaldo,
             activas: totalActivas,
-            castigadas: totalCastigadas
+            castigadas: totalCastigadas,
+            fuenteAsignacion: "Asesor(a) / Asesor",
+            criterioSaldo: "> 0"
         });
     };
 
@@ -8232,4 +8215,3 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
-

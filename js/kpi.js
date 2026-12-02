@@ -6929,20 +6929,21 @@ function cargarMetasCobranza(){
                 }
             );
 
-            // ==========================================
-            // NORMALIZAR ENCABEZADOS
-            // ==========================================
+            
+const normalizar = texto => {
 
-            const normalizar = texto => {
+    return String(texto || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        // Eliminar saltos de línea reales y literales
+        .replace(/\\[rn]/gi, " ")
+        .replace(/[\r\n\t]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toUpperCase();
 
-                return String(texto || "")
-                    .normalize("NFD")
-                    .replace(/[\u0300-\u036f]/g,"")
-                    .replace(/\s+/g," ")
-                    .trim()
-                    .toUpperCase();
+};
 
-            };
 
             // ==========================================
 // DETECTAR ENCABEZADOS DEL EXCEL REAL

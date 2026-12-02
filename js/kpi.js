@@ -2574,10 +2574,10 @@ if(atraso >= 9){
 
 // ======================================================
 // MODAL CLIENTES MOROSOS KPI - VERSION CONSOLIDADA
-// FUENTE UNICA: localStorage.financiero
-// MISMA NORMALIZACION DE ASESORES QUE EL CALCULO DE MORA
-// 9+ = DESDE 9 DIAS EN ADELANTE
-// 1-8 = EXCLUSIVAMENTE DE 1 A 8 DIAS
+// CRITERIO UNICO: ASESOR + DIAS DE ATRASO + SALDO POSITIVO
+// INCLUYE ACTIVOS Y CASTIGADOS, MOSTRANDO SU ESTADO
+// NO ELIMINA CREDITOS REPETIDOS POR CLIENTE
+// FUENTE: localStorage.financiero (DATA GENERAL VIGENTE)
 // ======================================================
 
 (function(){
@@ -2590,16 +2590,12 @@ if(atraso >= 9){
             .replace(/[^a-z0-9]/g, "")
             .trim();
 
-    // MISMAS EQUIVALENCIAS DEL CALCULO GENERAL DE MORA
     function normalizarAsesor(valor){
-
         const nombre = normalizarTexto(valor);
-
         if(nombre.includes("benites")) return "ebenites";
         if(nombre.includes("tleon") || nombre.includes("leon")) return "tleon";
         if(nombre.includes("bhuerta") || nombre.includes("huerta")) return "bhuerta";
         if(nombre.includes("slopez") || nombre.includes("lopez")) return "slopez";
-
         return nombre;
     }
 
@@ -2612,27 +2608,17 @@ if(atraso >= 9){
     }
 
     function obtenerCampo(fila, nombres){
-
         if(!fila || typeof fila !== "object") return "";
-
         const claves = Object.keys(fila);
-
         for(const nombre of nombres){
-
             const buscado = normalizarCampo(nombre);
-
-            const clave = claves.find(
-                k => normalizarCampo(k) === buscado
-            );
-
+            const clave = claves.find(k => normalizarCampo(k) === buscado);
             if(clave !== undefined) return fila[clave];
         }
-
         return "";
     }
 
     function convertirNumero(valor){
-
         if(typeof valor === "number"){
             return Number.isFinite(valor) ? valor : 0;
         }
@@ -2649,34 +2635,30 @@ if(atraso >= 9){
         }
 
         s = s.replace(/[^0-9.-]/g, "");
-
         const n = Number(s);
-
         return Number.isFinite(n) ? n : 0;
     }
 
     function obtenerDataVigente(){
-
         try{
-
-            const datos = JSON.parse(
-                localStorage.getItem("financiero") || "[]"
-            );
-
-            if(!Array.isArray(datos)) return [];
-
-            return datos;
-
+            const datos = JSON.parse(localStorage.getItem("financiero") || "[]");
+            return Array.isArray(datos) ? datos : [];
         }catch(error){
-
-            console.error(
-                "ERROR LEYENDO DATA GENERAL DEL KPI:",
-                error
-            );
-
+            console.error("ERROR LEYENDO DATA GENERAL DEL KPI:", error);
             return [];
         }
     }
+
+    const escapar = valor =>
+        String(valor ?? "").replace(/[&<>"']/g, c => ({
+            "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;"
+        }[c]));
+
+    const formatoSoles = valor =>
+        "S/ " + Number(valor || 0).toLocaleString("es-PE", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
 
     window.kpiMorososModalState =
         window.kpiMorososModalState || {
@@ -2685,439 +2667,235 @@ if(atraso >= 9){
             busqueda: ""
         };
 
-    // ==================================================
-    // ABRIR MODAL
-    // ==================================================
-
-    window.mostrarMorososKPI = function(
-        asesorSeleccionado,
-        rango
-    ){
+    window.mostrarMorososKPI = function(asesorSeleccionado, rango){
 
         const st = window.kpiMorososModalState;
 
-        st.asesor = String(
-            asesorSeleccionado ?? st.asesor ?? ""
-        );
-
-        st.rango = String(
-            rango ?? st.rango ?? "9+"
-        );
-
+        st.asesor = String(asesorSeleccionado ?? st.asesor ?? "");
+        st.rango = String(rango ?? st.rango ?? "9+");
         st.busqueda = "";
 
         const data = obtenerDataVigente();
 
         if(!data.length){
-
-            alert(
-                "No existe DATA GENERAL vigente. Cargue nuevamente el Excel de cartera."
-            );
-
+            alert("No existe DATA GENERAL vigente. Cargue nuevamente el Excel de cartera.");
             return;
         }
 
         const asesorBuscado = normalizarAsesor(st.asesor);
 
-        // ==================================================
-        // FILTRAR OPERACIONES DEL ASESOR Y RANGO SELECCIONADO
-        // ==================================================
+        // MISMO CRITERIO DEL RECALCULO GENERAL DE MORA:
+        // asesor coincidente, saldo capital mayor a cero y rango de atraso.
+        const operaciones = data.map(fila => {
 
-        const filtrados = data.filter(fila => {
+            const asesor = normalizarAsesor(obtenerCampo(fila, [
+                "Asesor(a)", "Asesor", "Asesor de crédito", "Asesor de Credito",
+                "Usuario", "Asesor Crédito", "Asesor asignado", "Responsable", "Cobrador"
+            ]));
 
-            const asesorFila = normalizarAsesor(
-                obtenerCampo(fila, [
-                    "Asesor(a)",
-                    "Asesor",
-                    "Asesor de crédito",
-                    "Asesor de Credito",
-                    "Usuario",
-                    "Asesor Crédito",
-                    "Asesor asignado",
-                    "Responsable",
-                    "Cobrador"
-                ])
-            );
+            const dias = convertirNumero(obtenerCampo(fila, [
+                "Dias de retraso", "Días de retraso", "Dias atraso", "Días atraso",
+                "Dias de mora", "Días de mora", "Atraso"
+            ]));
 
-            if(!asesorFila || asesorFila !== asesorBuscado){
-                return false;
-            }
+            const saldo = convertirNumero(obtenerCampo(fila, [
+                "Saldo Capital", "MN Deuda Directa Vigente",
+                "Deuda Directa Vigente", "Saldo Capital Vigente"
+            ]));
 
-            const dias = convertirNumero(
-                obtenerCampo(fila, [
-                    "Dias de retraso",
-                    "Días de retraso",
-                    "Dias atraso",
-                    "Días atraso",
-                    "Dias de mora",
-                    "Días de mora",
-                    "Atraso"
-                ])
-            );
+            const estado = String(obtenerCampo(fila, [
+                "Estado Cartera", "Estado de Cartera", "Estado"
+            ]) || "SIN ESTADO").trim().toUpperCase();
 
-            if(st.rango === "9+") return dias >= 9;
+            const ap = obtenerCampo(fila, ["Apellido Paterno", "Apellidos paterno", "Paterno"]);
+            const am = obtenerCampo(fila, ["Apellido Materno", "Apellidos materno", "Materno"]);
+            const nombres = obtenerCampo(fila, ["Nombre", "Nombres", "Nombre Cliente"]);
 
-            if(st.rango === "1-8"){
-                return dias >= 1 && dias <= 8;
-            }
+            const nombreCompleto = [ap, am, nombres]
+                .map(x => String(x || "").trim())
+                .filter(Boolean)
+                .join(" ")
+                .replace(/\s+/g, " ");
 
-            return false;
-        });
-
-        // ==================================================
-        // PREPARAR DETALLE DE CADA OPERACION
-        // NO ELIMINAR CREDITOS REPETIDOS POR CLIENTE
-        // ==================================================
-
-        const operaciones = filtrados.map(fila => {
-
-            const ap = obtenerCampo(fila, [
-                "Apellido Paterno",
-                "Apellidos paterno",
-                "Paterno"
-            ]);
-
-            const am = obtenerCampo(fila, [
-                "Apellido Materno",
-                "Apellidos materno",
-                "Materno"
-            ]);
-
-            const nombres = obtenerCampo(fila, [
-                "Nombre",
-                "Nombres",
-                "Nombre Cliente"
-            ]);
-
-            const clienteCompleto = [
-                ap, am, nombres
-            ]
-            .map(x => String(x || "").trim())
-            .filter(Boolean)
-            .join(" ")
-            .replace(/\s+/g, " ");
-
-            const cliente = clienteCompleto ||
-                obtenerCampo(fila, [
-                    "Cliente",
-                    "Nombre completo",
-                    "Nombres y apellidos"
-                ]) ||
-                "CLIENTE SIN NOMBRE";
-
-            const dias = convertirNumero(
-                obtenerCampo(fila, [
-                    "Dias de retraso",
-                    "Días de retraso",
-                    "Dias atraso",
-                    "Días atraso",
-                    "Dias de mora",
-                    "Días de mora",
-                    "Atraso"
-                ])
-            );
-
-            const saldo = convertirNumero(
-                obtenerCampo(fila, [
-                    "Saldo Capital",
-                    "MN Deuda Directa Vigente",
-                    "Deuda Directa Vigente",
-                    "Saldo Capital Vigente"
-                ])
-            );
+            const cliente = nombreCompleto || obtenerCampo(fila, [
+                "Cliente", "Nombre completo", "Nombres y apellidos", "Apellidos y Nombres"
+            ]) || "CLIENTE SIN NOMBRE";
 
             const credito = obtenerCampo(fila, [
-                "Nro Credito",
-                "N° Credito",
-                "Numero de Credito",
-                "Número de Crédito",
-                "Codigo Credito",
-                "Código Crédito",
-                "Prestamo",
-                "Nro Operacion"
+                "Nro Credito", "N° Credito", "Numero de Credito",
+                "Número de Crédito", "Codigo Credito", "Código Crédito",
+                "Prestamo", "Nro Operacion"
             ]);
 
             return {
+                asesor,
                 cliente: String(cliente).trim(),
+                credito: String(credito || "").trim(),
                 dias,
                 saldo,
-                credito: String(credito || "").trim()
+                estado
             };
 
+        }).filter(op => {
+            if(op.asesor !== asesorBuscado || op.saldo <= 0) return false;
+            if(st.rango === "9+") return op.dias >= 9;
+            if(st.rango === "1-8") return op.dias >= 1 && op.dias <= 8;
+            return false;
         });
 
-        // Ordenar de mayor a menor atraso
-        operaciones.sort((a,b) => b.dias - a.dias);
+        // Mantener cada crédito como operación independiente.
+        operaciones.sort((a,b) => b.dias - a.dias || a.cliente.localeCompare(b.cliente, "es"));
 
-        const totalSaldo = operaciones.reduce(
-            (total, op) => total + op.saldo,
-            0
-        );
-
-        // ==================================================
-        // CREAR MODAL
-        // ==================================================
+        const totalSaldo = operaciones.reduce((s,op) => s + op.saldo, 0);
+        const totalActivas = operaciones.filter(op => op.estado === "ACTIVO").length;
+        const totalCastigadas = operaciones.filter(op => op.estado === "CASTIGADO").length;
 
         let modal = document.getElementById("modalMorososKPI");
-
         if(!modal){
-
             modal = document.createElement("div");
             modal.id = "modalMorososKPI";
-
             document.body.appendChild(modal);
         }
 
         modal.style.cssText = `
-            position:fixed;
-            inset:0;
-            z-index:999999;
-            background:rgba(15,23,42,.65);
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            padding:10px;
+            position:fixed; inset:0; z-index:999999;
+            background:rgba(15,23,42,.68);
+            display:flex; align-items:center; justify-content:center;
+            padding:10px; box-sizing:border-box;
         `;
 
-        const esc = valor =>
-            String(valor ?? "")
-                .replace(/&/g,"&amp;")
-                .replace(/</g,"&lt;")
-                .replace(/>/g,"&gt;")
-                .replace(/"/g,"&quot;")
-                .replace(/'/g,"&#039;");
-
-        const formatoSoles = valor =>
-            "S/ " + Math.round(valor).toLocaleString("es-PE");
-
-        const titulo = st.rango === "9+"
-            ? "MORA DE 9 DÍAS A MÁS"
-            : "MORA DE 1 A 8 DÍAS";
-
-        // ==================================================
-        // DIBUJAR LISTA
-        // ==================================================
+        const titulo = st.rango === "9+" ? "MORA DE 9 DÍAS A MÁS" : "MORA DE 1 A 8 DÍAS";
+        const fechaCarga = localStorage.getItem("fechaFinanciero") || "No disponible";
+        const archivoCarga = localStorage.getItem("nombreFinanciero") || "DATA GENERAL";
 
         function render(busqueda = ""){
-
             st.busqueda = busqueda;
-
             const q = normalizarTexto(busqueda);
 
             const lista = operaciones.filter(op =>
                 !q ||
                 normalizarTexto(op.cliente).includes(q) ||
-                normalizarTexto(op.credito).includes(q)
+                normalizarTexto(op.credito).includes(q) ||
+                normalizarTexto(op.estado).includes(q)
             );
 
-            const filasHTML = lista.map((op, i) => `
-
+            const filasHTML = lista.map((op,i) => `
                 <tr>
-                    <td style="padding:9px;border-bottom:1px solid #E5E7EB">
-                        ${i + 1}
+                    <td>${i + 1}</td>
+                    <td class="cliente">
+                        ${escapar(op.cliente)}
+                        ${op.credito ? `<small>Crédito: ${escapar(op.credito)}</small>` : ""}
                     </td>
-
-                    <td style="padding:9px;border-bottom:1px solid #E5E7EB;font-weight:600">
-                        ${esc(op.cliente)}
-                        ${op.credito ? `
-                            <div style="font-size:10px;color:#64748B">
-                                Crédito: ${esc(op.credito)}
-                            </div>
-                        ` : ""}
+                    <td class="centro">${op.dias}</td>
+                    <td class="centro">
+                        <span class="estado ${op.estado === "ACTIVO" ? "activo" : op.estado === "CASTIGADO" ? "castigado" : "otro"}">
+                            ${escapar(op.estado)}
+                        </span>
                     </td>
-
-                    <td style="padding:9px;text-align:center;border-bottom:1px solid #E5E7EB">
-                        ${op.dias}
-                    </td>
-
-                    <td style="padding:9px;text-align:right;font-weight:700;color:#B42318;border-bottom:1px solid #E5E7EB;white-space:nowrap">
-                        ${formatoSoles(op.saldo)}
-                    </td>
+                    <td class="saldo">${formatoSoles(op.saldo)}</td>
                 </tr>
-
             `).join("");
 
             modal.innerHTML = `
-
-                <div style="
-                    width:100%;
-                    max-width:760px;
-                    height:min(88vh,820px);
-                    background:#fff;
-                    border-radius:14px;
-                    overflow:hidden;
-                    display:flex;
-                    flex-direction:column;
-                    box-shadow:0 15px 40px rgba(0,0,0,.3);
-                ">
-
-                    <header style="
-                        background:#153F63;
-                        color:white;
-                        padding:14px 16px;
-                    ">
-
-                        <div style="font-size:17px;font-weight:800">
-                            📋 CLIENTES MOROSOS
+                <style>
+                    #modalMorososKPI *{box-sizing:border-box}
+                    #modalMorososKPI .panel{width:100%;max-width:900px;height:min(88vh,820px);background:#fff;border-radius:13px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 15px 40px rgba(0,0,0,.3);font-family:Arial,sans-serif;color:#17212b}
+                    #modalMorososKPI .cabecera{background:#153F63;color:#fff;padding:13px 16px}
+                    #modalMorososKPI .titulo{font-size:16px;font-weight:800}
+                    #modalMorososKPI .subtitulo{font-size:12px;margin-top:4px;opacity:.95}
+                    #modalMorososKPI .metas{display:flex;gap:18px;flex-wrap:wrap;margin-top:11px}
+                    #modalMorososKPI .meta{font-size:10px;opacity:.85}
+                    #modalMorososKPI .meta b{display:block;font-size:15px;color:#fff;opacity:1;margin-top:2px}
+                    #modalMorososKPI .origen{font-size:9px;opacity:.75;margin-top:9px;overflow-wrap:anywhere}
+                    #modalMorososKPI .busqueda{padding:9px 12px;border-bottom:1px solid #e5e7eb}
+                    #modalMorososKPI input{width:100%;padding:10px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;outline:none}
+                    #modalMorososKPI .tabla-wrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+                    #modalMorososKPI table{width:100%;min-width:590px;border-collapse:collapse;font-size:12px}
+                    #modalMorososKPI th{position:sticky;top:0;background:#eaf0f6;color:#153F63;text-align:left;padding:9px 8px;z-index:1}
+                    #modalMorososKPI td{padding:8px;border-bottom:1px solid #e8edf2}
+                    #modalMorososKPI .centro{text-align:center;white-space:nowrap}
+                    #modalMorososKPI .cliente{font-weight:700}
+                    #modalMorososKPI small{display:block;font-size:10px;color:#64748b;font-weight:400;margin-top:3px}
+                    #modalMorososKPI .saldo{text-align:right;font-weight:800;color:#B42318;white-space:nowrap}
+                    #modalMorososKPI .estado{display:inline-block;padding:3px 6px;border-radius:5px;font-size:9px;font-weight:800;white-space:nowrap}
+                    #modalMorososKPI .activo{background:#dcfce7;color:#166534}
+                    #modalMorososKPI .castigado{background:#fee2e2;color:#991b1b}
+                    #modalMorososKPI .otro{background:#e5e7eb;color:#374151}
+                    #modalMorososKPI .vacio{text-align:center;padding:28px;color:#64748b}
+                    #modalMorososKPI .pie{padding:10px 12px;background:#f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:10px}
+                    #modalMorososKPI .pie-info{font-size:11px;font-weight:800}
+                    #modalMorososKPI .pie-info small{display:block;font-size:9px;color:#64748b;font-weight:400;margin-top:3px}
+                    #modalMorososKPI button{background:#153F63;color:#fff;border:0;padding:9px 20px;border-radius:7px;font-weight:700;cursor:pointer}
+                    @media(max-width:600px){
+                        #modalMorososKPI{padding:5px!important}
+                        #modalMorososKPI .panel{height:94vh;border-radius:9px}
+                        #modalMorososKPI .cabecera{padding:10px}
+                        #modalMorososKPI .titulo{font-size:14px}
+                        #modalMorososKPI .subtitulo{font-size:10px}
+                        #modalMorososKPI .metas{gap:10px;margin-top:8px}
+                        #modalMorososKPI .meta{font-size:9px}
+                        #modalMorososKPI .meta b{font-size:12px}
+                        #modalMorososKPI .busqueda{padding:7px}
+                        #modalMorososKPI input{padding:9px;font-size:12px}
+                        #modalMorososKPI table{font-size:10px;min-width:540px}
+                        #modalMorososKPI th,#modalMorososKPI td{padding:7px 6px}
+                        #modalMorososKPI .pie{padding:8px}
+                        #modalMorososKPI .pie-info{font-size:10px}
+                    }
+                </style>
+                <section class="panel">
+                    <header class="cabecera">
+                        <div class="titulo">📋 DETALLE DE CARTERA MOROSA</div>
+                        <div class="subtitulo">${escapar(st.asesor)} · ${titulo}</div>
+                        <div class="metas">
+                            <div class="meta">OPERACIONES<b>${operaciones.length}</b></div>
+                            <div class="meta">SALDO CAPITAL<b>${formatoSoles(totalSaldo)}</b></div>
+                            <div class="meta">ACTIVAS<b>${totalActivas}</b></div>
+                            <div class="meta">CASTIGADAS<b>${totalCastigadas}</b></div>
                         </div>
-
-                        <div style="font-size:13px;margin-top:5px">
-                            ${esc(st.asesor)} · ${titulo}
-                        </div>
-
-                        <div style="
-                            display:flex;
-                            justify-content:space-between;
-                            gap:8px;
-                            flex-wrap:wrap;
-                            margin-top:12px;
-                        ">
-
-                            <div>
-                                <div style="font-size:10px;opacity:.8">
-                                    OPERACIONES
-                                </div>
-                                <b>${operaciones.length}</b>
-                            </div>
-
-                            <div>
-                                <div style="font-size:10px;opacity:.8">
-                                    SALDO CAPITAL
-                                </div>
-                                <b>${formatoSoles(totalSaldo)}</b>
-                            </div>
-
-                            <div>
-                                <div style="font-size:10px;opacity:.8">
-                                    REGISTROS DATA GENERAL
-                                </div>
-                                <b>${data.length}</b>
-                            </div>
-
-                        </div>
-
+                        <div class="origen">Fuente: ${escapar(archivoCarga)} · Cargado: ${escapar(fechaCarga)}</div>
                     </header>
-
-                    <div style="
-                        padding:10px;
-                        background:#F8FAFC;
-                        border-bottom:1px solid #E2E8F0;
-                    ">
-
-                        <input
-                            id="buscarClienteMorosoKPI"
-                            type="search"
-                            placeholder="Buscar cliente o número de crédito..."
-                            value="${esc(busqueda)}"
-                            style="
-                                width:100%;
-                                box-sizing:border-box;
-                                padding:11px;
-                                border:1px solid #CBD5E1;
-                                border-radius:8px;
-                                font-size:14px;
-                            "
-                        >
-
+                    <div class="busqueda">
+                        <input id="buscarClienteMorosoKPI" type="search" placeholder="Buscar por cliente, crédito o estado..." value="${escapar(busqueda)}">
                     </div>
-
-                    <div style="overflow:auto;flex:1;min-height:0">
-
-                        <table style="
-                            width:100%;
-                            border-collapse:collapse;
-                            font-size:12px;
-                        ">
-
-                            <thead style="
-                                position:sticky;
-                                top:0;
-                                background:#EAF0F5;
-                                color:#153F63;
-                            ">
-
-                                <tr>
-                                    <th style="padding:9px">N°</th>
-                                    <th style="padding:9px;text-align:left">CLIENTE</th>
-                                    <th style="padding:9px">DÍAS</th>
-                                    <th style="padding:9px;text-align:right">SALDO CAPITAL</th>
-                                </tr>
-
-                            </thead>
-
+                    <div class="tabla-wrap">
+                        <table>
+                            <thead><tr>
+                                <th>N.º</th><th>CLIENTE / CRÉDITO</th>
+                                <th style="text-align:center">DÍAS</th>
+                                <th style="text-align:center">ESTADO</th>
+                                <th style="text-align:right">SALDO CAPITAL</th>
+                            </tr></thead>
                             <tbody>
-
-                                ${filasHTML || `
-                                    <tr>
-                                        <td colspan="4" style="
-                                            padding:28px;
-                                            text-align:center;
-                                            color:#64748B;
-                                        ">
-                                            No existen operaciones para este asesor y rango en la DATA GENERAL vigente.
-                                        </td>
-                                    </tr>
-                                `}
-
+                                ${filasHTML || `<tr><td colspan="5" class="vacio">No existen operaciones para este asesor y rango con saldo pendiente en la DATA GENERAL vigente.</td></tr>`}
                             </tbody>
-
                         </table>
-
                     </div>
-
-                    <footer style="
-                        padding:10px 12px;
-                        background:#F1F5F9;
-                        display:flex;
-                        justify-content:space-between;
-                        align-items:center;
-                        gap:10px;
-                    ">
-
-                        <div style="font-size:12px;font-weight:700">
-                            OPERACIONES: ${lista.length}
-                            <div style="font-size:10px;color:#64748B;font-weight:400">
-                                Saldo mostrado: ${formatoSoles(
-                                    lista.reduce((s,op)=>s+op.saldo,0)
-                                )}
-                            </div>
+                    <footer class="pie">
+                        <div class="pie-info">
+                            MOSTRANDO: ${lista.length} DE ${operaciones.length} OPERACIONES
+                            <small>Saldo filtrado: ${formatoSoles(lista.reduce((s,op)=>s+op.saldo,0))}</small>
                         </div>
-
-                        <button
-                            id="cerrarModalMorososKPI"
-                            style="
-                                background:#153F63;
-                                color:white;
-                                border:0;
-                                padding:10px 22px;
-                                border-radius:7px;
-                                font-weight:bold;
-                                cursor:pointer;
-                            "
-                        >
-                            CERRAR
-                        </button>
-
+                        <button id="cerrarModalMorososKPI" type="button">CERRAR</button>
                     </footer>
-
-                </div>
+                </section>
             `;
 
-            const input = document.getElementById(
-                "buscarClienteMorosoKPI"
-            );
-
+            const input = document.getElementById("buscarClienteMorosoKPI");
             if(input){
-                input.oninput = () => render(input.value);
+                input.oninput = () => {
+                    const posicion = input.selectionStart;
+                    render(input.value);
+                    const nuevo = document.getElementById("buscarClienteMorosoKPI");
+                    if(nuevo){
+                        nuevo.focus();
+                        try{ nuevo.setSelectionRange(posicion,posicion); }catch(e){}
+                    }
+                };
             }
 
-            const cerrar = document.getElementById(
-                "cerrarModalMorososKPI"
-            );
-
-            if(cerrar){
-                cerrar.onclick = () => modal.remove();
-            }
+            const cerrar = document.getElementById("cerrarModalMorososKPI");
+            if(cerrar) cerrar.onclick = () => modal.remove();
         }
 
         render();
@@ -3126,51 +2904,31 @@ if(atraso >= 9){
             if(e.target === modal) modal.remove();
         };
 
-        console.log("==================================");
-        console.log("KPI - DETALLE DE MORA");
-        console.log("ASESOR:", st.asesor);
-        console.log("RANGO:", st.rango);
-        console.log("DATA GENERAL:", data.length);
-        console.log("OPERACIONES:", operaciones.length);
-        console.log("SALDO CAPITAL:", totalSaldo);
-        console.log("==================================");
-
+        console.log("KPI - DETALLE DE MORA", {
+            asesor: st.asesor,
+            rango: st.rango,
+            registrosDataGeneral: data.length,
+            operaciones: operaciones.length,
+            saldoCapital: totalSaldo,
+            activas: totalActivas,
+            castigadas: totalCastigadas
+        });
     };
 
-    // ==================================================
-    // ACTUALIZAR MODAL SI SE CARGA NUEVA DATA GENERAL
-    // ==================================================
-
+    // Si se carga una nueva DATA GENERAL, actualizar el modal abierto.
     if(!window.__modalMorososDGListener){
-
         window.__modalMorososDGListener = true;
-
-        window.addEventListener(
-            "carteraActualizadaKPI",
-            () => {
-
-                const modal = document.getElementById(
-                    "modalMorososKPI"
-                );
-
-                const st = window.kpiMorososModalState;
-
-                if(
-                    modal &&
-                    st &&
-                    st.asesor &&
-                    st.rango
-                ){
-                    window.mostrarMorososKPI(
-                        st.asesor,
-                        st.rango
-                    );
-                }
+        window.addEventListener("carteraActualizadaKPI", () => {
+            const modal = document.getElementById("modalMorososKPI");
+            const st = window.kpiMorososModalState;
+            if(modal && st && st.asesor && st.rango){
+                window.mostrarMorososKPI(st.asesor, st.rango);
             }
-        );
+        });
     }
 
 })();
+
 
 // KPI DE COBRANZA - SLOPEZ
 // SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS

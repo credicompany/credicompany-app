@@ -20,459 +20,92 @@
 // TARJETAS DE ASESORES CON FOTO Y METAS
 // ==========================================
 
+// REEMPLAZO COMPLETO DE generarTarjetasAsesores(produccion)
+// Periodo calculado desde la fecha más reciente de la Data de Producción.
 function generarTarjetasAsesores(produccion){
 
-    const usuarios = JSON.parse(
-        localStorage.getItem("usuarios") || "[]"
-    );
-
-    const metas = JSON.parse(
-        localStorage.getItem("metasKPI") || "[]"
-    );
+    const usuarios = JSON.parse(localStorage.getItem("usuarios") || "[]");
+    const metas = JSON.parse(localStorage.getItem("metasKPI") || "[]");
+    const filas = Array.isArray(produccion) ? produccion : [];
 
     const normalizar = texto => String(texto || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/\s+/g, "")
-        .trim()
-        .toUpperCase();
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, "").trim().toUpperCase();
 
     const numero = valor => {
         if(typeof valor === "number") return valor;
-
-        return Number(
-            String(valor || "")
-                .replace(/S\/?/gi, "")
-                .replace(/,/g, "")
-                .trim()
-        ) || 0;
+        let s = String(valor ?? "").replace(/S\/?/gi, "").trim();
+        if(s.includes(",") && s.includes(".")) s=s.replace(/,/g, "");
+        else if(s.includes(",")) s=s.replace(/,/g, ".");
+        return Number(s) || 0;
     };
 
-    const fechaExcel = valor => {
+    // MISMA BASE QUE EL CUADRO KPI: suma Monto Otorgado de jsonGeneral,
+    // sin filtro mensual independiente ni otra fuente de cálculo.
+    const avancePorAsesor = {};
+    filas.forEach(fila => {
+        const asesor = normalizar(fila["Asesor(a)"] || "SIN ASESOR");
+        const monto = numero(fila["Monto Otorgado"]);
+        avancePorAsesor[asesor] = (avancePorAsesor[asesor] || 0) + monto;
+    });
 
-        if(valor instanceof Date){
-            return valor;
-        }
+    const metasPorAsesor = {};
+    metas.forEach(meta => {
+        const asesor = normalizar(meta["Asesor (A)"] || meta["ASESOR"] || meta["Asesor"] || "");
+        if(!asesor) return;
+        // Igual que el cuadro KPI: usa COLOCACION o COLOC.
+        const valorMeta = meta["COLOCACION"] ?? meta["COLOC."] ?? meta["META COLOCACION"] ?? meta["META COLOCACIÓN"] ?? 0;
+        metasPorAsesor[asesor] = numero(valorMeta);
+    });
 
-        if(typeof valor === "number"){
-            return new Date(
-                (valor - 25569) * 86400000
-            );
-        }
-
-        const texto = String(valor || "").trim();
-
-        const partes = texto.match(
-            /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
-        );
-
-        if(partes){
-            return new Date(
-                Number(partes[3]),
-                Number(partes[2]) - 1,
-                Number(partes[1])
-            );
-        }
-
-        const fecha = new Date(texto);
-
-        return isNaN(fecha.getTime())
-            ? null
-            : fecha;
-    };
-
-    const ahora = new Date();
-    const mesActual = ahora.getMonth();
-    const anioActual = ahora.getFullYear();
-
-   const asesores = usuarios
-.filter(u => {
-
-    const nombre = normalizar(
-        u.user || u.usuario || u.nombre || ""
-    );
-
-    return nombre &&
-           nombre !== "ADMIN" &&
-           nombre !== "SLOPEZ";
-})
-.sort((a, b) => {
-
-    function produccionAsesor(usuario){
-
-        const nombre = normalizar(
-            usuario.user ||
-            usuario.usuario ||
-            usuario.nombre ||
-            ""
-        );
-
-        return (produccion || []).reduce((total, fila) => {
-
-            const asesorFila = normalizar(
-                fila["Asesor(a)"] ||
-                fila["Asesor"] ||
-                ""
-            );
-
-            if(asesorFila !== nombre) return total;
-
-            const fecha = fechaExcel(
-                fila["Fecha Desembolso"]
-            );
-
-            if(
-                !fecha ||
-                fecha.getMonth() !== mesActual ||
-                fecha.getFullYear() !== anioActual
-            ){
-                return total;
-            }
-
-            return total + numero(
-                fila["Monto Otorgado"]
-            );
-
-        }, 0);
-    }
-
-    return produccionAsesor(b) -
-           produccionAsesor(a);
-});
-    
-    const html = asesores.map(usuario => {
-
-        const nombre =
-            usuario.user ||
-            usuario.usuario ||
-            usuario.nombre ||
-            "";
-
+    const lista = usuarios.filter(u => {
+        const nombre = normalizar(u.user || u.usuario || u.nombre || "");
+        return nombre && nombre !== "ADMIN" && nombre !== "OPERACIONES" && nombre !== "SLOPEZ";
+    }).map(usuario => {
+        const nombre = usuario.user || usuario.usuario || usuario.nombre || "";
         const llave = normalizar(nombre);
+        const avance = Number(avancePorAsesor[llave] || 0);
+        const meta = Number(metasPorAsesor[llave] || 0);
+        const porcentajeReal = meta > 0 ? (avance / meta) * 100 : 0;
+        return {usuario, nombre, llave, avance, meta, porcentajeReal};
+    }).sort((a,b) => b.avance - a.avance);
 
+    const html = lista.map(item => {
+        const {usuario,nombre,llave,avance,meta,porcentajeReal} = item;
         const foto = usuario.foto || "";
-
-        const metaAsesor = metas.find(m => {
-
-            const nombreMeta = normalizar(
-                m["Asesor (A)"] ||
-                m["ASESOR"] ||
-                m["Asesor"] ||
-                ""
-            );
-
-            return nombreMeta === llave;
-        }) || {};
-
-        // Buscar automáticamente columna de META COLOCACIÓN
-        const columnaMeta = Object.keys(metaAsesor).find(col => {
-
-            const clave = normalizar(col);
-
-            return clave.includes("META") &&
-                   clave.includes("COLOC");
-        });
-
-        const metaColocacion = columnaMeta
-            ? numero(metaAsesor[columnaMeta])
-            : 0;
-
-        // Producción del asesor en el mes actual
-        const avance = (produccion || []).reduce((total, fila) => {
-
-            const asesorFila = normalizar(
-                fila["Asesor(a)"] ||
-                fila["Asesor"] ||
-                ""
-            );
-
-            if(asesorFila !== llave) return total;
-
-            const fecha = fechaExcel(
-                fila["Fecha Desembolso"]
-            );
-
-            if(
-                !fecha ||
-                fecha.getMonth() !== mesActual ||
-                fecha.getFullYear() !== anioActual
-            ){
-                return total;
-            }
-
-            return total + numero(
-                fila["Monto Otorgado"]
-            );
-
-        }, 0);
-
-        const porcentaje = metaColocacion > 0
-            ? Math.min((avance / metaColocacion) * 100, 100)
-            : 0;
-
-        const iniciales = nombre
-            .split(/\s+/)
-            .map(p => p.charAt(0))
-            .join("")
-            .substring(0, 2)
-            .toUpperCase();
-
+        const anchoBarra = Math.max(0, Math.min(porcentajeReal,100));
+        const iniciales = nombre.split(/\s+/).map(p=>p.charAt(0)).join("").substring(0,2).toUpperCase();
         return `
-        <div class="tarjeta-meta-asesor">
-
-            <div class="tarjeta-meta-foto">
-                ${
-                    foto
-                    ? `<img src="${foto}"
-                         alt="${nombre}"
-                         onerror="this.style.display='none'">`
-                    : iniciales
-                }
-            </div>
-
+        <div class="tarjeta-meta-asesor" data-asesor-card="${llave}">
+            <div class="tarjeta-meta-foto">${foto ? `<img src="${foto}" alt="${nombre}" onerror="this.style.display='none'">` : iniciales}</div>
             <div class="tarjeta-meta-info">
-
-                <div class="tarjeta-meta-nombre">
-                    ${nombre}
-                </div>
-
-                <div class="tarjeta-meta-avance">
-                    S/ ${avance.toLocaleString("es-PE",{
-                        minimumFractionDigits:2
-                    })}
-                </div>
-
-                <div class="tarjeta-meta-meta">
-                    Meta: S/ ${metaColocacion.toLocaleString("es-PE")}
-                </div>
-
-                <div class="tarjeta-meta-barra">
-                    <div style="
-                        width:${porcentaje}%;
-                        background:${porcentaje >= 100 ? "#16A34A" : "#2563EB"};
-                    "></div>
-                </div>
-
-                <div class="tarjeta-meta-porcentaje">
-                    ${porcentaje.toFixed(1)}% de cumplimiento
-                </div>
-
+                <div class="tarjeta-meta-nombre">${nombre}</div>
+                <div class="tarjeta-meta-avance">S/ ${avance.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+                <div class="tarjeta-meta-meta">Meta: S/ ${meta.toLocaleString("es-PE")}</div>
+                <div class="tarjeta-meta-barra"><div style="width:${anchoBarra}%;background:${porcentajeReal>=100?"#16A34A":"#2563EB"};"></div></div>
+                <div class="tarjeta-meta-porcentaje">${porcentajeReal.toFixed(1)}% de cumplimiento</div>
             </div>
-
-        </div>
-        `;
-
+        </div>`;
     }).join("");
 
     return `
     <div id="tarjetasMetasAsesores">
-
-        <style>
-
-        #tarjetasMetasAsesores{
-            display:grid;
-            grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-            gap:10px;
-            margin-bottom:12px;
-        }
-
-        .tarjeta-meta-asesor{
-            display:flex;
-            align-items:center;
-            gap:10px;
-            padding:10px;
-            background:#FFFFFF;
-            border:1px solid #DCE5ED;
-            border-radius:12px;
-            box-shadow:0 2px 6px rgba(18,63,99,.06);
-        }
-
-        .tarjeta-meta-foto{
-            width:55px;
-            height:55px;
-            min-width:55px;
-            border-radius:50%;
-            overflow:hidden;
-            background:#123F63;
-            color:white;
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            font-weight:bold;
-            font-size:18px;
-        }
-
-        .tarjeta-meta-foto img{
-            width:100%;
-            height:100%;
-            object-fit:cover;
-        }
-
-        .tarjeta-meta-info{
-            flex:1;
-            min-width:0;
-        }
-
-        .tarjeta-meta-nombre{
-            font-size:12px;
-            font-weight:800;
-            color:#123F63;
-        }
-
-        .tarjeta-meta-avance{
-            font-size:17px;
-            font-weight:900;
-            color:#159447;
-            margin-top:3px;
-        }
-
-        .tarjeta-meta-meta{
-            font-size:10px;
-            color:#64748B;
-        }
-
-        .tarjeta-meta-barra{
-            height:6px;
-            background:#E5E7EB;
-            border-radius:10px;
-            overflow:hidden;
-            margin-top:6px;
-        }
-
-        .tarjeta-meta-barra div{
-            height:100%;
-            border-radius:10px;
-        }
-
-        .tarjeta-meta-porcentaje{
-            font-size:9px;
-            color:#64748B;
-            margin-top:3px;
-        }
-
-        @media(max-width:600px){
-
-            #tarjetasMetasAsesores{
-                grid-template-columns:repeat(2,minmax(0,1fr));
-                gap:6px;
-            }
-
-            .tarjeta-meta-asesor{
-                padding:6px;
-                gap:6px;
-            }
-
-            .tarjeta-meta-foto{
-                width:38px;
-                height:38px;
-                min-width:38px;
-                font-size:13px;
-            }
-
-            .tarjeta-meta-nombre{
-                font-size:10px;
-            }
-
-            .tarjeta-meta-avance{
-                font-size:13px;
-            }
-
-            .tarjeta-meta-meta{
-                font-size:8px;
-            }
-
-        }
-
-        </style>
-
-        ${html}
-
-    </div>
-    `;
-}
-
-// ======================================================
-// MOTOR ÚNICO DE MORA KPI - DATA GENERAL
-// ======================================================
-// Todos los módulos (KPI Gerencial y Cobranza) deben usar
-// este mismo cálculo para evitar cifras distintas.
-function normalizarTextoMoraKPI(valor){
-    return String(valor ?? "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "")
-        .trim();
-}
-
-function normalizarAsesorMoraKPI(valor){
-    const n = normalizarTextoMoraKPI(valor);
-    if(!n) return "";
-    if(n.includes("benites")) return "ebenites";
-    if(n.includes("tleon") || n === "leon") return "tleon";
-    if(n.includes("bhuerta") || n.includes("huerta")) return "bhuerta";
-    if(n.includes("slopez") || n.includes("lopez")) return "slopez";
-    if(n.includes("pcastillo") || n.includes("castillo")) return "pcastillo";
-    return n;
-}
-
-function buscarCampoMoraKPI(fila, candidatos){
-    const claves = Object.keys(fila || {});
-    for(const candidato of candidatos){
-        const objetivo = normalizarTextoMoraKPI(candidato);
-        const clave = claves.find(k => normalizarTextoMoraKPI(k) === objetivo);
-        if(clave !== undefined) return fila[clave];
-    }
-    return 0;
-}
-
-function convertirNumeroMoraKPI(valor){
-    if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
-    let texto = String(valor ?? "0").trim().replace(/S\/?/gi, "").replace(/\s/g, "");
-    // Formato Excel habitual: 1,234.56 -> 1234.56
-    if(texto.includes(".") && texto.includes(",")) texto = texto.replace(/,/g, "");
-    // Si solo hay coma, asumir separador de miles en la cartera.
-    else texto = texto.replace(/,/g, "");
-    texto = texto.replace(/[^0-9.-]/g, "");
-    return Number(texto) || 0;
-}
-
-function calcularMoraPorAsesorKPI(data){
-    const resultado = {
-        asesores: {},
-        totales: {"1-8":0,"9-30":0,"31+":0},
-        registros: 0,
-        descartados: 0
-    };
-    if(!Array.isArray(data)) return resultado;
-
-    data.forEach(fila => {
-        const asesor = normalizarAsesorMoraKPI(
-            buscarCampoMoraKPI(fila,["Asesor(a)","Asesor","Asesor de crédito","Usuario","Asesor Crédito"])
-        );
-        const dias = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(fila,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"])
-        );
-        const saldo = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(fila,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
-        );
-
-        if(!asesor || saldo <= 0){ resultado.descartados++; return; }
-        resultado.registros++;
-        if(!resultado.asesores[asesor]) resultado.asesores[asesor] = {"1-8":0,"9-30":0,"31+":0};
-
-        if(dias >= 1 && dias <= 8){
-            resultado.asesores[asesor]["1-8"] += saldo;
-            resultado.totales["1-8"] += saldo;
-        }else if(dias >= 9 && dias <= 30){
-            resultado.asesores[asesor]["9-30"] += saldo;
-            resultado.totales["9-30"] += saldo;
-        }else if(dias >= 31){
-            resultado.asesores[asesor]["31+"] += saldo;
-            resultado.totales["31+"] += saldo;
-        }
-    });
-    return resultado;
+    <style>
+    #tarjetasMetasAsesores{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;}
+    .tarjeta-meta-asesor{display:flex;align-items:center;gap:10px;padding:10px;background:#fff;border:1px solid #DCE5ED;border-radius:12px;box-shadow:0 2px 6px rgba(18,63,99,.06);}
+    .tarjeta-meta-foto{width:55px;height:55px;min-width:55px;border-radius:50%;overflow:hidden;background:#123F63;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:18px;}
+    .tarjeta-meta-foto img{width:100%;height:100%;object-fit:cover;}
+    .tarjeta-meta-info{flex:1;min-width:0;}
+    .tarjeta-meta-nombre{font-size:12px;font-weight:800;color:#123F63;}
+    .tarjeta-meta-avance{font-size:17px;font-weight:900;color:#159447;margin-top:3px;}
+    .tarjeta-meta-meta{font-size:10px;color:#64748B;}
+    .tarjeta-meta-barra{height:6px;background:#E5E7EB;border-radius:10px;overflow:hidden;margin-top:6px;}
+    .tarjeta-meta-barra div{height:100%;border-radius:10px;}
+    .tarjeta-meta-porcentaje{font-size:9px;color:#64748B;margin-top:3px;}
+    @media(max-width:600px){#tarjetasMetasAsesores{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}.tarjeta-meta-asesor{padding:6px;gap:6px;}.tarjeta-meta-foto{width:38px;height:38px;min-width:38px;font-size:13px;}.tarjeta-meta-nombre{font-size:10px;}.tarjeta-meta-avance{font-size:13px;}.tarjeta-meta-meta{font-size:8px;}}
+    </style>
+    ${html}
+    </div>`;
 }
 
 function generarKPI(json){
@@ -1334,7 +967,7 @@ margin-top:4px;
 }
 
     // TARJETAS FOTOGRÁFICAS DE ASESORES
-resumen += generarTarjetasAsesores(jsonGeneral);
+resumen += generarTarjetasAsesores(json);
    resumen += `
 
    <style>
@@ -1822,8 +1455,7 @@ cursor:pointer;
 <th>TEM ${mesActual.toUpperCase()}</th>
 <th>VARIACIÓN TEM</th>
 <th>MORA ${mesAnterior.toUpperCase()}</th>
-<th>MORA ${mesActual.toUpperCase()} 31+</th>
-<th>MORA ${mesActual.toUpperCase()} 9-30</th>
+<th>MORA ${mesActual.toUpperCase()} 9+</th>
 <th>MORA ${mesActual.toUpperCase()} 1-8</th>
 <th>🚦</th>
 
@@ -1835,8 +1467,7 @@ cursor:pointer;
 // MORA ACTUAL (TODA LA CARTERA)
 // ==========================
 
-let mora9a30Asesor = {};
-let mora31MasAsesor = {};
+let mora9MasAsesor = {};
 let mora1a8Asesor = {};
 // ==========================================
 // CLIENTES: HISTÓRICO VS SIGUIENTE PERÍODO
@@ -1949,25 +1580,60 @@ console.log(
 );
     
 // ==========================================
-// MORA ACTUAL: MOTOR ÚNICO PARA TODOS LOS TRAMOS
+// FUENTE ÚNICA: DATA GENERAL ACTUAL (jsonGeneral) PARA MORA DEL KPI
 // ==========================================
-const calculoMoraInicialKPI = calcularMoraPorAsesorKPI(
-    JSON.parse(localStorage.getItem("financiero") || "[]")
-);
 
-mora9a30Asesor = {};
-mora31MasAsesor = {};
-mora1a8Asesor = {};
+const dataMoraKPI = Array.isArray(jsonGeneral) ? jsonGeneral : [];
 
-Object.entries(calculoMoraInicialKPI.asesores).forEach(([asesor, tramos]) => {
-    mora1a8Asesor[asesor] = tramos["1-8"] || 0;
-    mora9a30Asesor[asesor] = tramos["9-30"] || 0;
-    mora31MasAsesor[asesor] = tramos["31+"] || 0;
-});
+// ==========================================
+// CALCULAR MORA POR ASESOR: 9+ Y 1-8
+// ==========================================
 
-console.log("📊 MORA INICIAL KPI - MOTOR ÚNICO:", calculoMoraInicialKPI);
+dataMoraKPI.forEach(c => {
 
-// =========================================
+    const asesor = String(
+        c["Asesor(a)"] || ""
+    )
+    .trim()
+    .toUpperCase();
+
+    const atraso = Number(
+        c["Dias de retraso"] || 0
+    ) || 0;
+
+    const saldo = Number(
+        c["Saldo Capital"] || 0
+    ) || 0;
+
+ // ==========================================
+// INICIALIZAR MORA POR RANGO
+// ==========================================
+
+if(!mora9MasAsesor[asesor]){
+    mora9MasAsesor[asesor] = 0;
+}
+
+if(!mora1a8Asesor[asesor]){
+    mora1a8Asesor[asesor] = 0;
+}
+
+// ==========================================
+// MORA DE 1 A 8 DÍAS
+// ==========================================
+
+if(atraso >= 1 && atraso <= 8){
+    mora1a8Asesor[asesor] += saldo;
+}
+
+// MORA DE 9 DÍAS A MÁS
+// INCLUYE TODOS LOS CRÉDITOS DESDE 9 DÍAS HASTA INFINITO
+
+if(atraso >= 9){
+    mora9MasAsesor[asesor] += saldo;
+}
+
+});   
+ // =========================================
 // TOTALES EMPRESA
 // =========================================
 
@@ -1981,7 +1647,6 @@ let totalClientesHistorico = 0;
 let totalMetaClientes = 0;
 let totalMoraJulio = 0;
 let totalMoraAgosto = 0;
-let totalMoraAgosto31Mas = 0;
 let totalMoraAgosto1Mas = 0;
 
 let sumaTemJulio = 0;
@@ -2215,13 +1880,8 @@ const colorVariacionTEM =
         }
 
         // Mora actual desde la cartera/producción actual.
-        const moraTramosAsesor =
-    calculoMoraInicialKPI.asesores[normalizarAsesorMoraKPI(asesor)] ||
-    {"1-8":0,"9-30":0,"31+":0};
-
-const mora9a30 = Number(moraTramosAsesor["9-30"] || 0);
-const mora31Mas = Number(moraTramosAsesor["31+"] || 0);
-const mora1a8 = Number(moraTramosAsesor["1-8"] || 0);
+        const mora9Mas = Number(mora9MasAsesor[asesor] || 0);
+const mora1a8 = Number(mora1a8Asesor[asesor] || 0);
         // Metas.
         const metaDesembolso =
             Number(
@@ -2290,23 +1950,7 @@ const mora1a8 = Number(moraTramosAsesor["1-8"] || 0);
 <td>S/${Math.round(moraAnterior).toLocaleString("es-PE")}</td>
 
    <td
-    data-mora-kpi="31+"
-    data-asesor-kpi="${asesor}"
-    style="
-        font-weight:bold;
-        color:#991B1B;
-        cursor:pointer;
-        text-decoration:underline;
-        text-underline-offset:3px;
-    "
-    title="Ver clientes con mora de 31 días a más"
-    onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '31+')"
->
-    S/${Math.round(mora31Mas).toLocaleString("es-PE")}
-</td>
-
-<td
-data-mora-kpi="9-30"
+data-mora-kpi="9+"
     data-asesor-kpi="${asesor}"
     style="
         font-weight:bold;
@@ -2315,10 +1959,10 @@ data-mora-kpi="9-30"
         text-decoration:underline;
         text-underline-offset:3px;
     "
-    title="Ver clientes con mora de 9 a 30 días"
-onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9-30')"
+    title="Ver clientes con mora de 9 días a más"
+onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9+')"
 >
-    S/${Math.round(mora9a30).toLocaleString("es-PE")}
+    S/${Math.round(mora9Mas).toLocaleString("es-PE")}
 </td>
 
 <td
@@ -2351,8 +1995,7 @@ onclick="mostrarMorososKPI('${asesor.replace(/'/g, "\\'")}', '9-30')"
        totalMoraJulio += moraAnterior;
 
 // Totales separados por rango
-totalMoraAgosto += mora9a30;
-totalMoraAgosto31Mas += mora31Mas;
+totalMoraAgosto += mora9Mas;
 totalMoraAgosto1Mas += mora1a8;
 
         if(Number(temAnterior) > 0){
@@ -2512,11 +2155,7 @@ ${temTotalAgosto}%
 S/${Math.round(totalMoraJulio).toLocaleString("es-PE")}
 </td>
 
-<td data-mora-total-kpi="31+">
-S/${Math.round(totalMoraAgosto31Mas).toLocaleString("es-PE")}
-</td>
-
-<td data-mora-total-kpi="9-30">
+<td data-mora-total-kpi="9+">
 S/${Math.round(totalMoraAgosto).toLocaleString("es-PE")}
 </td>
 
@@ -2592,340 +2231,586 @@ guardarGerencialFirebase(
 
 // ======================================================
 // ACTUALIZACIÓN AUTOMÁTICA DE MORA KPI
-// MOTOR ÚNICO - DATA GENERAL / FINANCIERO
+// FUENTE: DATA GENERAL / FINANCIERO
 // ======================================================
+
 window.addEventListener("carteraActualizadaKPI", function(){
-    console.log("🔄 RECALCULANDO MORA KPI DESDE DATA GENERAL...");
+
+    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL");
+
+    // ==================================================
+    // LEER DATA
+    // ==================================================
 
     let cartera = [];
+
     try{
-        cartera = JSON.parse(localStorage.getItem("financiero") || "[]");
+
+        cartera = JSON.parse(
+            localStorage.getItem("financiero") || "[]"
+        );
+
     }catch(error){
-        console.error("❌ Error al leer financiero:", error);
+
+        console.error("❌ ERROR LEYENDO DATA FINANCIERA:", error);
+
         return;
+
     }
 
     if(!Array.isArray(cartera) || cartera.length === 0){
-        console.warn("⚠️ DATA GENERAL VACÍA: no se actualizará el KPI de mora.");
+
+        console.warn("⚠️ DATA GENERAL VACÍA");
+
         return;
+
     }
 
-    const calculo = calcularMoraPorAsesorKPI(cartera);
-    const formato = valor => "S/ " + Math.round(valor || 0).toLocaleString("es-PE");
+    // ==================================================
+    // NORMALIZAR TEXTOS
+    // ==================================================
 
-    // Actualizar celdas por asesor
-    document.querySelectorAll("[data-mora-kpi]").forEach(td => {
-        const asesor = normalizarAsesorMoraKPI(td.dataset.asesorKpi);
-        const tramo = td.dataset.moraKpi;
-        const valor = calculo.asesores[asesor]?.[tramo] || 0;
-        td.textContent = formato(valor);
-    });
-
-    // Actualizar totales de empresa
-    document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
-        const tramo = td.dataset.moraTotalKpi;
-        td.textContent = formato(calculo.totales[tramo] || 0);
-    });
-
-    console.log("✅ KPI MORA RECALCULADO CON DATA GENERAL");
-    console.log("📥 Filas válidas procesadas:", calculo.registros);
-    console.log("📊 Asesores detectados:", Object.keys(calculo.asesores));
-    console.table(calculo.totales);
-    console.table(calculo.asesores);
-});
-
-// ======================================================
-// DETALLE DE CLIENTES MOROSOS - KPI GERENCIAL
-// SOLO MUESTRA NOMBRES Y APELLIDOS
-// ======================================================
-
-function mostrarMorososKPI(asesorSeleccionado, rango){
-
-    // ==========================================
-    // LEER DATA GENERAL
-    // ==========================================
-
-    const data = JSON.parse(
-        localStorage.getItem("financiero") || "[]"
-    );
-
-    // ==========================================
-    // NORMALIZAR
-    // ==========================================
-
-    const normalizar = valor => {
+    function normalizarTextoMora(valor){
 
         return String(valor || "")
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g,"")
-            .trim()
-            .toUpperCase();
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g,"")
+            .trim();
 
-    };
+    }
 
-    // ==========================================
-    // ESCAPAR HTML
-    // ==========================================
+    // ==================================================
+    // NORMALIZAR ASESOR
+    // ==================================================
 
-    const escaparHTML = texto => {
+    function normalizarAsesorMora(valor){
 
-        return String(texto || "")
-            .replace(/&/g,"&amp;")
-            .replace(/</g,"&lt;")
-            .replace(/>/g,"&gt;")
-            .replace(/"/g,"&quot;")
-            .replace(/'/g,"&#039;");
+        const nombre = normalizarTextoMora(valor);
 
-    };
+        if(nombre.includes("benites")){
+            return "ebenites";
+        }
 
-    // ==========================================
-    // FILTRAR CLIENTES POR ASESOR Y MORA
-    // ==========================================
+        if(nombre.includes("tleon") || nombre.includes("leon")){
+            return "tleon";
+        }
 
-    const clientes = new Set();
+        if(nombre.includes("bhuerta") || nombre.includes("huerta")){
+            return "bhuerta";
+        }
 
-    data.forEach(c => {
+        if(nombre.includes("slopez") || nombre.includes("lopez")){
+            return "slopez";
+        }
 
-        const asesor = normalizarAsesorMoraKPI(
-            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Asesor de crédito","Usuario","Asesor Crédito"])
+        return nombre;
+
+    }
+
+    // ==================================================
+    // BUSCAR CAMPO SIN IMPORTAR VARIACIONES DEL ENCABEZADO
+    // ==================================================
+
+    function obtenerCampoMora(fila, posiblesNombres){
+
+        const claves = Object.keys(fila || {});
+
+        for(const nombre of posiblesNombres){
+
+            const buscado = normalizarTextoMora(nombre);
+
+            const encontrada = claves.find(clave =>
+                normalizarTextoMora(clave) === buscado
+            );
+
+            if(encontrada !== undefined){
+
+                return fila[encontrada];
+
+            }
+
+        }
+
+        return 0;
+
+    }
+
+    // ==================================================
+    // CONVERTIR SALDO A NÚMERO
+    // ==================================================
+
+    function convertirSaldoMora(valor){
+
+        if(typeof valor === "number"){
+
+            return valor;
+
+        }
+
+        return Number(
+            String(valor || "0")
+                .replace(/S\/?/gi,"")
+                .replace(/,/g,"")
+                .replace(/\s/g,"")
+                .trim()
+        ) || 0;
+
+    }
+
+    // ==================================================
+    // CONVERTIR DÍAS DE ATRASO
+    // ==================================================
+
+    function convertirDiasMora(valor){
+
+        if(typeof valor === "number"){
+
+            return valor;
+
+        }
+
+        return Number(
+            String(valor || "0")
+                .replace(/[^\d.-]/g,"")
+                .trim()
+        ) || 0;
+
+    }
+
+    // ==================================================
+    // INICIALIZAR TOTALES
+    // ==================================================
+
+    const moraPorAsesor = {};
+
+    let total31Mas = 0;
+     let total9Mas = 0;
+    let total1a8 = 0;
+
+    let registrosProcesados = 0;
+
+    // ==================================================
+    // RECORRER TODA LA DATA GENERAL
+    // ==================================================
+
+    cartera.forEach(c => {
+
+        // ASESOR
+        const asesor = normalizarAsesorMora(
+            obtenerCampoMora(c,[
+                "Asesor(a)",
+                "Asesor",
+                "Asesor de crédito",
+                "Usuario",
+                "Asesor Crédito"
+            ])
         );
 
-        const atraso = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"])
+        // DÍAS DE MORA
+        const atraso = convertirDiasMora(
+            obtenerCampoMora(c,[
+                "Dias de retraso",
+                "Días de retraso",
+                "Dias atraso",
+                "Días atraso",
+                "Dias de mora",
+                "Días de mora",
+                "Atraso"
+            ])
         );
 
-        // ======================================
-        // VALIDAR ASESOR
-        // ======================================
+        // SALDO CAPITAL
+        const saldo = convertirSaldoMora(
+            obtenerCampoMora(c,[
+                "Saldo Capital",
+                "MN Deuda Directa Vigente",
+                "Deuda Directa Vigente",
+                "Saldo Capital Vigente"
+            ])
+        );
 
-        if(
-            asesor !== normalizarAsesorMoraKPI(asesorSeleccionado)
-        ){
+        if(!asesor || saldo <= 0){
+
             return;
+
         }
 
-        // ======================================
-        // VALIDAR RANGO DE MORA
-        // ======================================
+        registrosProcesados++;
 
-        let perteneceRango = false;
+        // INICIALIZAR ASESOR
+        if(!moraPorAsesor[asesor]){
 
-        if(rango === "31+"){
-            perteneceRango = atraso >= 31;
+            moraPorAsesor[asesor] = {
+
+                "31+": 0,
+               "9+": 0,
+                "1-8": 0
+
+            };
+
         }
 
-       if(rango === "9-30"){
-    perteneceRango = atraso >= 9 && atraso <= 30;
+        // ==================================================
+        // MORA 31 DÍAS A MÁS
+        // ==================================================
+
+        if(atraso >= 31){
+
+            moraPorAsesor[asesor]["31+"] += saldo;
+
+            total31Mas += saldo;
+
+        }
+
+        // MORA DE 9 DÍAS A MÁS
+if(atraso >= 9){
+
+    moraPorAsesor[asesor]["9+"] += saldo;
+
+    total9Mas += saldo;
+
 }
 
-        if(rango === "1-8"){
-            perteneceRango =
-                atraso >= 1 && atraso <= 8;
-        }
+        // ==================================================
+        // MORA DE 1 A 8 DÍAS
+        // ==================================================
 
-        if(!perteneceRango){
-            return;
-        }
+        if(atraso >= 1 && atraso <= 8){
 
-        // ======================================
-        // OBTENER NOMBRE DEL CLIENTE
-        // ======================================
+            moraPorAsesor[asesor]["1-8"] += saldo;
 
-       const nombre = [
-    c["Apellido Paterno"] || "",
-    c["Apellido Materno"] || "",
-    c["Nombre"] || ""
-]
-.map(valor => String(valor).trim())
-.filter(Boolean)
-.join(" ")
-.trim();
+            total1a8 += saldo;
 
-        if(nombre){
-            clientes.add(nombre);
         }
 
     });
 
-    // ==========================================
-    // ORDENAR ALFABÉTICAMENTE
-    // ==========================================
+    // ==================================================
+    // FORMATO DE MONEDA
+    // ==================================================
 
-    const lista = [...clientes].sort(
-        (a,b) => a.localeCompare(b,"es")
-    );
+    function formatoMoraKPI(valor){
 
-    // ==========================================
-    // TITULO SEGÚN RANGO
-    // ==========================================
+        return "S/" +
+            Math.round(valor).toLocaleString("es-PE");
 
-    let tituloRango = "";
-
-    if(rango === "31+"){
-        tituloRango = "31 DÍAS A MÁS";
     }
 
-   if(rango === "9+"){
-    tituloRango = "9 DÍAS A MÁS";
+    // ==================================================
+    // ACTUALIZAR MORA POR ASESOR
+    // ==================================================
+
+    document.querySelectorAll("[data-mora-kpi]").forEach(td => {
+
+        const tramo = td.dataset.moraKpi;
+
+        const asesor = normalizarAsesorMora(
+            td.dataset.asesorKpi
+        );
+
+        const monto =
+            moraPorAsesor[asesor]?.[tramo] || 0;
+
+        td.textContent = formatoMoraKPI(monto);
+
+    });
+
+    // ==================================================
+    // ACTUALIZAR TOTAL EMPRESA
+    // ==================================================
+
+    document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
+
+        const tramo = td.dataset.moraTotalKpi;
+
+        let monto = 0;
+
+        if(tramo === "31+"){
+
+            monto = total31Mas;
+
+        }
+
+       if(tramo === "9+"){
+
+    monto = total9Mas;
+
+}
+        if(tramo === "1-8"){
+
+            monto = total1a8;
+
+        }
+
+        td.textContent = formatoMoraKPI(monto);
+
+    });
+
+    // ==================================================
+    // VERIFICACIÓN EN CONSOLA
+    // ==================================================
+
+    console.log("======================================");
+
+    console.log("✅ MORA KPI ACTUALIZADA");
+
+    console.log("📂 Registros procesados:", registrosProcesados);
+
+    console.log("👥 Asesores:", Object.keys(moraPorAsesor));
+
+    console.log("🔴 MORA 31+: S/", total31Mas);
+
+   console.log("🟠 MORA 9+: S/", total9Mas);
+
+    console.log("🟡 MORA 1-8: S/", total1a8);
+
+    console.log("📊 MORA POR ASESOR:", moraPorAsesor);
+
+    console.log("======================================");
+
+});
+
+// ======================================================
+// MODAL CLIENTES MOROSOS KPI - MEJORADO
+// FILTRA SEGUN LA DATA GENERAL VIGENTE (localStorage.financiero)
+// 9+ = DESDE 9 DIAS HASTA INFINITO; 1-8 = SOLO 1 A 8
+// REEMPLAZAR LA FUNCION mostrarMorososKPI Y EL LISTENER
+// DE REFRESCO DEL MODAL, SI EXISTE, POR ESTE BLOQUE.
+// REQUIERE LOS HELPERS EXISTENTES:
+// normalizarAsesorMoraKPI, buscarCampoMoraKPI,
+// convertirNumeroMoraKPI
+// ======================================================
+
+// ======================================================
+// MODAL CLIENTES MOROSOS — DATA GENERAL VIGENTE
+// Fuente prioritaria: archivo Excel seleccionado; fallback localStorage.financiero
+// Filtros: asesor actual + 9+ o 1-8 días
+// ======================================================
+
+function normalizarAsesorModalKPI(valor){
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
 }
 
-    if(rango === "1-8"){
-        tituloRango = "1 A 8 DÍAS";
+function normalizarCampoModalKPI(valor){
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+}
+
+function campoModalKPI(fila, nombres){
+    if(!fila || typeof fila !== "object") return "";
+    const claves = Object.keys(fila);
+    for(const nombre of nombres){
+        const buscado = normalizarCampoModalKPI(nombre);
+        const clave = claves.find(k => normalizarCampoModalKPI(k) === buscado);
+        if(clave !== undefined) return fila[clave];
+    }
+    return "";
+}
+
+function numeroModalKPI(valor){
+    if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+    let s = String(valor ?? "").trim().replace(/S\/?/gi,"").replace(/\s/g,"");
+    if(s.includes(",") && s.includes(".")) s = s.replace(/,/g,"");
+    else if(s.includes(",")) s = s.replace(/\./g,"").replace(/,/g,".");
+    s = s.replace(/[^0-9.\-]/g,"");
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+}
+
+window.kpiMorososModalState = window.kpiMorososModalState || {
+    asesor:"",
+    rango:"9+",
+    busqueda:"",
+    fuente:"",
+    actualizado:""
+};
+
+// Leer Excel actualmente seleccionado y volver a guardar la Data General.
+// Si no hay archivo seleccionado, se utiliza la cartera guardada.
+async function obtenerDataActualModalKPI(){
+    const input = document.getElementById("excelFinanciero");
+    const archivo = input && input.files && input.files[0];
+
+    if(archivo && window.XLSX){
+        try{
+            const buffer = await archivo.arrayBuffer();
+            const wb = XLSX.read(new Uint8Array(buffer), {type:"array"});
+            const hoja = wb.Sheets[wb.SheetNames[0]];
+            const matriz = XLSX.utils.sheet_to_json(hoja,{header:1,defval:""});
+            let filaHeader = -1;
+
+            for(let i=0;i<matriz.length;i++){
+                const fila = matriz[i] || [];
+                const normalizados = fila.map(normalizarCampoModalKPI);
+                if(normalizados.includes("fechadesembolso") &&
+                   normalizados.includes("asesora") &&
+                   normalizados.includes("diasderetraso")){
+                    filaHeader = i;
+                    break;
+                }
+            }
+
+            if(filaHeader >= 0){
+                const json = XLSX.utils.sheet_to_json(hoja,{range:filaHeader,defval:""});
+                if(json.length){
+                    localStorage.setItem("financiero",JSON.stringify(json));
+                    localStorage.setItem("nombreFinanciero",archivo.name);
+                    localStorage.setItem("fechaFinanciero",new Date().toLocaleString());
+                    window.kpiMorososModalState.fuente = archivo.name;
+                    window.kpiMorososModalState.actualizado = new Date().toLocaleString();
+                    return json;
+                }
+            }
+            console.warn("Modal morosos: no se detectó encabezado correcto en Excel seleccionado.");
+        }catch(error){
+            console.error("Modal morosos: error leyendo Excel seleccionado.",error);
+        }
     }
 
-    // ==========================================
-    // CREAR VENTANA
-    // ==========================================
-
-    let modal = document.getElementById(
-        "modalMorososKPI"
-    );
-
-    if(!modal){
-
-        modal = document.createElement("div");
-
-        modal.id = "modalMorososKPI";
-
-        modal.style.cssText = `
-            position:fixed;
-            inset:0;
-            z-index:99999;
-            background:rgba(0,0,0,.55);
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            padding:12px;
-        `;
-
-        document.body.appendChild(modal);
-
+    try{
+        const guardado = JSON.parse(localStorage.getItem("financiero") || "[]");
+        if(Array.isArray(guardado)){
+            window.kpiMorososModalState.fuente =
+                localStorage.getItem("nombreFinanciero") || "Data General guardada";
+            window.kpiMorososModalState.actualizado =
+                localStorage.getItem("fechaFinanciero") || "";
+            return guardado;
+        }
+    }catch(error){
+        console.error("Modal morosos: error leyendo localStorage.financiero",error);
     }
-
-    // ==========================================
-    // LISTADO DE NOMBRES
-    // ==========================================
-
-    const listado = lista.length
-
-        ? lista.map((nombre,i) => `
-            <div style="
-                padding:8px 12px;
-border-bottom:1px solid #E5E7EB;
-font-size:15px;
-font-weight:600;
-color:#1F2937;
-line-height:1.3;
-            ">
-                ${i+1}. ${escaparHTML(nombre)}
-            </div>
-        `).join("")
-
-        : `
-            <div style="
-                padding:20px;
-                text-align:center;
-                color:#64748B;
-            ">
-                No se encontraron clientes en este rango.
-            </div>
-        `;
-
-    // ==========================================
-// CONTENIDO DEL MODAL - DISEÑO COMPACTO
-// ==========================================
-
-modal.innerHTML = `
-
-    <div style="
-        width:100%;
-        max-width:520px;
-        max-height:72vh;
-        background:white;
-        border-radius:12px;
-        overflow:hidden;
-        box-shadow:0 12px 35px rgba(0,0,0,.25);
-        display:flex;
-        flex-direction:column;
-    ">
-
-        <!-- ENCABEZADO -->
-        <div style="
-            background:#153F63;
-            color:white;
-            padding:12px 16px;
-        ">
-
-            <div style="
-                font-size:16px;
-                font-weight:800;
-            ">
-                📋 CLIENTES MOROSOS
-            </div>
-
-            <div style="
-                font-size:12px;
-                margin-top:4px;
-                opacity:.9;
-            ">
-                ${escaparHTML(asesorSeleccionado)}
-                · ${tituloRango}
-            </div>
-
-        </div>
-
-        <!-- LISTADO -->
-        <div style="
-            overflow-y:auto;
-            flex:1;
-            min-height:0;
-        ">
-
-            ${listado}
-
-        </div>
-
-        <!-- PIE -->
-        <div style="
-            padding:9px 12px;
-            background:#F1F5F9;
-            display:flex;
-            justify-content:space-between;
-            align-items:center;
-            gap:10px;
-        ">
-
-            <strong style="
-                font-size:14px;
-                color:#1E293B;
-            ">
-                CLIENTES: ${lista.length}
-            </strong>
-
-            <button
-                onclick="document.getElementById('modalMorososKPI').remove()"
-                style="
-                    background:#153F63;
-                    color:white;
-                    border:none;
-                    padding:8px 20px;
-                    border-radius:7px;
-                    font-size:14px;
-                    font-weight:bold;
-                    cursor:pointer;
-                "
-            >
-                CERRAR
-            </button>
-
-        </div>
-
-    </div>
-
-`;
-
+    return [];
 }
 // ======================================================
+// FIX DEFINITIVO MODAL CLIENTES MOROSOS
+// FUENTE: Data General YA CARGADA en localStorage.financiero
+// NO vuelve a abrir ni leer el Excel (evita quedarse en "Leyendo...")
+// 9+ incluye 9, 10, 30, 31, 60, 90 y cualquier atraso superior.
+// Reemplazar el bloque del modal morosos por este módulo.
+// ======================================================
+
+(function(){
+  const normalizar = v => String(v ?? "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .trim().toUpperCase().replace(/\s+/g," ");
+
+  function campo(fila, nombres){
+    if(!fila || typeof fila !== "object") return "";
+    const claves = Object.keys(fila);
+    for(const n of nombres){
+      const objetivo = normalizar(n);
+      const k = claves.find(x => normalizar(x) === objetivo);
+      if(k !== undefined) return fila[k];
+    }
+    return "";
+  }
+
+  function numero(v){
+    if(typeof v === "number") return Number.isFinite(v) ? v : 0;
+    let s = String(v ?? "").trim().replace(/S\/?/gi,"").replace(/\s/g,"");
+    if(s.includes(",") && s.includes(".")) s=s.replace(/,/g,"");
+    else if(s.includes(",")) s=s.replace(/,/g,".");
+    s=s.replace(/[^0-9.-]/g,"");
+    const n=Number(s); return Number.isFinite(n)?n:0;
+  }
+
+  function asesorFila(f){
+    return normalizar(campo(f,["Asesor(a)","Asesor","Asesor de crédito","Asesor de Credito","Usuario","Asesor Crédito","Asesor asignado","Responsable","Cobrador"]));
+  }
+
+  function asesorMatch(a,b){
+    const aa=normalizar(a), bb=normalizar(b);
+    if(!aa || !bb) return false;
+    return aa===bb || aa.replace(/[^A-Z0-9]/g,"")===bb.replace(/[^A-Z0-9]/g,"");
+  }
+
+  function obtenerDataActual(){
+    try{
+      const raw=localStorage.getItem("financiero");
+      const d=raw ? JSON.parse(raw) : [];
+      return Array.isArray(d) ? d : [];
+    }catch(e){
+      console.error("Modal morosos: error leyendo localStorage.financiero",e);
+      return [];
+    }
+  }
+
+  window.kpiMorososModalState = window.kpiMorososModalState || {asesor:"",rango:"9+",busqueda:""};
+
+  window.mostrarMorososKPI = function(asesorSeleccionado,rango){
+    const st=window.kpiMorososModalState;
+    st.asesor=String(asesorSeleccionado ?? st.asesor ?? "");
+    st.rango=String(rango ?? st.rango ?? "9+");
+    st.busqueda="";
+
+    // LEER EN EL MOMENTO DE ABRIR: data recien cargada por el módulo Data General
+    const data=obtenerDataActual();
+    const asesorNorm=normalizar(st.asesor);
+    const filtrados=data.filter(f=>{
+      if(!asesorMatch(asesorFila(f),asesorNorm)) return false;
+      const dias=numero(campo(f,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora","Atraso"]));
+      return st.rango==="9+" ? dias>=9 : st.rango==="1-8" ? dias>=1 && dias<=8 : false;
+    });
+
+    const nombreCliente=f=>{
+      const ap=campo(f,["Apellido Paterno","Apellidos paterno","Paterno"]);
+      const am=campo(f,["Apellido Materno","Apellidos materno","Materno"]);
+      const no=campo(f,["Nombre","Nombres","Nombre Cliente"]);
+      const completo=[ap,am,no].map(x=>String(x||"").trim()).filter(Boolean).join(" ").replace(/\s+/g," ");
+      return completo || String(campo(f,["Cliente","Nombre completo","Nombres y apellidos"])||"").trim();
+    };
+
+    const mapa=new Map();
+    filtrados.forEach(f=>{
+      const n=nombreCliente(f); if(!n) return;
+      const key=normalizar(n); if(!mapa.has(key)) mapa.set(key,n);
+    });
+    const nombres=[...mapa.values()].sort((a,b)=>a.localeCompare(b,"es"));
+
+    let modal=document.getElementById("modalMorososKPI");
+    if(!modal){modal=document.createElement("div");modal.id="modalMorososKPI";document.body.appendChild(modal);}
+    modal.style.cssText="position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:10px;";
+
+    const esc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#039;");
+    const titulo=st.rango==="9+"?"9 DÍAS A MÁS":"1 A 8 DÍAS";
+
+    function render(busqueda=""){
+      st.busqueda=busqueda;
+      const q=normalizar(busqueda);
+      const lista=nombres.filter(n=>!q||normalizar(n).includes(q));
+      modal.innerHTML=`<div style="width:100%;max-width:680px;height:min(88vh,820px);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 15px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;">
+        <header style="background:#153F63;color:#fff;padding:14px 18px;flex-shrink:0"><div style="font-size:19px;font-weight:800">📋 CLIENTES MOROSOS</div><div style="margin-top:5px;font-size:14px">${esc(st.asesor)} · ${titulo}</div><div style="font-size:11px;margin-top:4px;opacity:.85">Fuente: Data General cargada en el sistema · ${data.length} registros de cartera</div></header>
+        <div style="padding:10px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;flex-shrink:0"><input id="buscarClienteMorosoKPI" type="search" placeholder="🔎 Buscar cliente..." value="${esc(busqueda)}" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #CBD5E1;border-radius:8px;font-size:15px"></div>
+        <div id="listaClientesMorososKPI" style="overflow:auto;flex:1;min-height:0">${lista.length?lista.map((n,i)=>`<div style="padding:11px 14px;border-bottom:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#1F2937">${i+1}. ${esc(n)}</div>`).join(""):`<div style="padding:28px;text-align:center;color:#64748B">No hay clientes para este asesor y rango en la Data General cargada.</div>`}</div>
+        <footer style="padding:10px 12px;background:#F1F5F9;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0"><div style="font-size:13px;font-weight:700">CLIENTES: ${lista.length}<div style="font-size:11px;color:#64748B;font-weight:400">Operaciones filtradas: ${filtrados.length} · Clientes únicos: ${nombres.length}</div></div><button id="cerrarModalMorososKPI" style="background:#153F63;color:white;border:0;padding:11px 25px;border-radius:7px;font-weight:bold;cursor:pointer">CERRAR</button></footer></div>`;
+      const inp=document.getElementById("buscarClienteMorosoKPI");
+      if(inp) inp.oninput=()=>render(inp.value);
+      const close=document.getElementById("cerrarModalMorososKPI"); if(close) close.onclick=()=>modal.remove();
+    }
+    render();
+    modal.onclick=e=>{if(e.target===modal)modal.remove();};
+  };
+
+  // Actualizar si el sistema avisa que se ha cargado una nueva Data General.
+  if(!window.__modalMorososDGListener){
+    window.__modalMorososDGListener=true;
+    window.addEventListener("carteraActualizadaKPI",()=>{
+      const modal=document.getElementById("modalMorososKPI"),st=window.kpiMorososModalState;
+      if(modal&&st&&st.asesor&&st.rango) window.mostrarMorososKPI(st.asesor,st.rango);
+    });
+  }
+    
+})();
+
 // KPI DE COBRANZA - SLOPEZ
 // SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS
 // ======================================================
@@ -3049,15 +2934,15 @@ const OPERACIONES_INICIALES =
 
     const cartera = data.filter(c => {
 
-        const usuario = normalizarAsesorMoraKPI(
-            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Usuario"])
+        const usuario = normalizar(
+            c["Asesor(a)"]
         );
 
-        const atraso = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora"])
+        const atraso = numero(
+            c["Dias de retraso"]
         );
 
-        return usuario === normalizarAsesorMoraKPI(USUARIO_COBRANZA)
+        return usuario === USUARIO_COBRANZA
             && atraso >= 31;
 
     });
@@ -3069,9 +2954,7 @@ const OPERACIONES_INICIALES =
 let saldoActual = 0;
 
 cartera.forEach(c => {
-    saldoActual += convertirNumeroMoraKPI(
-        buscarCampoMoraKPI(c,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
-    );
+    saldoActual += numero(c["Saldo Capital"]);
 });
 
     // ==================================================
@@ -3082,7 +2965,7 @@ cartera.forEach(c => {
     cartera.forEach(c => {
 
         const prestamo = String(
-            buscarCampoMoraKPI(c,["Prestamo","Préstamo","N° Prestamo","Número de préstamo","Cod Operacion","Código Operación"]) || ""
+            c["Prestamo"] || ""
         ).trim();
 
         if(prestamo){
@@ -3702,15 +3585,15 @@ function generarKpiReduccionMora31(){
 
     const cartera = data.filter(c => {
 
-        const usuario = normalizarAsesorMoraKPI(
-            buscarCampoMoraKPI(c,["Asesor(a)","Asesor","Usuario"])
+        const usuario = normalizar(
+            c["Asesor(a)"]
         );
 
-        const atraso = convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(c,["Dias de retraso","Días de retraso","Dias atraso","Días atraso","Dias de mora","Días de mora"])
+        const atraso = numero(
+            c["Dias de retraso"]
         );
 
-        return usuario === normalizarAsesorMoraKPI(USUARIO)
+        return usuario === USUARIO
             && atraso >= 31;
 
     });
@@ -3723,8 +3606,8 @@ function generarKpiReduccionMora31(){
 
     cartera.forEach(c => {
 
-        saldoActual += convertirNumeroMoraKPI(
-            buscarCampoMoraKPI(c,["Saldo Capital","MN Deuda Directa Vigente","Deuda Directa Vigente","Saldo Capital Vigente"])
+        saldoActual += numero(
+            c["Saldo Capital"]
         );
 
     });

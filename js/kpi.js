@@ -2917,11 +2917,6 @@ if(atraso >= 9){
 
 })();
 
-
-// KPI DE COBRANZA - SLOPEZ
-// SOLO CARTERA CON 31 DÍAS DE ATRASO A MÁS
-// ======================================================
-
 function generarKpiCobranza(){
 
     // ==========================================
@@ -2943,17 +2938,26 @@ const metaUsuario = metasCobranza.find(m =>
 
 // METAS
 const META_REDUCCION_SALDO =
-    Number(metaUsuario?.["Meta Reduccion Saldo"]) || 3000;
+    Number(metaUsuario?.["Meta Reduccion Saldo"] ?? 0);
 
 const META_REDUCCION_OPERACIONES =
-    Number(metaUsuario?.["Meta Reduccion Operaciones"]) || 5;
+    Number(metaUsuario?.["Meta Reduccion Operaciones"] ?? 0);
 
-// BASE INICIAL
+// BASE INICIAL: noviembre (valores importados desde METAS.COBRANZAS)
 const SALDO_INICIAL =
-    Number(metaUsuario?.["Saldo Inicial"]) || 88245;
+    Number(metaUsuario?.["Saldo Inicial"] ?? 0);
 
-const OPERACIONES_INICIALES =
-    Number(metaUsuario?.["Operaciones Iniciales"]) || 70;
+const CLIENTES_INICIALES =
+    Number(metaUsuario?.["Operaciones Iniciales"] ?? 0);
+
+// Validar que las metas y la base provengan del Excel cargado.
+const metasValidas = Boolean(
+    metaUsuario &&
+    META_REDUCCION_SALDO > 0 &&
+    META_REDUCCION_OPERACIONES > 0 &&
+    SALDO_INICIAL > 0 &&
+    CLIENTES_INICIALES > 0
+);
     
 
     // ==================================================
@@ -3035,6 +3039,21 @@ const OPERACIONES_INICIALES =
 
 
     // ==================================================
+    // VALIDAR METAS IMPORTADAS
+    // ==================================================
+    if(!metasValidas){
+        return `
+        <div style="margin-top:12px;padding:12px;border:1px solid #F59E0B;
+                    border-radius:10px;background:#FFFBEB;color:#92400E;">
+            <b>⚠️ KPI DE COBRANZA: FALTAN METAS VÁLIDAS</b>
+            <div style="margin-top:4px;font-size:12px;">
+                Importe el Excel METAS.COBRANZAS con la base de noviembre
+                antes de calcular la reducción.
+            </div>
+        </div>`;
+    }
+
+    // ==================================================
     // FILTRAR CARTERA SLOPEZ
     // 31 DÍAS A MÁS
     // ==================================================
@@ -3065,26 +3084,25 @@ cartera.forEach(c => {
 });
 
     // ==================================================
-    // CONTAR OPERACIONES ÚNICAS
+    // CONTAR CLIENTES ÚNICOS (BASE NOVIEMBRE = CLIENTES)
+    // Se prioriza DNI y se usa Cod Cliente como respaldo.
+    // No comparar clientes iniciales contra préstamos actuales.
     // ==================================================
 
-    const operacionesUnicas = new Set();
+    const clientesUnicos = new Set();
+
     cartera.forEach(c => {
+        const dni = String(c["DNI"] ?? "").trim();
+        const codigo = String(c["Cod Cliente"] ?? "").trim();
+        const clave = dni || codigo;
 
-        const prestamo = String(
-            c["Prestamo"] || ""
-        ).trim();
-
-        if(prestamo){
-
-            operacionesUnicas.add(prestamo);
-
+        if(clave){
+            clientesUnicos.add(clave);
         }
-
     });
 
-    const operacionesActuales =
-        operacionesUnicas.size;
+    const clientesActuales = clientesUnicos.size;
+
     // ==================================================
     // CALCULAR REDUCCIÓN
     // ==================================================
@@ -3092,8 +3110,8 @@ cartera.forEach(c => {
     const reduccionSaldo =
         SALDO_INICIAL - saldoActual;
 
-    const reduccionOperaciones =
-        OPERACIONES_INICIALES - operacionesActuales;
+    const reduccionClientes =
+        CLIENTES_INICIALES - clientesActuales;
 
 
     // ==================================================
@@ -3118,7 +3136,7 @@ cartera.forEach(c => {
 
         ? Math.max(
             0,
-            (reduccionOperaciones /
+            (reduccionClientes /
             META_REDUCCION_OPERACIONES) * 100
         )
 
@@ -3481,7 +3499,7 @@ return `
         </div>
 
 
-        <!-- META OPERACIONES -->
+        <!-- META REDUCCIÓN CLIENTES -->
 
         <div class="cob-card" style="
             background:#F5F3FF;
@@ -3489,7 +3507,7 @@ return `
         ">
 
             <div class="cob-label">
-                🎯 Meta reducción operaciones
+                🎯 Meta reducción clientes
             </div>
 
             <div class="cob-value" style="
@@ -3501,7 +3519,7 @@ return `
         </div>
 
 
-        <!-- REDUCCIÓN OPERACIONES -->
+        <!-- REDUCCIÓN CLIENTES -->
 
         <div class="cob-card" style="
             background:#F0FDF4;
@@ -3509,19 +3527,19 @@ return `
         ">
 
             <div class="cob-label">
-                ✅ Reducción operaciones
+                ✅ Reducción clientes
             </div>
 
             <div class="cob-value" style="
                 color:${colorOperaciones};
             ">
-                ${reduccionOperaciones}
+                ${reduccionClientes}
             </div>
 
         </div>
 
 
-        <!-- OPERACIONES ACTUALES -->
+        <!-- CLIENTES ACTUALES -->
 
         <div class="cob-card" style="
             background:#FEF2F2;
@@ -3529,13 +3547,13 @@ return `
         ">
 
             <div class="cob-label">
-                📋 Operaciones actuales
+                📋 Clientes actuales
             </div>
 
             <div class="cob-value" style="
                 color:#B91C1C;
             ">
-                ${operacionesActuales}
+                ${clientesActuales}
             </div>
 
         </div>
@@ -3579,7 +3597,7 @@ return `
         <div class="cob-progreso-titulo">
 
             <span>
-                🎯 Cumplimiento reducción operaciones
+                🎯 Cumplimiento reducción clientes
             </span>
 
             <span style="color:${colorOperaciones}">
@@ -3604,7 +3622,7 @@ return `
 
     <div class="cob-base">
 
-        <b>📌 Base inicial de octubre</b>
+        <b>📌 Base inicial de noviembre</b>
 
         <br>
 
@@ -3613,8 +3631,8 @@ return `
 
         <br>
 
-        Operaciones iniciales:
-        ${OPERACIONES_INICIALES}
+        Clientes iniciales:
+        ${CLIENTES_INICIALES}
 
         <br><br>
 

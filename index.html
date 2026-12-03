@@ -3720,7 +3720,83 @@ getDoc
     }
 
 }
-    
+
+
+CREDICOMPANY - AJUSTE DE TARJETAS DEL MENU PRINCIPAL
+====================================================
+
+CAMBIO LOCALIZADO: SOLO REDUCE EL TAMANO DE LAS TARJETAS DEL MENU EN CELULARES.
+No modifica funciones JavaScript, Firebase, permisos, módulos ni el diseño de escritorio.
+
+PASO 1. INSERTAR EL CSS
+----------------------
+En index.html, busca la etiqueta </style> FINAL que está dentro del <head>.
+Justo ANTES de esa etiqueta </style>, pega este bloque:
+
+/* ==================================================
+   CREDICOMPANY - TARJETAS MENU PRINCIPAL COMPACTAS
+   Solo celular; escritorio permanece sin cambios.
+================================================== */
+@media screen and (max-width: 768px) {
+    #dashboard > .grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        padding: 8px !important;
+        box-sizing: border-box !important;
+    }
+
+    #dashboard > .grid > .box {
+        min-width: 0 !important;
+        min-height: 0 !important;
+        height: 84px !important;
+        padding: 7px 5px !important;
+        margin: 0 !important;
+        gap: 4px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+        text-align: center !important;
+    }
+
+    #dashboard > .grid > .box > div:first-child {
+        min-height: 22px !important;
+        margin: 0 !important;
+        font-size: 21px !important;
+        line-height: 1 !important;
+    }
+
+    #dashboard > .grid > .box > div:last-child {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 11px !important;
+        line-height: 1.15 !important;
+        font-weight: 600 !important;
+        text-align: center !important;
+        overflow-wrap: break-word !important;
+    }
+}
+
+@media screen and (max-width: 380px) {
+    #dashboard > .grid {
+        gap: 6px !important;
+        padding: 6px !important;
+    }
+
+    #dashboard > .grid > .box {
+        height: 80px !important;
+        padding: 6px 4px !important;
+    }
+
+    #dashboard > .grid > .box > div:last-child {
+        font-size: 10px !important;
+    }
+}
+   
 </style>
   
 </head>

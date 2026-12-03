@@ -5998,17 +5998,12 @@ document.getElementById(
     font-weight: 800;
 }
 
-/* =====================================
-   CONTROL DEFINITIVO DE FOTOS
-   CUADRO DE DESEMBOLSOS
-===================================== */
-
 #cuadroDesembolsosAsesor .bono-avatar {
-    width: 38px !important;
-    height: 38px !important;
-    min-width: 38px !important;
-    max-width: 38px !important;
-    flex: 0 0 38px !important;
+    width: 50px !important;
+    height: 50px !important;
+    min-width: 50px !important;
+    max-width: 50px !important;
+    flex: 0 0 50px !important;
     border-radius: 50% !important;
     overflow: hidden !important;
     display: flex !important;
@@ -6017,23 +6012,22 @@ document.getElementById(
 }
 
 #cuadroDesembolsosAsesor .bono-avatar img {
-    width: 38px !important;
-    height: 38px !important;
-    min-width: 38px !important;
-    max-width: 38px !important;
-    min-height: 38px !important;
-    max-height: 38px !important;
+    width: 50px !important;
+    height: 50px !important;
+    min-width: 50px !important;
+    max-width: 50px !important;
+    min-height: 50px !important;
+    max-height: 50px !important;
     object-fit: cover !important;
     object-position: center !important;
     border-radius: 50% !important;
     display: block !important;
-    flex: 0 0 38px !important;
+    flex: 0 0 50px !important;
 }
 
-/* EVITA QUE CUALQUIER IMAGEN SE EXPANDA */
 #cuadroDesembolsosAsesor img {
-    max-width: 38px !important;
-    max-height: 38px !important;
+    max-width: 50px !important;
+    max-height: 50px !important;
 }
 
 .bono-info {
@@ -6081,21 +6075,22 @@ document.getElementById(
         gap: 5px;
     }
 
-    #cuadroDesembolsosAsesor .bono-avatar {
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    max-width: 34px !important;
-    flex: 0 0 34px !important;
+    
+#cuadroDesembolsosAsesor .bono-avatar {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    flex: 0 0 44px !important;
 }
 
 #cuadroDesembolsosAsesor .bono-avatar img {
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    max-width: 34px !important;
-    min-height: 34px !important;
-    max-height: 34px !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
 }
 
     .bono-nombre {

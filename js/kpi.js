@@ -1374,6 +1374,143 @@ resumen += generarTarjetasAsesores(json);
 
 }
 
+
+/* ==========================================
+   CREDICOMPANY - KPI GERENCIAL COMPACTO
+   LAPTOP Y CELULAR
+========================================== */
+
+/* CONTENEDOR GENERAL */
+#kpiResumen .kpi-resumen-gerencial {
+    margin-bottom: 8px !important;
+}
+
+/* ENCABEZADO */
+#kpiResumen .kpi-resumen-encabezado {
+    margin-bottom: 9px !important;
+}
+
+#kpiResumen .kpi-resumen-encabezado div:first-child {
+    font-size: 21px !important;
+    line-height: 1.15 !important;
+}
+
+#kpiResumen .kpi-resumen-encabezado div:last-child {
+    font-size: 11px !important;
+    margin-top: 3px !important;
+}
+
+/* DISTRIBUCIÓN DE TARJETAS */
+#kpiResumen .kpi-resumen-grid {
+    gap: 7px !important;
+}
+
+/* TARJETAS */
+#kpiResumen .kpi-resumen-card {
+    padding: 9px 7px !important;
+    border-radius: 9px !important;
+    box-shadow: 0 2px 5px rgba(18,63,99,.05) !important;
+}
+
+/* ICONOS */
+#kpiResumen .kpi-resumen-card div:first-child {
+    font-size: 19px !important;
+}
+
+/* NOMBRES */
+#kpiResumen .kpi-resumen-card div:nth-child(2) {
+    font-size: 10px !important;
+    margin-top: 2px !important;
+}
+
+/* VALORES */
+#kpiResumen .kpi-resumen-card div:nth-child(3) {
+    font-size: 21px !important;
+    line-height: 1.1 !important;
+    margin-top: 3px !important;
+}
+
+/* META Y ESTADOS */
+#kpiResumen .kpi-resumen-card div:nth-child(4) {
+    font-size: 10px !important;
+    margin-top: 2px !important;
+}
+
+/* BARRA DE AVANCE */
+#kpiResumen .kpi-resumen-gerencial > div:last-child {
+    margin-top: 8px !important;
+    padding: 8px !important;
+    border-radius: 9px !important;
+}
+
+#kpiResumen .kpi-resumen-gerencial > div:last-child > div:first-child {
+    font-size: 10px !important;
+    margin-bottom: 5px !important;
+}
+
+#kpiResumen .kpi-resumen-gerencial > div:last-child > div:nth-child(2) {
+    height: 7px !important;
+}
+
+#kpiResumen .kpi-resumen-gerencial > div:last-child > div:last-child {
+    font-size: 10px !important;
+    margin-top: 4px !important;
+}
+
+/* CELULAR */
+@media screen and (max-width: 600px) {
+
+    #kpiResumen .kpi-resumen-encabezado {
+        margin-bottom: 7px !important;
+    }
+
+    #kpiResumen .kpi-resumen-encabezado div:first-child {
+        font-size: 16px !important;
+    }
+
+    #kpiResumen .kpi-resumen-encabezado div:last-child {
+        font-size: 9px !important;
+    }
+
+    #kpiResumen .kpi-resumen-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+    }
+
+    #kpiResumen .kpi-resumen-card {
+        padding: 6px 4px !important;
+        border-radius: 7px !important;
+        border-top-width: 3px !important;
+    }
+
+    #kpiResumen .kpi-resumen-card div:first-child {
+        font-size: 16px !important;
+    }
+
+    #kpiResumen .kpi-resumen-card div:nth-child(2) {
+        font-size: 8px !important;
+    }
+
+    #kpiResumen .kpi-resumen-card div:nth-child(3) {
+        font-size: 16px !important;
+        line-height: 1.1 !important;
+    }
+
+    #kpiResumen .kpi-resumen-card div:nth-child(4) {
+        font-size: 8px !important;
+    }
+
+    #kpiResumen .kpi-resumen-gerencial > div:last-child {
+        margin-top: 6px !important;
+        padding: 7px !important;
+    }
+
+    #kpiResumen .kpi-resumen-gerencial > div:last-child > div:first-child,
+    #kpiResumen .kpi-resumen-gerencial > div:last-child > div:last-child {
+        font-size: 8px !important;
+    }
+}
+
 </style>
 
 <div class="card kpi-asesor-card">

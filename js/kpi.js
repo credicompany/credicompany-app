@@ -2936,739 +2936,429 @@ if(atraso >= 9){
 
 })();
 
+
+// ======================================================
+// KPI DE COBRANZA - REDUCCIÓN DE MORA 31+
+// SOLO SALDO CAPITAL DE SLOPEZ
+// FUENTE: METAS.COBRANZAS + DATA GENERAL
+// Reemplaza desde function generarKpiCobranza(){
+// hasta inmediatamente antes de:
+// // NUEVO KPI INDEPENDIENTE
+// ======================================================
+
 function generarKpiCobranza(){
 
+    const USUARIO_COBRANZA = "SLOPEZ";
+
     // ==========================================
-// CONFIGURACIÓN DE COBRANZA
-// ==========================================
+    // LEER META Y BASE INICIAL DESDE EXCEL
+    // ==========================================
 
-const USUARIO_COBRANZA = "SLOPEZ";
+    let metasCobranza = [];
 
-// LEER METAS DESDE EXCEL DE COBRANZA
-const metasCobranza = JSON.parse(
-    localStorage.getItem("metasCobranza") || "[]"
-);
-
-const metaUsuario = metasCobranza.find(m =>
-    String(m["Usuario"] || "")
-        .trim()
-        .toUpperCase() === USUARIO_COBRANZA
-);
-
-// METAS
-const META_REDUCCION_SALDO =
-    Number(metaUsuario?.["Meta Reduccion Saldo"] ?? 0);
-
-const META_REDUCCION_OPERACIONES =
-    Number(metaUsuario?.["Meta Reduccion Operaciones"] ?? 0);
-
-// BASE INICIAL: noviembre (valores importados desde METAS.COBRANZAS)
-const SALDO_INICIAL =
-    Number(metaUsuario?.["Saldo Inicial"] ?? 0);
-
-const CLIENTES_INICIALES =
-    Number(metaUsuario?.["Operaciones Iniciales"] ?? 0);
-
-// Validar que las metas y la base provengan del Excel cargado.
-const metasValidas = Boolean(
-    metaUsuario &&
-    META_REDUCCION_SALDO > 0 &&
-    META_REDUCCION_OPERACIONES > 0 &&
-    SALDO_INICIAL > 0 &&
-    CLIENTES_INICIALES > 0
-);
-    
-
-    // ==================================================
-    // LEER DATA GENERAL
-    // ==================================================
-
-    const data = JSON.parse(
-        localStorage.getItem("financiero")
-    ) || [];
-
-
-    // ==================================================
-    // NORMALIZAR TEXTO
-    // ==================================================
-
-    const normalizar = valor => {
-
-        return String(valor || "")
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .trim()
-            .toUpperCase();
-
-    };
-
-
-    // ==================================================
-    // CONVERTIR NUMEROS
-    // ==================================================
-
-    const numero = valor => {
-
-        if(valor == null || valor === ""){
-            return 0;
-        }
-
-        return Number(
-            String(valor)
-                .replace(/,/g,"")
-                .replace(/S\/?/gi,"")
-                .trim()
-        ) || 0;
-
-    };
-
-
-    // ==================================================
-    // SI NO EXISTE DATA GENERAL
-    // ==================================================
-
-    if(!data.length){
-
-        return `
-        <div style="
-            margin-top:18px;
-            padding:16px;
-            border-radius:14px;
-            background:#FFF7ED;
-            border:1px solid #FED7AA;
-            color:#9A3412;
-        ">
-
-            <h3 style="
-                margin:0 0 8px;
-                font-size:17px;
-            ">
-                📉 KPI DE COBRANZA - SLOPEZ
-            </h3>
-
-            <p style="margin:0">
-                Cargue la Data General para actualizar
-                los indicadores de cobranza.
-            </p>
-
-        </div>
-        `;
-
+    try{
+        metasCobranza = JSON.parse(
+            localStorage.getItem("metasCobranza") || "[]"
+        );
+    }catch(error){
+        console.error("ERROR LEYENDO METAS.COBRANZAS:", error);
+        metasCobranza = [];
     }
 
+    const normalizarTexto = valor =>
+        String(valor ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "");
 
-    // ==================================================
-    // VALIDAR METAS IMPORTADAS
-    // ==================================================
-    if(!metasValidas){
+    const metaUsuario = metasCobranza.find(m =>
+        normalizarTexto(m["Usuario"]) ===
+        normalizarTexto(USUARIO_COBRANZA)
+    );
+
+    const convertirNumero = valor => {
+        if(typeof valor === "number"){
+            return Number.isFinite(valor) ? valor : 0;
+        }
+
+        let texto = String(valor ?? "")
+            .trim()
+            .replace(/S\/?/gi, "")
+            .replace(/\s/g, "");
+
+        if(texto.includes(",") && texto.includes(".")){
+            texto = texto.replace(/,/g, "");
+        }else if(texto.includes(",")){
+            texto = texto.replace(/\./g, "").replace(/,/g, ".");
+        }
+
+        const numero = Number(texto.replace(/[^0-9.-]/g, ""));
+        return Number.isFinite(numero) ? numero : 0;
+    };
+
+    const META_REDUCCION_SALDO = convertirNumero(
+        metaUsuario?.["Meta Reduccion Saldo"]
+    );
+
+    const SALDO_INICIAL = convertirNumero(
+        metaUsuario?.["Saldo Inicial"]
+    );
+
+    // Solo se exige meta de reducción de saldo
+    // y saldo inicial. No se usan metas de operaciones
+    // ni cantidades de clientes.
+
+    if(!metaUsuario || META_REDUCCION_SALDO <= 0 || SALDO_INICIAL <= 0){
         return `
-        <div style="margin-top:12px;padding:12px;border:1px solid #F59E0B;
-                    border-radius:10px;background:#FFFBEB;color:#92400E;">
-            <b>⚠️ KPI DE COBRANZA: FALTAN METAS VÁLIDAS</b>
-            <div style="margin-top:4px;font-size:12px;">
-                Importe el Excel METAS.COBRANZAS con la base de noviembre
-                antes de calcular la reducción.
+        <div id="kpiCobranzaCompacto" style="
+            margin-top:8px;
+            padding:12px;
+            border:1px solid #F59E0B;
+            border-radius:10px;
+            background:#FFFBEB;
+            color:#92400E;
+            font-size:12px;
+        ">
+            <b>⚠️ KPI DE COBRANZA: FALTAN DATOS EN METAS.COBRANZAS</b>
+            <div style="margin-top:5px;">
+                Verifique que el registro de SLOPEZ tenga las columnas
+                <b>Meta Reduccion Saldo</b> y <b>Saldo Inicial</b>,
+                con valores mayores a cero.
             </div>
         </div>`;
     }
 
-    // ==================================================
-    // FILTRAR CARTERA SLOPEZ
-    // 31 DÍAS A MÁS
-    // ==================================================
+    // ==========================================
+    // LEER DATA GENERAL
+    // ==========================================
 
-    const cartera = data.filter(c => {
+    let data = [];
 
-        const usuario = normalizar(
-            c["Asesor(a)"]
+    try{
+        data = JSON.parse(
+            localStorage.getItem("financiero") || "[]"
         );
+    }catch(error){
+        console.error("ERROR LEYENDO DATA GENERAL:", error);
+        data = [];
+    }
 
-        const atraso = numero(
-            c["Dias de retraso"]
-        );
+    if(!Array.isArray(data) || data.length === 0){
+        return `
+        <div id="kpiCobranzaCompacto" style="
+            margin-top:8px;
+            padding:12px;
+            border:1px solid #FED7AA;
+            border-radius:10px;
+            background:#FFF7ED;
+            color:#9A3412;
+            font-size:12px;
+        ">
+            <b>📉 KPI DE COBRANZA - SLOPEZ</b>
+            <div style="margin-top:5px;">
+                Cargue DATA GENERAL para actualizar la cartera de mora 31+.
+            </div>
+        </div>`;
+    }
 
-        return usuario === USUARIO_COBRANZA
-            && atraso >= 31;
+    // ==========================================
+    // BUSCAR CAMPOS AUNQUE VARÍE EL ENCABEZADO
+    // ==========================================
 
-    });
+    const obtenerCampo = (fila, nombres) => {
+        const claves = Object.keys(fila || {});
 
-   // ==========================================
-// SUMAR SALDO CAPITAL DE CARTERA 31+
-// ==========================================
+        for(const nombre of nombres){
+            const buscado = normalizarTexto(nombre);
+            const clave = claves.find(k =>
+                normalizarTexto(k) === buscado
+            );
 
-let saldoActual = 0;
-
-cartera.forEach(c => {
-    saldoActual += numero(c["Saldo Capital"]);
-});
-
-    // ==================================================
-    // CONTAR CLIENTES ÚNICOS (BASE NOVIEMBRE = CLIENTES)
-    // Se prioriza DNI y se usa Cod Cliente como respaldo.
-    // No comparar clientes iniciales contra préstamos actuales.
-    // ==================================================
-
-    const clientesUnicos = new Set();
-
-    cartera.forEach(c => {
-        const dni = String(c["DNI"] ?? "").trim();
-        const codigo = String(c["Cod Cliente"] ?? "").trim();
-        const clave = dni || codigo;
-
-        if(clave){
-            clientesUnicos.add(clave);
+            if(clave !== undefined){
+                return fila[clave];
+            }
         }
-    });
 
-    const clientesActuales = clientesUnicos.size;
-
-    // ==================================================
-    // CALCULAR REDUCCIÓN
-    // ==================================================
-
-    const reduccionSaldo =
-        SALDO_INICIAL - saldoActual;
-
-    const reduccionClientes =
-        CLIENTES_INICIALES - clientesActuales;
-
-
-    // ==================================================
-    // CUMPLIMIENTO DE META
-    // ==================================================
-
-    const cumplimientoSaldo =
-
-        META_REDUCCION_SALDO > 0
-
-        ? Math.max(
-            0,
-            (reduccionSaldo / META_REDUCCION_SALDO) * 100
-        )
-
-        : 0;
-
-
-    const cumplimientoOperaciones =
-
-        META_REDUCCION_OPERACIONES > 0
-
-        ? Math.max(
-            0,
-            (reduccionClientes /
-            META_REDUCCION_OPERACIONES) * 100
-        )
-
-        : 0;
-
-
-    // ==================================================
-    // BARRAS DE PROGRESO
-    // ==================================================
-
-    const progresoSaldo = Math.min(
-        100,
-        Math.max(0,cumplimientoSaldo)
-    );
-
-
-    const progresoOperaciones = Math.min(
-        100,
-        Math.max(0,cumplimientoOperaciones)
-    );
-
-
-    // ==================================================
-    // FORMATO MONETARIO
-    // ==================================================
-
-    const moneda = valor => {
-
-        return "S/ " + Number(valor || 0)
-            .toLocaleString("es-PE",{
-                minimumFractionDigits:2,
-                maximumFractionDigits:2
-            });
-
+        return "";
     };
 
+    // ==========================================
+    // CALCULAR SALDO ACTUAL DE SLOPEZ
+    // SOLO MORA DE 31 DÍAS A MÁS
+    // ==========================================
 
-    // ==================================================
-    // ESTADO
-    // ==================================================
+    let saldoActual = 0;
+
+    data.forEach(fila => {
+
+        const usuario = normalizarTexto(
+            obtenerCampo(fila, ["Asesor(a)", "Asesor"])
+        );
+
+        const atraso = convertirNumero(
+            obtenerCampo(fila, [
+                "Dias de retraso",
+                "Días de retraso",
+                "Dias atraso",
+                "Días atraso",
+                "Dias de mora",
+                "Días de mora",
+                "Atraso"
+            ])
+        );
+
+        const saldo = convertirNumero(
+            obtenerCampo(fila, [
+                "Saldo Capital",
+                "MN Deuda Directa Vigente",
+                "Deuda Directa Vigente",
+                "Saldo Capital Vigente"
+            ])
+        );
+
+        if(
+            usuario !== normalizarTexto(USUARIO_COBRANZA) ||
+            atraso < 31 ||
+            saldo <= 0
+        ){
+            return;
+        }
+
+        saldoActual += saldo;
+    });
+
+    // ==========================================
+    // REDUCCIÓN REAL CONTRA BASE DE EXCEL
+    // ==========================================
+
+    const reduccionSaldo = SALDO_INICIAL - saldoActual;
+
+    const cumplimientoSaldo = META_REDUCCION_SALDO > 0
+        ? Math.max(0, (reduccionSaldo / META_REDUCCION_SALDO) * 100)
+        : 0;
+
+    const progresoSaldo = Math.min(100, cumplimientoSaldo);
+
+    const moneda = valor =>
+        "S/ " + Number(valor || 0).toLocaleString("es-PE", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
 
     const colorSaldo =
         cumplimientoSaldo >= 100
-        ? "#16A34A"
-        : cumplimientoSaldo >= 80
-        ? "#F59E0B"
-        : "#DC2626";
+            ? "#16A34A"
+            : cumplimientoSaldo >= 80
+                ? "#D97706"
+                : "#DC2626";
 
+    const estadoSaldo =
+        cumplimientoSaldo >= 100
+            ? "META CUMPLIDA"
+            : cumplimientoSaldo >= 80
+                ? "CERCA DE LA META"
+                : "EN PROCESO";
 
-    const colorOperaciones =
-        cumplimientoOperaciones >= 100
-        ? "#16A34A"
-        : cumplimientoOperaciones >= 80
-        ? "#F59E0B"
-        : "#DC2626";
+    // ==========================================
+    // KPI VISUAL - COMPACTO Y RESPONSIVE
+    // ==========================================
 
+    return `
+    <style>
+        #kpiCobranzaCompacto{
+            width:100%;
+            margin-top:8px;
+            padding:9px;
+            border:1px solid #DCE5ED;
+            border-radius:10px;
+            background:#FFFFFF;
+            box-sizing:border-box;
+            font-family:Arial,sans-serif;
+        }
 
-  // ==================================================
-// HTML KPI - COMPACTO Y PROFESIONAL
-// ==================================================
+        #kpiCobranzaCompacto *{box-sizing:border-box;}
 
-return `
+        #kpiCobranzaCompacto .cob-header{
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            flex-wrap:wrap;
+            gap:5px;
+            margin-bottom:8px;
+        }
 
-<style>
+        #kpiCobranzaCompacto .cob-titulo{
+            margin:0;
+            color:#123F63;
+            font-size:13px;
+            font-weight:800;
+        }
 
-/* ==========================================
-   KPI COBRANZA - CREDICOMPANY
-   DISEÑO COMPACTO
-========================================== */
+        #kpiCobranzaCompacto .cob-subtitulo{
+            margin-top:3px;
+            color:#64748B;
+            font-size:9px;
+        }
 
-#kpiCobranzaCompacto{
-    margin-top:6px !important;
-    padding:8px !important;
-    border-radius:10px !important;
-    box-shadow:0 1px 4px rgba(0,0,0,.04) !important;
-    box-sizing:border-box !important;
-    width:100% !important;
-}
+        #kpiCobranzaCompacto .cob-badge{
+            padding:3px 7px;
+            border-radius:20px;
+            background:#FEE2E2;
+            color:#991B1B;
+            font-size:8px;
+            font-weight:800;
+            white-space:nowrap;
+        }
 
-/* ENCABEZADO */
+        #kpiCobranzaCompacto .cob-grid{
+            display:grid;
+            grid-template-columns:repeat(3,minmax(0,1fr));
+            gap:6px;
+        }
 
-#kpiCobranzaCompacto .cob-header{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    flex-wrap:wrap;
-    gap:5px;
-    margin-bottom:8px !important;
-}
+        #kpiCobranzaCompacto .cob-card{
+            min-width:0;
+            padding:8px 6px;
+            border-radius:8px;
+            border:1px solid #E2E8F0;
+            overflow:hidden;
+        }
 
-#kpiCobranzaCompacto .cob-titulo{
-    margin:0 !important;
-    color:#123F63;
-    font-size:13px !important;
-    font-weight:700;
-    line-height:1.2 !important;
-}
+        #kpiCobranzaCompacto .cob-label{
+            color:#64748B;
+            font-size:9px;
+            line-height:1.2;
+        }
 
-#kpiCobranzaCompacto .cob-subtitulo{
-    margin-top:2px !important;
-    color:#64748B;
-    font-size:9px !important;
-    line-height:1.2 !important;
-}
+        #kpiCobranzaCompacto .cob-value{
+            display:block;
+            margin-top:4px;
+            font-size:14px;
+            line-height:1.2;
+            font-weight:800;
+            white-space:nowrap;
+            overflow:hidden;
+            text-overflow:ellipsis;
+        }
 
-#kpiCobranzaCompacto .cob-badge{
-    background:#FEE2E2;
-    color:#991B1B;
-    padding:3px 6px !important;
-    border-radius:20px;
-    font-size:8px !important;
-    font-weight:bold;
-    white-space:nowrap;
-}
+        #kpiCobranzaCompacto .cob-progreso{margin-top:9px;}
 
-/* TARJETAS */
+        #kpiCobranzaCompacto .cob-progreso-titulo{
+            display:flex;
+            justify-content:space-between;
+            gap:6px;
+            margin-bottom:4px;
+            font-size:9px;
+            font-weight:700;
+        }
 
-#kpiCobranzaCompacto .cob-grid{
-    display:grid;
-    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-    gap:5px !important;
-}
+        #kpiCobranzaCompacto .cob-barra{
+            height:7px;
+            overflow:hidden;
+            border-radius:20px;
+            background:#E5E7EB;
+        }
 
-#kpiCobranzaCompacto .cob-card{
-    min-width:0 !important;
-    width:100% !important;
-    padding:6px !important;
-    border-radius:7px !important;
-    box-sizing:border-box !important;
-    overflow:hidden !important;
-}
+        #kpiCobranzaCompacto .cob-barra-interna{
+            height:100%;
+            border-radius:20px;
+            background:${colorSaldo};
+        }
 
-#kpiCobranzaCompacto .cob-label{
-    font-size:8px !important;
-    line-height:1.15 !important;
-    color:#64748B;
-    margin:0 !important;
-}
+        #kpiCobranzaCompacto .cob-base{
+            margin-top:8px;
+            padding:7px;
+            border-radius:7px;
+            background:#F8FAFC;
+            color:#64748B;
+            font-size:9px;
+            line-height:1.35;
+        }
 
-#kpiCobranzaCompacto .cob-value{
-    font-size:11px !important;
-    font-weight:700 !important;
-    line-height:1.15 !important;
-    margin-top:2px !important;
-    letter-spacing:-0.3px !important;
-    white-space:nowrap !important;
-    overflow:hidden !important;
-    display:block !important;
-    max-width:100% !important;
-}
+        @media(max-width:600px){
+            #kpiCobranzaCompacto{
+                margin:5px 0;
+                padding:6px;
+                border-radius:8px;
+            }
 
-/* PROGRESO */
+            #kpiCobranzaCompacto .cob-header{margin-bottom:6px;}
+            #kpiCobranzaCompacto .cob-titulo{font-size:12px;}
+            #kpiCobranzaCompacto .cob-subtitulo,
+            #kpiCobranzaCompacto .cob-base{font-size:8px;}
 
-#kpiCobranzaCompacto .cob-progreso{
-    margin-top:7px !important;
-}
+            #kpiCobranzaCompacto .cob-grid{
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:5px;
+            }
 
-#kpiCobranzaCompacto .cob-progreso-titulo{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:4px !important;
-    font-size:8px !important;
-    font-weight:600;
-    margin-bottom:3px !important;
-}
+            #kpiCobranzaCompacto .cob-card{padding:6px 5px;}
+            #kpiCobranzaCompacto .cob-label{font-size:8px;}
+            #kpiCobranzaCompacto .cob-value{font-size:12px;}
+            #kpiCobranzaCompacto .cob-progreso-titulo{font-size:8px;}
+        }
+    </style>
 
-#kpiCobranzaCompacto .cob-barra{
-    height:4px !important;
-    background:#E5E7EB;
-    border-radius:20px;
-    overflow:hidden;
-}
+    <div id="kpiCobranzaCompacto">
 
-#kpiCobranzaCompacto .cob-barra-interna{
-    height:100%;
-    border-radius:20px;
-    transition:width .3s;
-}
+        <div class="cob-header">
+            <div>
+                <h2 class="cob-titulo">📉 KPI DE COBRANZA</h2>
+                <div class="cob-subtitulo">
+                    Usuario: <b>SLOPEZ</b> · Cartera de 31 días a más
+                </div>
+            </div>
+            <div class="cob-badge">🔴 COBRANZA PESADA</div>
+        </div>
 
-/* BASE INICIAL */
+        <div class="cob-grid">
 
-#kpiCobranzaCompacto .cob-base{
-    margin-top:7px !important;
-    padding:6px !important;
-    background:#F8FAFC;
-    border-radius:7px !important;
-    color:#64748B;
-    font-size:8px !important;
-    line-height:1.25 !important;
-}
+            <div class="cob-card" style="background:#EFF6FF;border-color:#DBEAFE;">
+                <div class="cob-label">🎯 META DE REDUCCIÓN</div>
+                <strong class="cob-value" style="color:#1D4ED8;">
+                    ${moneda(META_REDUCCION_SALDO)}
+                </strong>
+            </div>
 
-/* ==========================================
-   CELULAR
-========================================== */
+            <div class="cob-card" style="background:#F0FDF4;border-color:#DCFCE7;">
+                <div class="cob-label">📉 REDUCCIÓN LOGRADA</div>
+                <strong class="cob-value" style="color:${colorSaldo};">
+                    ${moneda(reduccionSaldo)}
+                </strong>
+            </div>
 
-@media(max-width:600px){
-
-    #kpiCobranzaCompacto{
-        margin:4px 0 !important;
-        padding:6px !important;
-        border-radius:8px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-header{
-        margin-bottom:5px !important;
-        gap:3px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-titulo{
-        font-size:12px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-subtitulo{
-        font-size:8px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-badge{
-        font-size:7px !important;
-        padding:2px 5px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-grid{
-        grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-        gap:4px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-card{
-        padding:5px !important;
-        border-radius:6px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-label{
-        font-size:7px !important;
-        line-height:1.1 !important;
-    }
-
-    #kpiCobranzaCompacto .cob-value{
-        font-size:10px !important;
-        margin-top:2px !important;
-        line-height:1.1 !important;
-    }
-
-    #kpiCobranzaCompacto .cob-progreso{
-        margin-top:5px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-progreso-titulo{
-        font-size:7px !important;
-        margin-bottom:2px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-barra{
-        height:3px !important;
-    }
-
-    #kpiCobranzaCompacto .cob-base{
-        margin-top:5px !important;
-        padding:5px !important;
-        font-size:7px !important;
-        line-height:1.2 !important;
-    }
-
-}
-</style>
-
-
-<div id="kpiCobranzaCompacto" style="
-    background:#FFFFFF;
-    border:1px solid #DCE5ED;
-">
-
-
-    <!-- ENCABEZADO -->
-
-    <div class="cob-header">
-
-        <div>
-
-            <h2 class="cob-titulo">
-                📉 KPI DE COBRANZA
-            </h2>
-
-            <div class="cob-subtitulo">
-                Usuario: <b>SLOPEZ</b>
-                · Cartera de 31 días a más
+            <div class="cob-card" style="background:#FFF7ED;border-color:#FED7AA;">
+                <div class="cob-label">🔴 SALDO ACTUAL 31+</div>
+                <strong class="cob-value" style="color:#C2410C;">
+                    ${moneda(saldoActual)}
+                </strong>
             </div>
 
         </div>
 
-        <div class="cob-badge">
-            🔴 COBRANZA PESADA
+        <div class="cob-progreso">
+            <div class="cob-progreso-titulo">
+                <span>📊 CUMPLIMIENTO DE META</span>
+                <span style="color:${colorSaldo};">
+                    ${cumplimientoSaldo.toFixed(1)}% · ${estadoSaldo}
+                </span>
+            </div>
+
+            <div class="cob-barra">
+                <div class="cob-barra-interna" style="width:${progresoSaldo}%;"></div>
+            </div>
         </div>
 
-    </div>
-
-
-    <!-- TARJETAS -->
-
-    <div class="cob-grid">
-
-
-        <!-- META SALDO -->
-
-        <div class="cob-card" style="
-            background:#EFF6FF;
-            border:1px solid #DBEAFE;
-        ">
-
-            <div class="cob-label">
-                🎯 Meta reducción saldo
-            </div>
-
-            <div class="cob-value" style="
-                color:#1D4ED8;
-            ">
-                ${moneda(META_REDUCCION_SALDO)}
-            </div>
-
+        <div class="cob-base">
+            <b>Base inicial:</b> ${moneda(SALDO_INICIAL)}
+            &nbsp;·&nbsp;
+            <b>Fuente:</b> DATA GENERAL
+            &nbsp;·&nbsp;
+            <b>Filtro:</b> SLOPEZ / 31 días a más
         </div>
 
-
-        <!-- REDUCCIÓN SALDO -->
-
-        <div class="cob-card" style="
-            background:#F0FDF4;
-            border:1px solid #DCFCE7;
-        ">
-
-            <div class="cob-label">
-                📉 Reducción saldo
-            </div>
-
-            <div class="cob-value" style="
-                color:${colorSaldo};
-            ">
-                ${moneda(reduccionSaldo)}
-            </div>
-
-        </div>
-
-
-        <!-- SALDO ACTUAL -->
-
-        <div class="cob-card" style="
-            background:#FFF7ED;
-            border:1px solid #FED7AA;
-        ">
-
-            <div class="cob-label">
-                🔴 Saldo actual 31+
-            </div>
-
-            <div class="cob-value" style="
-                color:#C2410C;
-            ">
-                ${moneda(saldoActual)}
-            </div>
-
-        </div>
-
-
-        <!-- META REDUCCIÓN CLIENTES -->
-
-        <div class="cob-card" style="
-            background:#F5F3FF;
-            border:1px solid #DDD6FE;
-        ">
-
-            <div class="cob-label">
-                🎯 Meta reducción clientes
-            </div>
-
-            <div class="cob-value" style="
-                color:#6D28D9;
-            ">
-                ${META_REDUCCION_OPERACIONES}
-            </div>
-
-        </div>
-
-
-        <!-- REDUCCIÓN CLIENTES -->
-
-        <div class="cob-card" style="
-            background:#F0FDF4;
-            border:1px solid #DCFCE7;
-        ">
-
-            <div class="cob-label">
-                ✅ Reducción clientes
-            </div>
-
-            <div class="cob-value" style="
-                color:${colorOperaciones};
-            ">
-                ${reduccionClientes}
-            </div>
-
-        </div>
-
-
-        <!-- CLIENTES ACTUALES -->
-
-        <div class="cob-card" style="
-            background:#FEF2F2;
-            border:1px solid #FECACA;
-        ">
-
-            <div class="cob-label">
-                📋 Clientes actuales
-            </div>
-
-            <div class="cob-value" style="
-                color:#B91C1C;
-            ">
-                ${clientesActuales}
-            </div>
-
-        </div>
-
-
-    </div>
-
-
-    <!-- PROGRESO SALDO -->
-
-    <div class="cob-progreso">
-
-        <div class="cob-progreso-titulo">
-
-            <span>
-                📉 Cumplimiento reducción saldo
-            </span>
-
-            <span style="color:${colorSaldo}">
-                ${cumplimientoSaldo.toFixed(1)}%
-            </span>
-
-        </div>
-
-        <div class="cob-barra">
-
-            <div class="cob-barra-interna" style="
-                width:${progresoSaldo}%;
-                background:${colorSaldo};
-            "></div>
-
-        </div>
-
-    </div>
-
-
-    <!-- PROGRESO OPERACIONES -->
-
-    <div class="cob-progreso">
-
-        <div class="cob-progreso-titulo">
-
-            <span>
-                🎯 Cumplimiento reducción clientes
-            </span>
-
-            <span style="color:${colorOperaciones}">
-                ${cumplimientoOperaciones.toFixed(1)}%
-            </span>
-
-        </div>
-
-        <div class="cob-barra">
-
-            <div class="cob-barra-interna" style="
-                width:${progresoOperaciones}%;
-                background:${colorOperaciones};
-            "></div>
-
-        </div>
-
-    </div>
-
-
-    <!-- BASE INICIAL -->
-
-    <div class="cob-base">
-
-        <b>📌 Base inicial de noviembre</b>
-
-        <br>
-
-        Saldo inicial:
-        ${moneda(SALDO_INICIAL)}
-
-        <br>
-
-        Clientes iniciales:
-        ${CLIENTES_INICIALES}
-
-        <br><br>
-
-        <b>📌 Filtro aplicado:</b>
-
-        <br>
-
-        Usuario SLOPEZ ·
-        31 días de atraso a más
-
-    </div>
-
-
-</div>
-
-`;
-
+    </div>`;
 }
 
 // ======================================================

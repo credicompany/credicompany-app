@@ -3507,10 +3507,8 @@ function generarKpiCobranza(){
 function generarKpiReduccionMora31(){
 
     const USUARIO = "SLOPEZ";
-    const META_MENSUAL = 3000;
-    const META_SEMANAL = 750;
-    const BONO_SEMANAL = 250;
-    const BONO_MENSUAL = 800;
+const BONO_SEMANAL = 250;
+const BONO_MENSUAL = 1500;
 
     // ==========================================
     // LEER DATA GENERAL
@@ -3548,6 +3546,49 @@ function generarKpiReduccionMora31(){
         ) || 0;
 
     };
+
+
+    
+    // ==========================================
+    // METAS Y SALDO INICIAL DESDE EXCEL
+    // ==========================================
+
+    const metasCobranza = JSON.parse(
+        localStorage.getItem("metasCobranza") || "[]"
+    );
+
+    const metaUsuario = metasCobranza.find(m =>
+        normalizar(m["Usuario"]) === USUARIO
+    );
+
+    const META_MENSUAL = numero(
+        metaUsuario?.["Meta Reduccion Saldo"]
+    );
+
+    const SALDO_INICIAL_EXCEL = numero(
+        metaUsuario?.["Saldo Inicial"]
+    );
+
+    const META_SEMANAL = META_MENSUAL / 4;
+
+    if(
+        !metaUsuario ||
+        META_MENSUAL <= 0 ||
+        SALDO_INICIAL_EXCEL <= 0
+    ){
+        return `
+            <div style="
+                padding:12px;
+                background:#FFFBEB;
+                color:#92400E;
+                border-radius:8px;
+            ">
+                No se encontraron la meta mensual y el saldo
+                inicial de SLOPEZ en el Excel de Metas.
+                Carga nuevamente el archivo.
+            </div>
+        `;
+    }
 
     // ==========================================
     // FILTRAR EXCLUSIVAMENTE SLOPEZ
@@ -3644,22 +3685,14 @@ function generarKpiReduccionMora31(){
     // HISTORIAL DEL MES ACTUAL
     // ==========================================
 
-    const mesActual =
-        fecha.substring(0,7);
+    
+    // ==========================================
+    // REDUCCIÓN MENSUAL CON BASE DEL EXCEL
+    // ==========================================
 
-    const historialMes = historial
-        .filter(r =>
-            r.usuario === USUARIO
-            && r.fecha.substring(0,7) === mesActual
-        )
-        .sort((a,b) =>
-            a.fecha.localeCompare(b.fecha)
-        );
+    const mesActual = fecha.substring(0,7);
 
-    const saldoInicialMes =
-        historialMes.length
-        ? historialMes[0].saldo
-        : saldoActual;
+    const saldoInicialMes = SALDO_INICIAL_EXCEL;
 
     const reduccionMensual =
         saldoInicialMes - saldoActual;
@@ -3671,6 +3704,7 @@ function generarKpiReduccionMora31(){
             reduccionMensual / META_MENSUAL * 100
         )
         : 0;
+
 
     // ==========================================
     // INICIO DE SEMANA: LUNES
@@ -3699,20 +3733,27 @@ function generarKpiReduccionMora31(){
     // HISTORIAL DE LA SEMANA
     // ==========================================
 
-    const historialSemana = historial
+   
+    // ==========================================
+    // APERTURA SEMANAL
+    // PRIMERA SEMANA: BASE DEL EXCEL
+    // SIGUIENTES: ÚLTIMO SALDO ANTERIOR AL LUNES
+    // ==========================================
+
+    const registrosAnterioresSemana = historial
         .filter(r =>
             r.usuario === USUARIO
-            && r.fecha >= fechaLunes
-            && r.fecha <= fecha
+            && r.fecha < fechaLunes
+            && r.fecha.substring(0,7) === mesActual
         )
         .sort((a,b) =>
-            a.fecha.localeCompare(b.fecha)
+            b.fecha.localeCompare(a.fecha)
         );
 
     const saldoInicialSemana =
-        historialSemana.length
-        ? historialSemana[0].saldo
-        : saldoActual;
+        registrosAnterioresSemana.length
+        ? numero(registrosAnterioresSemana[0].saldo)
+        : SALDO_INICIAL_EXCEL;
 
     const reduccionSemanal =
         saldoInicialSemana - saldoActual;
@@ -3725,15 +3766,16 @@ function generarKpiReduccionMora31(){
         )
         : 0;
 
+
     // ==========================================
     // BONIFICACIONES
     // ==========================================
 
-    const bonoSemana =
-        reduccionSemanal >= META_SEMANAL
-        ? BONO_SEMANAL
-        : 0;
-
+   const bonoSemana =
+    reduccionSemanal >= META_SEMANAL
+    ? BONO_SEMANAL
+    : 0;
+    
     const bonoMes =
         reduccionMensual >= META_MENSUAL
         ? BONO_MENSUAL
@@ -3823,8 +3865,7 @@ for(let i = 0; i < 6; i++){
 // ==========================================
 // SALDO BASE DE LA SEMANA
 // ==========================================
-
-let saldoBaseSemana = saldoInicialSemana;
+let saldoBaseSemana = SALDO_INICIAL_EXCEL;
 
 // ==========================================
 // CALCULAR REDUCCIÓN POR DÍA
@@ -3849,34 +3890,19 @@ for(let i = 0; i < 6; i++){
 
     let saldoAnterior = null;
 
+  
     if(i === 0){
 
-        const registrosAnteriores = historial
-            .filter(r =>
-                r.usuario === USUARIO
-                && r.fecha < fechaLunes
-            )
-            .sort((a,b) =>
-                b.fecha.localeCompare(a.fecha)
-            );
-
-        if(registrosAnteriores.length){
-
-            saldoAnterior =
-                registrosAnteriores[0].saldo;
-
-        }else{
-
-            saldoAnterior = saldoDia;
-
-        }
+        // LUNES: comparar contra la apertura semanal
+        saldoAnterior = saldoInicialSemana;
 
     }else{
 
-        saldoAnterior =
-            registrosPorFecha[fechasSemana[i - 1]];
+        // MARTES A SÁBADO: comparar contra el día anterior
+        saldoAnterior = registrosPorFecha[fechasSemana[i - 1]];
 
     }
+
 
     if(saldoAnterior === undefined || saldoAnterior === null){
 

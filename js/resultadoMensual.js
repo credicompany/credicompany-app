@@ -11,6 +11,9 @@ recuperarGastos();
 actualizarResultadoMensual();
 
 recuperarDataGeneralResultado();
+recuperarCuadroGerencialMensual();
+
+actualizarCuadroGerencialMensual();
 
 }
 // =====================================
@@ -115,6 +118,10 @@ let json =
 XLSX.utils.sheet_to_json(hoja,{
     range:3
 });
+
+// Acumular los importes por mes para el cuadro gerencial anual.
+// Si se vuelve a cargar un mes, ese mes se reemplaza y no se duplica.
+actualizarAcumuladoMensualDesdeIngresos(json);
 
  // =====================================
 // OBTENER PERÍODO DEL EXCEL
@@ -227,6 +234,7 @@ document.getElementById(
 
 actualizarResultadoMensual();
 mostrarRentabilidadAsesor();
+actualizarCuadroGerencialMensual();
 guardarResultadoMensualFirebase();
 
 cargarHistoricoResultado();
@@ -272,6 +280,9 @@ let json =
 XLSX.utils.sheet_to_json(hoja,{
     range:3
 });
+
+// Acumular los gastos por mes para el cuadro gerencial anual.
+actualizarAcumuladoMensualDesdeGastos(json);
 
 // =====================================
 // PERÍODO DEL EXCEL GASTOS
@@ -344,6 +355,7 @@ document.getElementById(
 "📂 " + archivo.name;
 
 actualizarResultadoMensual();
+actualizarCuadroGerencialMensual();
 console.log("TOTAL GASTOS:", totalGastos);
 console.log("ARCHIVO:", archivo.name);
 console.log("PERIODO:", periodo);
@@ -916,9 +928,9 @@ function obtenerPeriodoExcel(valorFecha){
 }
 
 // =====================================================
-// DATA GENERAL - CARTERA E INTERES DEVENGADO
-// Se calcula únicamente con créditos en estado ACTIVO.
-// No se mezcla con ingresos cobrados ni con la utilidad.
+// DATA GENERAL - CARTERA, OPERACIONES Y SALDO VENCIDO
+// Las tarjetas actuales conservan el cálculo de cartera ACTIVA.
+// El cuadro anual usa todos los estados, incluidos CASTIGADOS.
 // =====================================================
 
 function formatoSolesDataGeneralRM(valor){
@@ -968,7 +980,11 @@ function recuperarDataGeneralResultado(){
 
         const datos = snapshot.val();
         localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
+        if(datos.agregadoMensual){
+            localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.agregadoMensual));
+        }
         actualizarDataGeneralResultadoUI(datos);
+        actualizarCuadroGerencialMensual();
     })
     .catch(error => {
         console.error("Error recuperando DATA GENERAL:", error);
@@ -1004,7 +1020,10 @@ function cargarExcelDataGeneralResultado(){
             }
 
             const primera = filas[0];
-            const requeridas = ["Prestamo", "Saldo Capital", "Interes Devengado", "Estado Cartera"];
+            const requeridas = [
+                "Prestamo", "DNI", "Fecha Desembolso", "Monto Otorgado",
+                "Saldo Capital", "Dias de retraso", "Interes Devengado", "Estado Cartera"
+            ];
             const faltantes = requeridas.filter(col => !Object.prototype.hasOwnProperty.call(primera, col));
 
             if(faltantes.length){
@@ -1032,7 +1051,7 @@ function cargarExcelDataGeneralResultado(){
                     .trim()
                     .toUpperCase()
                     .normalize("NFD")
-                    .replace(/[\u0300-\u036f]/g, "");
+                    .replace(/[\\u0300-\\u036f]/g, "");
 
                 return prestamo !== "" && estado === "ACTIVO";
             });
@@ -1045,16 +1064,56 @@ function cargarExcelDataGeneralResultado(){
                 (total, fila) => total + numero(fila["Interes Devengado"]), 0
             );
 
+            // Para el cuadro anual se consideran todos los estados,
+            // incluyendo CASTIGADOS, y se agrupan por mes de desembolso.
+            const agregadoDataGeneral = {};
+            filas.forEach(fila => {
+                const prestamo = String(fila["Prestamo"] || "").trim();
+                if(!prestamo) return;
+
+                const periodo = obtenerPeriodoExcel(fila["Fecha Desembolso"]);
+                if(!periodo) return;
+
+                if(!agregadoDataGeneral[periodo]){
+                    agregadoDataGeneral[periodo] = {
+                        desembolsos: 0,
+                        operaciones: 0,
+                        clientes: [],
+                        saldoVencido31Mas: 0
+                    };
+                }
+
+                const item = agregadoDataGeneral[periodo];
+                item.desembolsos += numero(fila["Monto Otorgado"]);
+                item.operaciones += 1;
+
+                const dni = String(fila["DNI"] || "").trim();
+                if(dni && !item.clientes.includes(dni)){
+                    item.clientes.push(dni);
+                }
+
+                if(numero(fila["Dias de retraso"]) >= 31){
+                    item.saldoVencido31Mas += numero(fila["Saldo Capital"]);
+                }
+            });
+
             const datos = {
                 saldoCapital: Number(saldoCapital.toFixed(2)),
                 interesDevengado: Number(interesDevengado.toFixed(2)),
                 operacionesActivas: activos.length,
                 nombreArchivo: archivo.name,
-                fechaCarga: new Date().toISOString()
+                fechaCarga: new Date().toISOString(),
+                agregadoMensual: agregadoDataGeneral
             };
+
+            localStorage.setItem(
+                "rmDataGeneralMensual",
+                JSON.stringify(agregadoDataGeneral)
+            );
 
             localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
             actualizarDataGeneralResultadoUI(datos);
+            actualizarCuadroGerencialMensual();
 
             if(typeof firebase !== "undefined" && firebase.database){
                 firebase.database()
@@ -1082,4 +1141,271 @@ function cargarExcelDataGeneralResultado(){
     };
 
     lector.readAsArrayBuffer(archivo);
+}
+
+
+// =====================================================
+// CUADRO GERENCIAL MENSUAL - DATA GENERAL + INGRESOS + EGRESOS
+// =====================================================
+
+function rmNumeroCuadro(valor){
+    if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+    let texto = String(valor ?? "").trim();
+    if(!texto) return 0;
+    texto = texto.replace(/[S/\s]/g, "");
+    if(texto.includes(",") && texto.includes(".")){
+        texto = texto.replace(/,/g, "");
+    }else if(texto.includes(",") && !texto.includes(".")){
+        texto = texto.replace(",", ".");
+    }
+    const numero = Number(texto);
+    return Number.isFinite(numero) ? numero : 0;
+}
+
+function rmPeriodoCuadro(valor){
+    if(valor === undefined || valor === null || valor === "") return null;
+
+    if(typeof valor === "number"){
+        try{
+            const fecha = XLSX.SSF.parse_date_code(valor);
+            if(fecha && fecha.y && fecha.m){
+                return String(fecha.y) + "-" + String(fecha.m).padStart(2,"0");
+            }
+        }catch(e){}
+    }
+
+    if(valor instanceof Date && !isNaN(valor)){
+        return valor.getFullYear() + "-" + String(valor.getMonth()+1).padStart(2,"0");
+    }
+
+    const texto = String(valor).trim();
+    let match = texto.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+    if(match) return match[3] + "-" + match[2].padStart(2,"0");
+
+    match = texto.match(/^(\d{4})[\/.-](\d{1,2})/);
+    if(match) return match[1] + "-" + match[2].padStart(2,"0");
+
+    const fecha = new Date(texto);
+    if(!isNaN(fecha)){
+        return fecha.getFullYear() + "-" + String(fecha.getMonth()+1).padStart(2,"0");
+    }
+    return null;
+}
+
+function rmGuardarAgregadoMensual(clave, agregado){
+    let actual = {};
+    try{
+        actual = JSON.parse(localStorage.getItem(clave) || "{}") || {};
+    }catch(e){ actual = {}; }
+
+    Object.keys(agregado).forEach(periodo => {
+        actual[periodo] = agregado[periodo];
+    });
+
+    localStorage.setItem(clave, JSON.stringify(actual));
+    return actual;
+}
+
+function actualizarAcumuladoMensualDesdeIngresos(filas){
+    const agregado = {};
+    (filas || []).forEach(fila => {
+        const cuota = String(fila["CUOTA"] || "").trim().toUpperCase();
+        if(cuota === "TOTAL") return;
+
+        const periodo = rmPeriodoCuadro(fila["FECHA DE PAGO"]);
+        if(!periodo) return;
+
+        if(!agregado[periodo]) agregado[periodo] = {interes:0, moraReal:0};
+        agregado[periodo].interes += rmNumeroCuadro(fila["INTERES"]);
+        agregado[periodo].moraReal += rmNumeroCuadro(fila["MORA REAL"]);
+    });
+
+    if(Object.keys(agregado).length){
+        rmGuardarAgregadoMensual("rmIngresosMensuales", agregado);
+    }
+}
+
+function actualizarAcumuladoMensualDesdeGastos(filas){
+    const agregado = {};
+    (filas || []).forEach(fila => {
+        const periodo = rmPeriodoCuadro(fila["Fecha de Registro"]);
+        if(!periodo) return;
+
+        if(!agregado[periodo]) agregado[periodo] = {gastos:0};
+        agregado[periodo].gastos += rmNumeroCuadro(fila["Monto"]);
+    });
+
+    if(Object.keys(agregado).length){
+        rmGuardarAgregadoMensual("rmGastosMensuales", agregado);
+    }
+}
+
+function recuperarCuadroGerencialMensual(){
+    if(typeof firebase === "undefined" || !firebase.database) return;
+
+    firebase.database()
+    .ref("resultadoMensual/cuadroGerencialAnual")
+    .once("value")
+    .then(snapshot => {
+        if(!snapshot.exists()) return;
+        const datos = snapshot.val() || {};
+
+        if(datos.ingresos) localStorage.setItem("rmIngresosMensuales", JSON.stringify(datos.ingresos));
+        if(datos.gastos) localStorage.setItem("rmGastosMensuales", JSON.stringify(datos.gastos));
+        if(datos.dataGeneral) localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.dataGeneral));
+
+        actualizarCuadroGerencialMensual();
+    })
+    .catch(error => console.error("Error recuperando cuadro gerencial:", error));
+}
+
+function guardarCuadroGerencialMensualFirebase(){
+    if(typeof firebase === "undefined" || !firebase.database) return;
+
+    const datos = {
+        ingresos: JSON.parse(localStorage.getItem("rmIngresosMensuales") || "{}"),
+        gastos: JSON.parse(localStorage.getItem("rmGastosMensuales") || "{}"),
+        dataGeneral: JSON.parse(localStorage.getItem("rmDataGeneralMensual") || "{}"),
+        fechaActualizacion: new Date().toISOString()
+    };
+
+    firebase.database()
+    .ref("resultadoMensual/cuadroGerencialAnual")
+    .set(datos)
+    .catch(error => console.error("Error guardando cuadro gerencial:", error));
+}
+
+function actualizarCuadroGerencialMensual(){
+    const contenedor = document.getElementById("tablaCuadroGerencialMensual");
+    if(!contenedor) return;
+
+    let ingresos = {};
+    let gastos = {};
+    let cartera = {};
+
+    try{ ingresos = JSON.parse(localStorage.getItem("rmIngresosMensuales") || "{}") || {}; }catch(e){}
+    try{ gastos = JSON.parse(localStorage.getItem("rmGastosMensuales") || "{}") || {}; }catch(e){}
+    try{ cartera = JSON.parse(localStorage.getItem("rmDataGeneralMensual") || "{}") || {}; }catch(e){}
+
+    const periodos = Object.keys({...ingresos, ...gastos, ...cartera});
+    let anio = new Date().getFullYear();
+
+    // Priorizar el año de los datos cargados más recientes.
+    if(periodos.length){
+        const anios = periodos.map(p => Number(String(p).slice(0,4))).filter(n => n > 2000);
+        if(anios.length) anio = Math.max(...anios);
+    }
+
+    const meses = [
+        "ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO",
+        "JULIO","AGOSTO","SETIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"
+    ];
+
+    const filas = meses.map((mes, indice) => {
+        const periodo = anio + "-" + String(indice+1).padStart(2,"0");
+        const d = cartera[periodo] || {};
+        const i = ingresos[periodo] || {};
+        const g = gastos[periodo] || {};
+
+        const desembolsos = rmNumeroCuadro(d.desembolsos);
+        const operaciones = Number(d.operaciones || 0);
+        const clientes = Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0);
+        const interes = rmNumeroCuadro(i.interes);
+        const mora = rmNumeroCuadro(i.moraReal);
+        const subtotal = interes + mora;
+        const totalGastos = rmNumeroCuadro(g.gastos);
+        const rentabilidad = subtotal - totalGastos;
+        const saldoVencido = rmNumeroCuadro(d.saldoVencido31Mas);
+
+        return {mes, desembolsos, operaciones, clientes, interes, mora, subtotal, gastos:totalGastos, rentabilidad, saldoVencido};
+    });
+
+    const totalDesembolsos = filas.reduce((s,f)=>s+f.desembolsos,0);
+    const totalOperaciones = filas.reduce((s,f)=>s+f.operaciones,0);
+    const totalClientes = (() => {
+        const todos = new Set();
+        Object.keys(cartera).filter(p=>p.startsWith(String(anio)+"-")).forEach(p=>{
+            const arr = cartera[p].clientes;
+            if(Array.isArray(arr)) arr.forEach(dni=>todos.add(String(dni)));
+        });
+        return todos.size;
+    })();
+    const totalInteres = filas.reduce((s,f)=>s+f.interes,0);
+    const totalMora = filas.reduce((s,f)=>s+f.mora,0);
+    const totalSubtotal = totalInteres + totalMora;
+    const totalGastos = filas.reduce((s,f)=>s+f.gastos,0);
+    const totalRentabilidad = totalSubtotal - totalGastos;
+    const totalSaldoVencido = filas.reduce((s,f)=>s+f.saldoVencido,0);
+
+    const soles = n => "S/ " + (Number(n)||0).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const entero = n => (Number(n)||0).toLocaleString("es-PE");
+    const porcentaje = n => (Number(n)||0).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2}) + "%";
+
+    let html = `
+    <div style="width:100%;overflow-x:auto;border:1px solid #D5DCE5;border-radius:8px;">
+      <table style="width:100%;min-width:1250px;border-collapse:collapse;font-size:12px;text-align:center;">
+        <thead>
+          <tr style="background:#062B68;color:#fff;">
+            <th style="padding:10px 8px;">MES</th>
+            <th style="padding:10px 8px;">DESEMBOLSOS</th>
+            <th style="padding:10px 8px;">PART %</th>
+            <th style="padding:10px 8px;">OPER.</th>
+            <th style="padding:10px 8px;">TICKET PROMEDIO</th>
+            <th style="padding:10px 8px;">CLIENTES MENSUAL</th>
+            <th style="padding:10px 8px;">INGRESOS<br>INTERÉS</th>
+            <th style="padding:10px 8px;">INT. MORATORIO<br>MORA REAL</th>
+            <th style="padding:10px 8px;">SUBTOTAL</th>
+            <th style="padding:10px 8px;">GASTOS</th>
+            <th style="padding:10px 8px;">RENTABILIDAD</th>
+            <th style="padding:10px 8px;background:#E00000;">SALDO VENCIDO<br>31 DÍAS +</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+
+    filas.forEach(f => {
+        const part = totalDesembolsos > 0 ? f.desembolsos / totalDesembolsos * 100 : 0;
+        const ticket = f.operaciones > 0 ? f.desembolsos / f.operaciones : 0;
+        const colorRent = f.rentabilidad >= 0 ? "#00A85A" : "#E00000";
+        html += `
+          <tr>
+            <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;text-align:left;">${f.mes}</td>
+            <td style="padding:7px 8px;background:#062B68;color:#fff;font-weight:bold;">${soles(f.desembolsos)}</td>
+            <td style="padding:7px 8px;background:#062B68;color:#fff;">${porcentaje(part)}</td>
+            <td style="padding:7px 8px;">${entero(f.operaciones)}</td>
+            <td style="padding:7px 8px;">${soles(ticket)}</td>
+            <td style="padding:7px 8px;">${entero(f.clientes)}</td>
+            <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.interes)}</td>
+            <td style="padding:7px 8px;">${soles(f.mora)}</td>
+            <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.subtotal)}</td>
+            <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(f.gastos)}</td>
+            <td style="padding:7px 8px;background:${colorRent};color:#fff;font-weight:bold;">${soles(f.rentabilidad)}</td>
+            <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(f.saldoVencido)}</td>
+          </tr>`;
+    });
+
+    html += `
+          <tr style="background:#00A85A;color:#fff;font-weight:bold;">
+            <td style="padding:9px 8px;">${anio}</td>
+            <td style="padding:9px 8px;">${soles(totalDesembolsos)}</td>
+            <td style="padding:9px 8px;">${porcentaje(totalDesembolsos > 0 ? 100 : 0)}</td>
+            <td style="padding:9px 8px;">${entero(totalOperaciones)}</td>
+            <td style="padding:9px 8px;">${soles(totalOperaciones > 0 ? totalDesembolsos/totalOperaciones : 0)}</td>
+            <td style="padding:9px 8px;">${entero(totalClientes)}</td>
+            <td style="padding:9px 8px;">${soles(totalInteres)}</td>
+            <td style="padding:9px 8px;">${soles(totalMora)}</td>
+            <td style="padding:9px 8px;">${soles(totalSubtotal)}</td>
+            <td style="padding:9px 8px;">${soles(totalGastos)}</td>
+            <td style="padding:9px 8px;">${soles(totalRentabilidad)}</td>
+            <td style="padding:9px 8px;">${soles(totalSaldoVencido)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="font-size:11px;color:#64748B;margin-top:7px;">
+      Año ${anio}. El saldo vencido 31+ corresponde al saldo capital ACTUAL de los créditos con 31 días o más de retraso, incluidos los CASTIGADOS, agrupado por mes de desembolso; no representa el saldo histórico al cierre de cada mes.
+    </div>`;
+
+    contenedor.innerHTML = html;
+    guardarCuadroGerencialMensualFirebase();
 }

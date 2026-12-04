@@ -1172,42 +1172,61 @@ const datos = {
     agregadoMensual: agregadoDataGeneral
 };
 
-            localStorage.setItem(
-                "rmDataGeneralMensual",
-                JSON.stringify(agregadoDataGeneral)
-            );
+           
+// =====================================
+// GUARDAR DATA GENERAL EN FIREBASE
+// =====================================
 
-            localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
-            actualizarDataGeneralResultadoUI(datos);
-            actualizarCuadroGerencialMensual();
+if(typeof firebase === "undefined" || !firebase.database){
 
-            // GUARDAR DATA GENERAL EN FIREBASE Y ESPERAR CONFIRMACION
-            if(typeof firebase === "undefined" || !firebase.database){
-                console.error("Firebase no está disponible.");
-                alert("❌ DATA GENERAL se procesó, pero NO se guardó en la nube porque Firebase no está disponible.");
-                return;
-            }
+    alert("❌ Firebase no está disponible. No se guardaron los datos.");
 
-            firebase.database()
-                .ref("resultadoMensual/dataGeneralActual")
-                .set(datos)
-                .then(() => {
-                    console.log("✅ DATA GENERAL guardado y confirmado en Firebase.");
+    console.error("Firebase no está disponible.");
+    return;
+}
 
-                    // Confirmar la información local después del guardado remoto.
-                    localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
-                    localStorage.setItem("rmDataGeneralMensual", JSON.stringify(agregadoDataGeneral));
+firebase.database()
+    .ref("resultadoMensual/dataGeneralActual")
+    .set(datos)
 
-                    actualizarDataGeneralResultadoUI(datos);
-                    actualizarCuadroGerencialMensual();
+    .then(() => {
 
-                    alert(
-                        "✅ DATA GENERAL guardado correctamente en la nube.\\n\\n" +
-                        "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\\n" +
-                        "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\\n" +
-                        "Operaciones activas: " + datos.operacionesActivas
-                    );
-                })
+        // Guardar localmente SOLO después de confirmar Firebase.
+        localStorage.setItem(
+            "rmDataGeneral",
+            JSON.stringify(datos)
+        );
+
+        localStorage.setItem(
+            "rmDataGeneralMensual",
+            JSON.stringify(agregadoDataGeneral)
+        );
+
+        actualizarDataGeneralResultadoUI(datos);
+        actualizarCuadroGerencialMensual();
+
+        console.log("✅ DATA GENERAL confirmado en Firebase:", datos);
+
+        alert(
+            "✅ DATA GENERAL GUARDADO EN LA NUBE\n\n" +
+            "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\n" +
+            "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\n" +
+            "Operaciones activas: " + datos.operacionesActivas
+        );
+
+    })
+
+    .catch(error => {
+
+        console.error("❌ ERROR REAL DE FIREBASE:", error);
+
+        alert(
+            "❌ NO SE PUDO GUARDAR DATA GENERAL.\n\n" +
+            "Firebase: " + error.message
+        );
+
+    });
+
                 .catch(error => {
                     console.error("❌ Error guardando DATA GENERAL en Firebase:", error);
                     alert(

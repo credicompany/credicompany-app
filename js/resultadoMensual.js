@@ -1181,20 +1181,41 @@ const datos = {
             actualizarDataGeneralResultadoUI(datos);
             actualizarCuadroGerencialMensual();
 
-            if(typeof firebase !== "undefined" && firebase.database){
-                firebase.database()
-                .ref("resultadoMensual/dataGeneralActual")
-                .set(datos)
-                .then(() => console.log("DATA GENERAL guardado en Firebase"))
-                .catch(error => console.error("Error guardando DATA GENERAL:", error));
+            // GUARDAR DATA GENERAL EN FIREBASE Y ESPERAR CONFIRMACION
+            if(typeof firebase === "undefined" || !firebase.database){
+                console.error("Firebase no está disponible.");
+                alert("❌ DATA GENERAL se procesó, pero NO se guardó en la nube porque Firebase no está disponible.");
+                return;
             }
 
-            alert(
-                "✅ DATA GENERAL cargado correctamente.\n\n" +
-                "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\n" +
-                "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\n" +
-                "Operaciones activas: " + datos.operacionesActivas
-            );
+            firebase.database()
+                .ref("resultadoMensual/dataGeneralActual")
+                .set(datos)
+                .then(() => {
+                    console.log("✅ DATA GENERAL guardado y confirmado en Firebase.");
+
+                    // Confirmar la información local después del guardado remoto.
+                    localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
+                    localStorage.setItem("rmDataGeneralMensual", JSON.stringify(agregadoDataGeneral));
+
+                    actualizarDataGeneralResultadoUI(datos);
+                    actualizarCuadroGerencialMensual();
+
+                    alert(
+                        "✅ DATA GENERAL guardado correctamente en la nube.\\n\\n" +
+                        "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\\n" +
+                        "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\\n" +
+                        "Operaciones activas: " + datos.operacionesActivas
+                    );
+                })
+                .catch(error => {
+                    console.error("❌ Error guardando DATA GENERAL en Firebase:", error);
+                    alert(
+                        "❌ NO se pudo guardar DATA GENERAL en la nube.\\n\\n" +
+                        "La información no está sincronizada con el celular.\\n" +
+                        "Error: " + (error.message || error)
+                    );
+                });
 
         }catch(error){
             console.error("Error procesando DATA GENERAL:", error);

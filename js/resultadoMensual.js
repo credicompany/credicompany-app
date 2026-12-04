@@ -1014,57 +1014,157 @@ function cargarExcelDataGeneralResultado(){
 
     lector.onload = function(e){
         try{
-            const data = new Uint8Array(e.target.result);
-            const wb = XLSX.read(data, {type:"array"});
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-
-            // En DATA GENERAL, los encabezados están en la fila 7 de Excel.
-            const filas = XLSX.utils.sheet_to_json(hoja, {
-                range: 6,
-                defval: ""
-            });
-
-            if(!filas.length){
-                alert("El archivo DATA GENERAL no contiene registros.");
-                return;
+            if(typeof XLSX === "undefined"){
+                throw new Error("La librería XLSX no está disponible.");
             }
 
-            const primera = filas[0];
-            const requeridas = [
-                "Prestamo", "DNI", "Fecha Desembolso", "Monto Otorgado",
-                "Saldo Capital", "Dias de retraso", "Interes Devengado", "Estado Cartera"
-            ];
-            const faltantes = requeridas.filter(col => !Object.prototype.hasOwnProperty.call(primera, col));
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data, {type:"array", cellDates:true});
+            const hoja = wb.Sheets[wb.SheetNames[0]];
+
+            if(!hoja || !hoja["!ref"]){
+                throw new Error("La primera hoja del archivo está vacía.");
+            }
+
+            // Normalizar encabezados para admitir tildes, mayúsculas,
+            // espacios dobles y variantes habituales de los nombres.
+            const normalizarEncabezado = valor => String(valor ?? "")
+                .trim()
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-z0-9]/g, "");
+
+            const filasMatriz = XLSX.utils.sheet_to_json(hoja, {
+                header: 1,
+                range: 0,
+                defval: "",
+                raw: true
+            });
+
+            const columnas = {
+                Prestamo: ["prestamo", "nroprestamo", "numeroprestamo", "codigoprestamo", "credito", "numerocredito"],
+                DNI: ["dni", "documento", "numerodocumento", "documentoidentidad"],
+                "Fecha Desembolso": ["fechadesembolso", "fechadecolocacion", "fechaotorgamiento"],
+                "Monto Otorgado": ["montootorgado", "montodesembolsado", "capitalotorgado", "montoprestamo"],
+                "Saldo Capital": ["saldocapital", "capitalpendiente", "saldocapitalactual"],
+                "Dias de retraso": ["diasderetraso", "diasatraso", "diasdemora", "diasvencidos"],
+                "Interes Devengado": ["interesdevengado", "interesesdevengados", "interesporcobrar"],
+                "Estado Cartera": ["estadocartera", "estado", "situacioncartera"]
+            };
+
+            let filaEncabezado = -1;
+            let indices = null;
+            let mejorCoincidencia = 0;
+
+            // Buscar los encabezados en las primeras 30 filas, en vez de
+            // asumir que siempre están exactamente en la fila 7.
+            const limiteBusqueda = Math.min(filasMatriz.length, 30);
+
+            for(let i = 0; i < limiteBusqueda; i++){
+                const encabezados = filasMatriz[i] || [];
+                const mapa = {};
+
+                Object.keys(columnas).forEach(campo => {
+                    const posibles = columnas[campo].map(normalizarEncabezado);
+                    const indice = encabezados.findIndex(celda =>
+                        posibles.includes(normalizarEncabezado(celda))
+                    );
+                    if(indice >= 0) mapa[campo] = indice;
+                });
+
+                const coincidencias = Object.keys(mapa).length;
+                if(coincidencias > mejorCoincidencia){
+                    mejorCoincidencia = coincidencias;
+                    filaEncabezado = i;
+                    indices = mapa;
+                }
+
+                if(coincidencias === Object.keys(columnas).length) break;
+            }
+
+            const requeridas = Object.keys(columnas);
+            const faltantes = requeridas.filter(campo =>
+                !indices || indices[campo] === undefined
+            );
 
             if(faltantes.length){
-                alert("El DATA GENERAL no tiene las columnas requeridas: " + faltantes.join(", "));
+                const encabezadosDetectados = filaEncabezado >= 0
+                    ? (filasMatriz[filaEncabezado] || []).filter(v => String(v).trim() !== "").join(" | ")
+                    : "No se identificó una fila de encabezados.";
+
+                alert(
+                    "No se pudieron identificar todas las columnas del DATA GENERAL.\n\n" +
+                    "Faltan: " + faltantes.join(", ") + "\n\n" +
+                    "Encabezados detectados: " + encabezadosDetectados
+                );
                 return;
             }
 
             const numero = valor => {
                 if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+                if(valor instanceof Date) return 0;
+
                 let texto = String(valor ?? "").trim();
-                if(!texto) return 0;
-                texto = texto.replace(/[S/\s]/g, "");
-                if(texto.includes(",") && texto.includes(".")){
-                    texto = texto.replace(/,/g, "");
-                }else if(texto.includes(",") && !texto.includes(".")){
+                if(!texto || texto === "-" || texto === "—") return 0;
+
+                texto = texto.replace(/[S/$\s]/g, "");
+
+                const tieneComa = texto.includes(",");
+                const tienePunto = texto.includes(".");
+
+                if(tieneComa && tienePunto){
+                    // El último separador se interpreta como decimal:
+                    // 1.234,56 y 1,234.56 quedan soportados.
+                    if(texto.lastIndexOf(",") > texto.lastIndexOf(".")){
+                        texto = texto.replace(/\./g, "").replace(",", ".");
+                    }else{
+                        texto = texto.replace(/,/g, "");
+                    }
+                }else if(tieneComa){
                     texto = texto.replace(",", ".");
                 }
+
                 const n = Number(texto);
                 return Number.isFinite(n) ? n : 0;
             };
 
-            const activos = filas.filter(fila => {
-                const prestamo = String(fila["Prestamo"] || "").trim();
-                const estado = String(fila["Estado Cartera"] || "")
-                    .trim()
-                    .toUpperCase()
-                    .normalize("NFD")
-                    .replace(/[\\u0300-\\u036f]/g, "");
+            const convertirFecha = valor => {
+                if(valor instanceof Date && !isNaN(valor)) return valor;
+                if(typeof valor === "number"){
+                    const fechaExcel = XLSX.SSF.parse_date_code(valor);
+                    if(fechaExcel && fechaExcel.y && fechaExcel.m && fechaExcel.d){
+                        return new Date(fechaExcel.y, fechaExcel.m - 1, fechaExcel.d);
+                    }
+                }
+                return valor;
+            };
 
-                return prestamo !== "" && estado === "ACTIVO";
-            });
+            const filas = filasMatriz.slice(filaEncabezado + 1)
+                .map(celdas => {
+                    const fila = {};
+                    requeridas.forEach(campo => {
+                        fila[campo] = celdas[indices[campo]] ?? "";
+                    });
+                    return fila;
+                })
+                .filter(fila => String(fila.Prestamo ?? "").trim() !== "");
+
+            if(!filas.length){
+                alert("Se encontraron los encabezados, pero no hay registros de préstamos debajo de ellos.");
+                return;
+            }
+
+            const normalizarEstado = valor => String(valor ?? "")
+                .trim()
+                .toUpperCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^A-Z0-9]/g, "");
+
+            const activos = filas.filter(fila =>
+                normalizarEstado(fila["Estado Cartera"]) === "ACTIVO"
+            );
 
             const saldoCapital = activos.reduce(
                 (total, fila) => total + numero(fila["Saldo Capital"]), 0
@@ -1074,101 +1174,96 @@ function cargarExcelDataGeneralResultado(){
                 (total, fila) => total + numero(fila["Interes Devengado"]), 0
             );
 
-          
-const agregadoDataGeneral = {};
- const clientesUnicosDataGeneral = new Set();
+            const agregadoDataGeneral = {};
+            const clientesUnicosDataGeneral = new Set();
+            let saldoVencido31MasTotal = 0;
 
-// TOTAL GENERAL: incluye todos los años de desembolso.
-let saldoVencido31MasTotal = 0;
+            filas.forEach(fila => {
+                const dniUnico = String(fila["DNI"] ?? "").trim();
+                if(dniUnico) clientesUnicosDataGeneral.add(dniUnico);
 
-filas.forEach(fila => {
-    const prestamo = String(fila["Prestamo"] || "").trim();
-if(!prestamo) return;
+                const diasRetraso = numero(fila["Dias de retraso"]);
+                const saldoCapitalFila = numero(fila["Saldo Capital"]);
 
-// Contar clientes únicos de TODA la cartera.
-const dniUnico = String(fila["DNI"] || "").trim();
+                // Saldo vencido actual 31+: incluye todos los estados.
+                if(diasRetraso >= 31){
+                    saldoVencido31MasTotal += saldoCapitalFila;
+                }
 
-if(dniUnico){
-    clientesUnicosDataGeneral.add(dniUnico);
-}
+                const periodo = obtenerPeriodoExcel(convertirFecha(fila["Fecha Desembolso"]));
+                if(!periodo) return;
 
-    const diasRetraso = numero(fila["Dias de retraso"]);
-    const saldoCapitalFila = numero(fila["Saldo Capital"]);
+                if(!agregadoDataGeneral[periodo]){
+                    agregadoDataGeneral[periodo] = {
+                        desembolsos: 0,
+                        operaciones: 0,
+                        clientes: [],
+                        saldoVencido31Mas: 0
+                    };
+                }
 
-    // Sumar toda la cartera con 31 días o más,
-    // incluyendo ACTIVO y CASTIGADO, sin limitar por año.
-    if(diasRetraso >= 31){
-        saldoVencido31MasTotal += saldoCapitalFila;
-    }
+                const item = agregadoDataGeneral[periodo];
+                item.desembolsos += numero(fila["Monto Otorgado"]);
+                item.operaciones += 1;
 
-    // Los demás indicadores siguen agrupados por mes de desembolso.
-    const periodo = obtenerPeriodoExcel(fila["Fecha Desembolso"]);
-    if(!periodo) return;
+                if(dniUnico && !item.clientes.includes(dniUnico)){
+                    item.clientes.push(dniUnico);
+                }
 
-    if(!agregadoDataGeneral[periodo]){
-        agregadoDataGeneral[periodo] = {
-            desembolsos: 0,
-            operaciones: 0,
-            clientes: [],
-            saldoVencido31Mas: 0
-        };
-    }
+                if(diasRetraso >= 31){
+                    item.saldoVencido31Mas += saldoCapitalFila;
+                }
+            });
 
-    const item = agregadoDataGeneral[periodo];
+            const datos = {
+                saldoCapital: Number(saldoCapital.toFixed(2)),
+                interesDevengado: Number(interesDevengado.toFixed(2)),
+                operacionesActivas: activos.length,
+                saldoVencido31MasTotal: Number(saldoVencido31MasTotal.toFixed(2)),
+                clientesUnicosTotal: clientesUnicosDataGeneral.size,
+                nombreArchivo: archivo.name,
+                fechaCarga: new Date().toISOString(),
+                agregadoMensual: agregadoDataGeneral
+            };
 
-    item.desembolsos += numero(fila["Monto Otorgado"]);
-    item.operaciones += 1;
-
-    const dni = String(fila["DNI"] || "").trim();
-
-    if(dni && !item.clientes.includes(dni)){
-        item.clientes.push(dni);
-    }
-
-    if(diasRetraso >= 31){
-        item.saldoVencido31Mas += saldoCapitalFila;
-    }
-});
-
-const datos = {
-    saldoCapital: Number(saldoCapital.toFixed(2)),
-    interesDevengado: Number(interesDevengado.toFixed(2)),
-    operacionesActivas: activos.length,
-    saldoVencido31MasTotal: Number(saldoVencido31MasTotal.toFixed(2)),
-    clientesUnicosTotal: clientesUnicosDataGeneral.size,
-    nombreArchivo: archivo.name,
-    fechaCarga: new Date().toISOString(),
-    agregadoMensual: agregadoDataGeneral
-};
-
-            localStorage.setItem(
-                "rmDataGeneralMensual",
-                JSON.stringify(agregadoDataGeneral)
-            );
-
+            localStorage.setItem("rmDataGeneralMensual", JSON.stringify(agregadoDataGeneral));
             localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
+
             actualizarDataGeneralResultadoUI(datos);
             actualizarCuadroGerencialMensual();
-            guardarCuadroGerencialMensualFirebase();
 
-            if(typeof firebase !== "undefined" && firebase.database){
-                firebase.database()
-                .ref("resultadoMensual/dataGeneralActual")
-                .set(datos)
-                .then(() => console.log("DATA GENERAL guardado en Firebase"))
-                .catch(error => console.error("Error guardando DATA GENERAL:", error));
-            }
+            // Guardar primero el DATA GENERAL y luego el cuadro que lo respalda.
+            const guardarDataGeneral = () => {
+                if(typeof firebase === "undefined" || !firebase.database){
+                    throw new Error("Firebase no está disponible; los datos solo quedaron en este navegador.");
+                }
+                return firebase.database()
+                    .ref("resultadoMensual/dataGeneralActual")
+                    .set(datos);
+            };
 
-            alert(
-                "✅ DATA GENERAL cargado correctamente.\n\n" +
-                "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\n" +
-                "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\n" +
-                "Operaciones activas: " + datos.operacionesActivas
-            );
+            guardarDataGeneral()
+                .then(() => guardarCuadroGerencialMensualFirebase())
+                .then(() => {
+                    alert(
+                        "✅ DATA GENERAL cargado y guardado correctamente.\n\n" +
+                        "Filas procesadas: " + filas.length + "\n" +
+                        "Operaciones activas: " + datos.operacionesActivas + "\n" +
+                        "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\n" +
+                        "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado)
+                    );
+                })
+                .catch(error => {
+                    console.error("Error guardando DATA GENERAL:", error);
+                    alert(
+                        "Los datos se procesaron en este navegador, pero no se confirmó el guardado en Firebase.\n\n" +
+                        "Error: " + (error.message || error)
+                    );
+                });
 
         }catch(error){
             console.error("Error procesando DATA GENERAL:", error);
-            alert("No se pudo procesar el DATA GENERAL. Verifique que sea el archivo correcto.");
+            alert("No se pudo procesar el DATA GENERAL.\n\nDetalle: " + (error.message || error));
         }
     };
 
@@ -1342,14 +1437,15 @@ function guardarCuadroGerencialMensualFirebase(){
         fechaActualizacion: new Date().toISOString()
     };
 
-    firebase.database()
+    return firebase.database()
     .ref("resultadoMensual/cuadroGerencialAnual")
     .set(datos)
     .then(() => {
-        console.log("DATA GENERAL guardado correctamente en Firebase");
+        console.log("Cuadro gerencial guardado correctamente en Firebase");
     })
     .catch(error => {
         console.error("Error guardando cuadro gerencial:", error);
+        throw error;
     });
 }
 

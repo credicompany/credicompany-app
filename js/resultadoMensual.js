@@ -2,19 +2,21 @@
 // CARGAR RESULTADO MENSUAL
 // =====================================
 
-function cargarResultadoMensual(){
+async function cargarResultadoMensual(){
+    recuperarIngresos();
+    recuperarGastos();
 
-recuperarIngresos();
+    // Esperar a que Firebase entregue los datos antes de pintar el cuadro.
+    await Promise.all([
+        recuperarResultadoMensualFirebase(),
+        recuperarDataGeneralResultado(),
+        recuperarCuadroGerencialMensual()
+    ]);
 
-recuperarGastos();
-
-actualizarResultadoMensual();
-
-recuperarDataGeneralResultado();
-recuperarCuadroGerencialMensual();
-
-actualizarCuadroGerencialMensual();
-
+    actualizarResultadoMensual();
+    mostrarRentabilidadAsesor();
+    actualizarCuadroGerencialMensual();
+    cargarHistoricoResultado();
 }
 // =====================================
 // ACTUALIZAR RESULTADO MENSUAL
@@ -235,6 +237,7 @@ document.getElementById(
 actualizarResultadoMensual();
 mostrarRentabilidadAsesor();
 actualizarCuadroGerencialMensual();
+guardarCuadroGerencialMensualFirebase();
 guardarResultadoMensualFirebase();
 
 cargarHistoricoResultado();
@@ -356,6 +359,7 @@ document.getElementById(
 
 actualizarResultadoMensual();
 actualizarCuadroGerencialMensual();
+guardarCuadroGerencialMensualFirebase();
 console.log("TOTAL GASTOS:", totalGastos);
 console.log("ARCHIVO:", archivo.name);
 console.log("PERIODO:", periodo);
@@ -546,8 +550,9 @@ firebase.database()
 // =====================================
 
 function recuperarResultadoMensualFirebase(){
+    if(typeof firebase === "undefined" || !firebase.database) return Promise.resolve();
 
-firebase.database()
+    return firebase.database()
 .ref("resultadoMensual/actual")
 .once("value")
 .then((snapshot)=>{
@@ -600,8 +605,8 @@ recuperarGastos();
 mostrarRentabilidadAsesor();
 
 actualizarResultadoMensual();
-
-cargarHistoricoResultado();
+}).catch(error => {
+    console.error("Error recuperando resultado mensual:", error);
 });
 
 }
@@ -961,74 +966,38 @@ function actualizarDataGeneralResultadoUI(datos){
 
 
 function recuperarDataGeneralResultado(){
-
     if(typeof firebase === "undefined" || !firebase.database){
         console.error("Firebase no está disponible.");
-        return;
+        return Promise.resolve();
     }
 
-    const ref = firebase.database()
-        .ref("resultadoMensual/dataGeneralActual");
+    const ref = firebase.database().ref("resultadoMensual/dataGeneralActual");
 
-    // Evitar registrar escuchas duplicadas.
-    if(window.rmDataGeneralResultadoRef &&
-       window.rmDataGeneralResultadoHandler){
-
-        window.rmDataGeneralResultadoRef.off(
-            "value",
-            window.rmDataGeneralResultadoHandler
-        );
+    if(window.rmDataGeneralResultadoRef && window.rmDataGeneralResultadoHandler){
+        window.rmDataGeneralResultadoRef.off("value", window.rmDataGeneralResultadoHandler);
     }
 
-    // Escuchar cambios en tiempo real desde Firebase.
-    const handler = snapshot => {
-
-        if(!snapshot.exists()){
-            console.log("No existe DATA GENERAL en Firebase.");
-            return;
-        }
-
-        const datos = snapshot.val();
-
-        // Actualizar almacenamiento local del dispositivo.
-        localStorage.setItem(
-            "rmDataGeneral",
-            JSON.stringify(datos)
-        );
-
+    const aplicarDatos = snapshot => {
+        if(!snapshot.exists()) return;
+        const datos = snapshot.val() || {};
+        localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
         if(datos.agregadoMensual){
-            localStorage.setItem(
-                "rmDataGeneralMensual",
-                JSON.stringify(datos.agregadoMensual)
-            );
+            localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.agregadoMensual));
         }
-
-        // Actualizar las tarjetas inmediatamente.
         actualizarDataGeneralResultadoUI(datos);
-
-        // Actualizar el cuadro gerencial.
         actualizarCuadroGerencialMensual();
-
-        console.log(
-            "DATA GENERAL sincronizado desde Firebase:",
-            datos.fechaCarga || "Sin fecha"
-        );
     };
 
-    // Registrar la escucha permanente.
-    window.rmDataGeneralResultadoRef = ref;
-    window.rmDataGeneralResultadoHandler = handler;
-
-    ref.on(
-        "value",
-        handler,
-        error => {
-            console.error(
-                "Error escuchando DATA GENERAL:",
-                error
-            );
-        }
-    );
+    // Primero recuperar una copia confirmada; luego mantener sincronización en vivo.
+    return ref.once("value").then(snapshot => {
+        aplicarDatos(snapshot);
+        const handler = aplicarDatos;
+        window.rmDataGeneralResultadoRef = ref;
+        window.rmDataGeneralResultadoHandler = handler;
+        ref.on("value", handler, error => console.error("Error escuchando DATA GENERAL:", error));
+    }).catch(error => {
+        console.error("Error recuperando DATA GENERAL:", error);
+    });
 }
 
 
@@ -1041,234 +1010,165 @@ function cargarExcelDataGeneralResultado(){
         return;
     }
 
-    if(typeof XLSX === "undefined"){
-        alert("No está disponible la librería XLSX. Recargue la aplicación.");
-        return;
-    }
-
     const lector = new FileReader();
 
     lector.onload = function(e){
         try{
             const data = new Uint8Array(e.target.result);
             const wb = XLSX.read(data, {type:"array"});
-            const nombreHoja = wb.SheetNames && wb.SheetNames[0];
+            const hoja = wb.Sheets[wb.SheetNames[0]];
 
-            if(!nombreHoja){
-                alert("El archivo no contiene hojas para leer.");
-                return;
-            }
-
-            const hoja = wb.Sheets[nombreHoja];
-
-            // Detectar automáticamente la fila de encabezados.
-            const matriz = XLSX.utils.sheet_to_json(hoja, {
-                header: 1,
-                defval: "",
-                raw: true
-            });
-
-            const normalizar = valor => String(valor ?? "")
-                .trim()
-                .toLowerCase()
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "")
-                .replace(/\s+/g, " ");
-
-            const requeridas = [
-                "prestamo",
-                "saldo capital",
-                "interes devengado",
-                "estado cartera"
-            ];
-
-            const filaEncabezados = matriz.findIndex(fila => {
-                const encabezados = fila.map(normalizar);
-                return requeridas.every(col => encabezados.includes(col));
-            });
-
-            if(filaEncabezados < 0){
-                alert(
-                    "No se encontraron los encabezados necesarios: " +
-                    "Prestamo, Saldo Capital, Interes Devengado y Estado Cartera."
-                );
-                return;
-            }
-
+            // En DATA GENERAL, los encabezados están en la fila 7 de Excel.
             const filas = XLSX.utils.sheet_to_json(hoja, {
-                range: filaEncabezados,
-                defval: "",
-                raw: true
+                range: 6,
+                defval: ""
             });
 
             if(!filas.length){
-                alert("El DATA GENERAL no contiene operaciones debajo de los encabezados.");
+                alert("El archivo DATA GENERAL no contiene registros.");
                 return;
             }
 
-            // Acceso tolerante a espacios, mayúsculas y tildes en encabezados.
-            const obtener = (fila, nombre) => {
-                const buscado = normalizar(nombre);
-                const clave = Object.keys(fila).find(k => normalizar(k) === buscado);
-                return clave === undefined ? "" : fila[clave];
-            };
+            const primera = filas[0];
+            const requeridas = [
+                "Prestamo", "DNI", "Fecha Desembolso", "Monto Otorgado",
+                "Saldo Capital", "Dias de retraso", "Interes Devengado", "Estado Cartera"
+            ];
+            const faltantes = requeridas.filter(col => !Object.prototype.hasOwnProperty.call(primera, col));
+
+            if(faltantes.length){
+                alert("El DATA GENERAL no tiene las columnas requeridas: " + faltantes.join(", "));
+                return;
+            }
 
             const numero = valor => {
-                if(typeof valor === "number"){
-                    return Number.isFinite(valor) ? valor : 0;
-                }
-
+                if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
                 let texto = String(valor ?? "").trim();
                 if(!texto) return 0;
-
                 texto = texto.replace(/[S/\s]/g, "");
-
                 if(texto.includes(",") && texto.includes(".")){
                     texto = texto.replace(/,/g, "");
                 }else if(texto.includes(",") && !texto.includes(".")){
                     texto = texto.replace(",", ".");
                 }
-
                 const n = Number(texto);
                 return Number.isFinite(n) ? n : 0;
             };
 
-            const normalizarEstado = valor => String(valor ?? "")
-                .trim()
-                .toUpperCase()
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "");
+            const activos = filas.filter(fila => {
+                const prestamo = String(fila["Prestamo"] || "").trim();
+                const estado = String(fila["Estado Cartera"] || "")
+                    .trim()
+                    .toUpperCase()
+                    .normalize("NFD")
+                    .replace(/[\\u0300-\\u036f]/g, "");
 
-            const operaciones = filas.filter(fila =>
-                String(obtener(fila, "Prestamo") ?? "").trim() !== ""
-            );
-
-            const activos = operaciones.filter(fila =>
-                normalizarEstado(obtener(fila, "Estado Cartera")) === "ACTIVO"
-            );
-
-            // No guardar un archivo si la lectura no produjo operaciones activas.
-            if(operaciones.length === 0 || activos.length === 0){
-                console.error("Lectura DATA GENERAL sin operaciones activas.", {
-                    filaEncabezados,
-                    encabezados: matriz[filaEncabezados],
-                    primeraFila: filas[0]
-                });
-
-                alert(
-                    "❌ No se detectaron operaciones ACTIVO.\n\n" +
-                    "No se guardó ningún dato para evitar sobrescribir la información anterior."
-                );
-                return;
-            }
+                return prestamo !== "" && estado === "ACTIVO";
+            });
 
             const saldoCapital = activos.reduce(
-                (total, fila) => total + numero(obtener(fila, "Saldo Capital")), 0
+                (total, fila) => total + numero(fila["Saldo Capital"]), 0
             );
 
             const interesDevengado = activos.reduce(
-                (total, fila) => total + numero(obtener(fila, "Interes Devengado")), 0
+                (total, fila) => total + numero(fila["Interes Devengado"]), 0
             );
 
-            const agregadoDataGeneral = {};
-            const clientesUnicosDataGeneral = new Set();
-            let saldoVencido31MasTotal = 0;
+          
+const agregadoDataGeneral = {};
+ const clientesUnicosDataGeneral = new Set();
 
-            operaciones.forEach(fila => {
-                const dni = String(obtener(fila, "DNI") || "").trim();
-                if(dni) clientesUnicosDataGeneral.add(dni);
+// TOTAL GENERAL: incluye todos los años de desembolso.
+let saldoVencido31MasTotal = 0;
 
-                const diasRetraso = numero(obtener(fila, "Dias de retraso"));
-                const saldoFila = numero(obtener(fila, "Saldo Capital"));
+filas.forEach(fila => {
+    const prestamo = String(fila["Prestamo"] || "").trim();
+if(!prestamo) return;
 
-                if(diasRetraso >= 31){
-                    saldoVencido31MasTotal += saldoFila;
-                }
+// Contar clientes únicos de TODA la cartera.
+const dniUnico = String(fila["DNI"] || "").trim();
 
-                const periodo = obtenerPeriodoExcel(obtener(fila, "Fecha Desembolso"));
-                if(!periodo) return;
+if(dniUnico){
+    clientesUnicosDataGeneral.add(dniUnico);
+}
 
-                if(!agregadoDataGeneral[periodo]){
-                    agregadoDataGeneral[periodo] = {
-                        desembolsos: 0,
-                        operaciones: 0,
-                        clientes: [],
-                        saldoVencido31Mas: 0
-                    };
-                }
+    const diasRetraso = numero(fila["Dias de retraso"]);
+    const saldoCapitalFila = numero(fila["Saldo Capital"]);
 
-                const item = agregadoDataGeneral[periodo];
-                item.desembolsos += numero(obtener(fila, "Monto Otorgado"));
-                item.operaciones += 1;
+    // Sumar toda la cartera con 31 días o más,
+    // incluyendo ACTIVO y CASTIGADO, sin limitar por año.
+    if(diasRetraso >= 31){
+        saldoVencido31MasTotal += saldoCapitalFila;
+    }
 
-                if(dni && !item.clientes.includes(dni)){
-                    item.clientes.push(dni);
-                }
+    // Los demás indicadores siguen agrupados por mes de desembolso.
+    const periodo = obtenerPeriodoExcel(fila["Fecha Desembolso"]);
+    if(!periodo) return;
 
-                if(diasRetraso >= 31){
-                    item.saldoVencido31Mas += saldoFila;
-                }
-            });
+    if(!agregadoDataGeneral[periodo]){
+        agregadoDataGeneral[periodo] = {
+            desembolsos: 0,
+            operaciones: 0,
+            clientes: [],
+            saldoVencido31Mas: 0
+        };
+    }
 
-            const datos = {
-                saldoCapital: Number(saldoCapital.toFixed(2)),
-                interesDevengado: Number(interesDevengado.toFixed(2)),
-                operacionesActivas: activos.length,
-                saldoVencido31MasTotal: Number(saldoVencido31MasTotal.toFixed(2)),
-                clientesUnicosTotal: clientesUnicosDataGeneral.size,
-                nombreArchivo: archivo.name,
-                fechaCarga: new Date().toISOString(),
-                agregadoMensual: agregadoDataGeneral
-            };
+    const item = agregadoDataGeneral[periodo];
 
-            console.log("DATA GENERAL leído antes de guardar:", datos);
+    item.desembolsos += numero(fila["Monto Otorgado"]);
+    item.operaciones += 1;
 
-            // Validación adicional: impedir guardar ceros si el archivo sí tiene operaciones activas.
-            if(datos.operacionesActivas <= 0){
-                alert("❌ No se guardó el archivo porque no se detectaron operaciones activas.");
-                return;
-            }
+    const dni = String(fila["DNI"] || "").trim();
 
-            if(typeof firebase === "undefined" || !firebase.database){
-                alert("❌ Firebase no está disponible. No se guardaron los datos.");
-                return;
-            }
+    if(dni && !item.clientes.includes(dni)){
+        item.clientes.push(dni);
+    }
 
-            firebase.database()
+    if(diasRetraso >= 31){
+        item.saldoVencido31Mas += saldoCapitalFila;
+    }
+});
+
+const datos = {
+    saldoCapital: Number(saldoCapital.toFixed(2)),
+    interesDevengado: Number(interesDevengado.toFixed(2)),
+    operacionesActivas: activos.length,
+    saldoVencido31MasTotal: Number(saldoVencido31MasTotal.toFixed(2)),
+    clientesUnicosTotal: clientesUnicosDataGeneral.size,
+    nombreArchivo: archivo.name,
+    fechaCarga: new Date().toISOString(),
+    agregadoMensual: agregadoDataGeneral
+};
+
+            localStorage.setItem(
+                "rmDataGeneralMensual",
+                JSON.stringify(agregadoDataGeneral)
+            );
+
+            localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
+            actualizarDataGeneralResultadoUI(datos);
+            actualizarCuadroGerencialMensual();
+            guardarCuadroGerencialMensualFirebase();
+
+            if(typeof firebase !== "undefined" && firebase.database){
+                firebase.database()
                 .ref("resultadoMensual/dataGeneralActual")
                 .set(datos)
-                .then(() => {
-                    // Guardar copia local solo después de confirmar la escritura en Firebase.
-                    localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
-                    localStorage.setItem("rmDataGeneralMensual", JSON.stringify(agregadoDataGeneral));
+                .then(() => console.log("DATA GENERAL guardado en Firebase"))
+                .catch(error => console.error("Error guardando DATA GENERAL:", error));
+            }
 
-                    actualizarDataGeneralResultadoUI(datos);
-                    actualizarCuadroGerencialMensual();
-                    guardarCuadroGerencialMensualFirebase();
-
-                    console.log("✅ DATA GENERAL guardado y confirmado en Firebase:", datos);
-
-                    alert(
-                        "✅ DATA GENERAL GUARDADO EN LA NUBE\n\n" +
-                        "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\n" +
-                        "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\n" +
-                        "Operaciones activas: " + datos.operacionesActivas
-                    );
-                })
-                .catch(error => {
-                    console.error("❌ ERROR GUARDANDO DATA GENERAL:", error);
-                    alert(
-                        "❌ NO SE PUDO GUARDAR DATA GENERAL EN FIREBASE.\n\n" +
-                        "Error: " + (error.message || error)
-                    );
-                });
+            alert(
+                "✅ DATA GENERAL cargado correctamente.\n\n" +
+                "Cartera activa: " + formatoSolesDataGeneralRM(datos.saldoCapital) + "\n" +
+                "Interés devengado: " + formatoSolesDataGeneralRM(datos.interesDevengado) + "\n" +
+                "Operaciones activas: " + datos.operacionesActivas
+            );
 
         }catch(error){
             console.error("Error procesando DATA GENERAL:", error);
-            alert(
-                "❌ No se pudo procesar DATA GENERAL.\n\n" +
-                "Detalle: " + (error.message || error)
-            );
+            alert("No se pudo procesar el DATA GENERAL. Verifique que sea el archivo correcto.");
         }
     };
 
@@ -1378,9 +1278,9 @@ function actualizarAcumuladoMensualDesdeGastos(filas){
 
 
 function recuperarCuadroGerencialMensual(){
-    if(typeof firebase === "undefined" || !firebase.database) return;
+    if(typeof firebase === "undefined" || !firebase.database) return Promise.resolve();
 
-    firebase.database()
+    return firebase.database()
     .ref("resultadoMensual/cuadroGerencialAnual")
     .once("value")
     .then(snapshot => {
@@ -1410,7 +1310,6 @@ function recuperarCuadroGerencialMensual(){
             actualizarDataGeneralResultadoUI(datos.dataGeneralResumen);
         }
 
-        actualizarCuadroGerencialMensual();
     })
     .catch(error => {
         console.error("Error recuperando cuadro gerencial:", error);
@@ -1601,41 +1500,4 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
     </div>`;
 
     contenedor.innerHTML = html;
-    guardarCuadroGerencialMensualFirebase();
 }
-
-// =====================================================
-// INICIALIZAR RECUPERACIÓN AUTOMÁTICA AL ABRIR LA APP
-// Esto evita depender de que alguien ejecute manualmente
-// cargarResultadoMensual() al entrar al módulo.
-// =====================================================
-
-(function iniciarRecuperacionAutomaticaDataGeneral(){
-    const iniciar = function(){
-        if(typeof firebase === "undefined" || !firebase.database){
-            console.error(
-                "DATA GENERAL: Firebase no está disponible al iniciar la aplicación."
-            );
-            return;
-        }
-
-        // Escucha permanente: recupera el último DATA GENERAL guardado
-        // y recibe cambios nuevos desde PC o celular.
-        recuperarDataGeneralResultado();
-
-        // Recupera los acumulados del cuadro gerencial.
-        recuperarCuadroGerencialMensual();
-
-        console.log("✅ Recuperación automática de DATA GENERAL iniciada.");
-    };
-
-    if(document.readyState === "loading"){
-        document.addEventListener(
-            "DOMContentLoaded",
-            iniciar,
-            { once: true }
-        );
-    }else{
-        iniciar();
-    }
-})();

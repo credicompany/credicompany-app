@@ -1257,6 +1257,7 @@ function actualizarAcumuladoMensualDesdeGastos(filas){
     }
 }
 
+
 function recuperarCuadroGerencialMensual(){
     if(typeof firebase === "undefined" || !firebase.database) return;
 
@@ -1265,32 +1266,75 @@ function recuperarCuadroGerencialMensual(){
     .once("value")
     .then(snapshot => {
         if(!snapshot.exists()) return;
+
         const datos = snapshot.val() || {};
 
-        if(datos.ingresos) localStorage.setItem("rmIngresosMensuales", JSON.stringify(datos.ingresos));
-        if(datos.gastos) localStorage.setItem("rmGastosMensuales", JSON.stringify(datos.gastos));
-        if(datos.dataGeneral) localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.dataGeneral));
+        if(datos.ingresos){
+            localStorage.setItem("rmIngresosMensuales", JSON.stringify(datos.ingresos));
+        }
+
+        if(datos.gastos){
+            localStorage.setItem("rmGastosMensuales", JSON.stringify(datos.gastos));
+        }
+
+        if(datos.dataGeneral){
+            localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.dataGeneral));
+        }
+
+        // RECUPERAR TAMBIÉN LAS TARJETAS DE DATA GENERAL
+        if(datos.dataGeneralResumen){
+            localStorage.setItem(
+                "rmDataGeneral",
+                JSON.stringify(datos.dataGeneralResumen)
+            );
+
+            actualizarDataGeneralResultadoUI(datos.dataGeneralResumen);
+        }
 
         actualizarCuadroGerencialMensual();
     })
-    .catch(error => console.error("Error recuperando cuadro gerencial:", error));
+    .catch(error => {
+        console.error("Error recuperando cuadro gerencial:", error);
+    });
 }
+
+
 
 function guardarCuadroGerencialMensualFirebase(){
     if(typeof firebase === "undefined" || !firebase.database) return;
+
+    let dataGeneralResumen = null;
+
+    try{
+        dataGeneralResumen = JSON.parse(
+            localStorage.getItem("rmDataGeneral") || "null"
+        );
+    }catch(error){
+        console.error("Error leyendo resumen DATA GENERAL:", error);
+    }
 
     const datos = {
         ingresos: JSON.parse(localStorage.getItem("rmIngresosMensuales") || "{}"),
         gastos: JSON.parse(localStorage.getItem("rmGastosMensuales") || "{}"),
         dataGeneral: JSON.parse(localStorage.getItem("rmDataGeneralMensual") || "{}"),
+
+        // RESPALDO DE LAS TARJETAS SUPERIORES
+        dataGeneralResumen: dataGeneralResumen,
+
         fechaActualizacion: new Date().toISOString()
     };
 
     firebase.database()
     .ref("resultadoMensual/cuadroGerencialAnual")
     .set(datos)
-    .catch(error => console.error("Error guardando cuadro gerencial:", error));
+    .then(() => {
+        console.log("DATA GENERAL guardado correctamente en Firebase");
+    })
+    .catch(error => {
+        console.error("Error guardando cuadro gerencial:", error);
+    });
 }
+
 
 function actualizarCuadroGerencialMensual(){
     const contenedor = document.getElementById("tablaCuadroGerencialMensual");

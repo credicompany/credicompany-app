@@ -1428,15 +1428,9 @@ function recuperarCuadroGerencialMensual(){
             localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.dataGeneral));
         }
 
-        // RECUPERAR TAMBIÉN LAS TARJETAS DE DATA GENERAL
-        if(datos.dataGeneralResumen){
-            localStorage.setItem(
-                "rmDataGeneral",
-                JSON.stringify(datos.dataGeneralResumen)
-            );
-
-            actualizarDataGeneralResultadoUI(datos.dataGeneralResumen);
-        }
+        // DATA GENERAL de las tarjetas se recupera únicamente desde
+        // recuperarDataGeneralResultado() para evitar sobrescribir la copia actual
+        // con un resumen anterior del cuadro gerencial.
 
     })
     .catch(error => {
@@ -1632,3 +1626,4 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
 
     contenedor.innerHTML = html;
 }
+

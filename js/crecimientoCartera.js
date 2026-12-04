@@ -5,6 +5,170 @@
 
 let datosCarteraCrecimiento = [];
 let datosAmortizaciones = [];
+
+// ==========================================
+// ESTILOS RESPONSIVOS DEL HISTORICO Y GRAFICOS
+// Se aplican al contenedor REAL del modulo:
+// #historicoCrecimientoCartera
+// ==========================================
+
+function instalarEstilosCrecimientoCartera() {
+
+    if (document.getElementById("estilosCrecimientoCartera")) return;
+
+    const estilos = document.createElement("style");
+    estilos.id = "estilosCrecimientoCartera";
+
+    estilos.textContent = `
+        #historicoCrecimientoCartera .cc-chart-card {
+            box-sizing: border-box;
+            width: 100%;
+            min-width: 0;
+            padding: 10px;
+            margin: 8px 0;
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            background: #FFFFFF;
+            box-shadow: 0 2px 7px rgba(0,0,0,.04);
+            overflow: hidden;
+        }
+
+        #historicoCrecimientoCartera .cc-chart-card h4 {
+            margin: 2px 0 7px;
+            color: #123B63;
+            font-size: 14px;
+            line-height: 1.3;
+        }
+
+        #historicoCrecimientoCartera .cc-chart-wrap {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        #historicoCrecimientoCartera .cc-chart-svg {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            height: auto;
+            max-height: none;
+        }
+
+        #historicoCrecimientoCartera .cc-chart-leyenda {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 7px 12px;
+            margin: 0 0 6px;
+        }
+
+        #historicoCrecimientoCartera .cc-chart-leyenda span {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            color: #64748B;
+            font-size: 10px;
+            line-height: 1.3;
+        }
+
+        #historicoCrecimientoCartera .cc-chart-leyenda i {
+            flex: 0 0 8px;
+            width: 8px;
+            height: 8px;
+        }
+
+        #historicoCrecimientoCartera .cc-historico-resumen {
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 7px 0;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: #F1F5F9;
+            color: #475569;
+            font-size: 11px;
+        }
+
+        #historicoCrecimientoCartera .cc-historico-resumen strong {
+            color: #123B63;
+            font-size: 16px;
+        }
+
+        @media screen and (max-width: 600px) {
+            #historicoCrecimientoCartera {
+                box-sizing: border-box;
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                padding: 7px !important;
+                overflow: hidden;
+            }
+
+            #historicoCrecimientoCartera > h3 {
+                margin: 8px 0 !important;
+                font-size: 15px !important;
+                line-height: 1.3;
+            }
+
+            #historicoCrecimientoCartera .cc-chart-card {
+                padding: 7px;
+                margin: 6px 0;
+                border-radius: 8px;
+            }
+
+            #historicoCrecimientoCartera .cc-chart-card h4 {
+                margin: 1px 0 5px;
+                font-size: 12px;
+            }
+
+            #historicoCrecimientoCartera .cc-chart-wrap {
+                overflow: hidden;
+            }
+
+            #historicoCrecimientoCartera .cc-chart-svg {
+                width: 100%;
+                min-width: 0;
+                height: auto;
+            }
+
+            /* Aumenta la legibilidad de las etiquetas dentro del SVG
+               al reducirse el grafico al ancho del celular. */
+            #historicoCrecimientoCartera .cc-chart-svg text {
+                font-size: 20px !important;
+            }
+
+            #historicoCrecimientoCartera .cc-chart-leyenda {
+                gap: 5px 9px;
+                margin-bottom: 5px;
+            }
+
+            #historicoCrecimientoCartera .cc-chart-leyenda span {
+                font-size: 9px;
+            }
+
+            #historicoCrecimientoCartera .cc-historico-resumen {
+                gap: 6px;
+                margin: 6px 0;
+                padding: 6px 8px;
+                font-size: 9px;
+            }
+
+            #historicoCrecimientoCartera .cc-historico-resumen strong {
+                font-size: 14px;
+            }
+        }
+    `;
+
+    (document.head || document.documentElement).appendChild(estilos);
+}
+
+// Instalar una sola vez sin alterar los datos ni los cierres.
+instalarEstilosCrecimientoCartera();
+
 // ==========================================
 // GUARDAR ESTADO PROVISIONAL EN FIREBASE
 // ==========================================
@@ -1612,3 +1776,4 @@ function restaurarEstadoCrecimientoCartera() {
             console.error("Error restaurando trabajo:", error);
         });
 }
+

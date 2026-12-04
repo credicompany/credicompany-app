@@ -1363,7 +1363,7 @@ function actualizarCuadroGerencialMensual(){
         <tbody>
     `;
 
-    filas.forEach(f => {
+filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
         const part = totalDesembolsos > 0 ? f.desembolsos / totalDesembolsos * 100 : 0;
         const ticket = f.operaciones > 0 ? f.desembolsos / f.operaciones : 0;
         const colorRent = f.rentabilidad >= 0 ? "#00A85A" : "#E00000";

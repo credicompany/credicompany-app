@@ -1227,14 +1227,7 @@ firebase.database()
 
     });
 
-                .catch(error => {
-                    console.error("❌ Error guardando DATA GENERAL en Firebase:", error);
-                    alert(
-                        "❌ NO se pudo guardar DATA GENERAL en la nube.\\n\\n" +
-                        "La información no está sincronizada con el celular.\\n" +
-                        "Error: " + (error.message || error)
-                    );
-                });
+
 
         }catch(error){
             console.error("Error procesando DATA GENERAL:", error);
@@ -1573,3 +1566,4 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
     contenedor.innerHTML = html;
     guardarCuadroGerencialMensualFirebase();
 }
+

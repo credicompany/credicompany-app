@@ -10,6 +10,10 @@ recuperarGastos();
 
 actualizarResultadoMensual();
 
+// Nuevo cuadro gerencial: se instala debajo del histórico existente.
+instalarResumenGerencialMensual();
+cargarResumenGerencialFirebase();
+
 }
 // =====================================
 // ACTUALIZAR RESULTADO MENSUAL
@@ -228,6 +232,9 @@ mostrarRentabilidadAsesor();
 guardarResultadoMensualFirebase();
 
 cargarHistoricoResultado();
+if(typeof renderResumenGerencialMensual === "function"){
+    renderResumenGerencialMensual();
+}
 
 alert("✅ Archivo de ingresos cargado");
 
@@ -325,6 +332,9 @@ localStorage.setItem(
 "rmGastos",
 totalGastos
 );
+
+// Período del archivo de egresos para validar el cierre mensual.
+localStorage.setItem("rmPeriodoGastos", periodo);
 localStorage.setItem(
 "resultadoGastos",
 JSON.stringify(json)
@@ -350,6 +360,9 @@ console.log("PERIODO:", periodo);
 guardarResultadoMensualFirebase();
 
 cargarHistoricoResultado();
+if(typeof renderResumenGerencialMensual === "function"){
+    renderResumenGerencialMensual();
+}
 
 alert("✅ Archivo de gastos cargado");
 };
@@ -912,3 +925,658 @@ function obtenerPeriodoExcel(valorFecha){
     return null;
 
 }
+
+
+
+// ======================================================================
+// NUEVO MODULO: RESUMEN GERENCIAL MENSUAL CREDICOMPANY
+// Inicio del histórico: diciembre 2026.
+// Fuentes: DATA GENERAL + INGRESOS + EGRESOS.
+// El saldo vencido es una fotografía de cierre: Saldo Capital con
+// Dias de retraso >= 31. Nunca se suman saldos de distintos meses.
+// ======================================================================
+
+function instalarResumenGerencialMensual(){
+
+    const contenedor = document.getElementById("resultadoMensual");
+    if(!contenedor) return;
+
+    if(document.getElementById("panelResumenGerencialMensual")){
+        renderResumenGerencialMensual();
+        return;
+    }
+
+    const panel = document.createElement("section");
+    panel.id = "panelResumenGerencialMensual";
+    panel.style.cssText = `
+        margin-top:18px;
+        padding:14px;
+        background:#FFFFFF;
+        border:1px solid #D9E2EC;
+        border-radius:12px;
+        box-shadow:0 2px 9px rgba(15,23,42,.06);
+        box-sizing:border-box;
+        width:100%;
+        max-width:100%;
+    `;
+
+    panel.innerHTML = `
+        <style>
+            #panelResumenGerencialMensual *{box-sizing:border-box}
+            #panelResumenGerencialMensual .rg-titulo{
+                margin:0 0 5px;color:#123B63;font-size:18px;font-weight:800
+            }
+            #panelResumenGerencialMensual .rg-subtitulo{
+                margin:0 0 13px;color:#64748B;font-size:11px
+            }
+            #panelResumenGerencialMensual .rg-carga{
+                display:flex;flex-wrap:wrap;align-items:center;gap:9px;
+                padding:11px;background:#F1F5F9;border-radius:9px;
+                margin-bottom:12px
+            }
+            #panelResumenGerencialMensual .rg-boton{
+                border:0;border-radius:7px;padding:10px 14px;
+                background:#16A34A;color:#fff;font-weight:700;
+                cursor:pointer;font-size:12px
+            }
+            #panelResumenGerencialMensual .rg-archivo{
+                color:#334155;font-size:11px;overflow-wrap:anywhere
+            }
+            #panelResumenGerencialMensual .rg-controles{
+                display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+                margin:10px 0
+            }
+            #panelResumenGerencialMensual input[type=month]{
+                border:1px solid #CBD5E1;border-radius:7px;
+                padding:8px;font-size:13px;color:#123B63
+            }
+            #panelResumenGerencialMensual .rg-guardar{
+                border:0;border-radius:7px;padding:10px 14px;
+                background:#123B63;color:#fff;font-weight:700;
+                cursor:pointer;font-size:12px
+            }
+            #panelResumenGerencialMensual .rg-estado{
+                font-size:11px;color:#475569;line-height:1.45
+            }
+            #panelResumenGerencialMensual .rg-tabla-wrap{
+                width:100%;overflow-x:auto;border:1px solid #CBD5E1;
+                border-radius:7px
+            }
+            #panelResumenGerencialMensual table{
+                width:100%;min-width:1180px;border-collapse:collapse;
+                font-size:11px;white-space:nowrap
+            }
+            #panelResumenGerencialMensual th{
+                background:#062B68;color:#fff;padding:9px 7px;
+                border:1px solid #CBD5E1;text-align:center;
+                font-weight:800
+            }
+            #panelResumenGerencialMensual td{
+                padding:7px 8px;border:1px solid #D1D5DB;
+                text-align:right;color:#111827;font-weight:600
+            }
+            #panelResumenGerencialMensual td:first-child{
+                text-align:left;background:#00A94F;color:#fff;
+                font-weight:800
+            }
+            #panelResumenGerencialMensual .rg-verde{
+                background:#00B050;color:#fff
+            }
+            #panelResumenGerencialMensual .rg-rojo{
+                background:#F20D0D;color:#fff
+            }
+            #panelResumenGerencialMensual .rg-total td{
+                background:#00A94F;color:#fff;font-weight:900;
+                font-size:12px
+            }
+            #panelResumenGerencialMensual .rg-total td:first-child{
+                background:#062B68
+            }
+            #panelResumenGerencialMensual .rg-vacio{
+                padding:18px!important;text-align:center!important;
+                background:#F8FAFC!important;color:#64748B!important;
+                font-weight:500!important
+            }
+            @media(max-width:650px){
+                #panelResumenGerencialMensual{padding:9px;margin-top:12px}
+                #panelResumenGerencialMensual .rg-titulo{font-size:15px}
+                #panelResumenGerencialMensual .rg-carga{padding:8px;gap:7px}
+                #panelResumenGerencialMensual .rg-boton,
+                #panelResumenGerencialMensual .rg-guardar{
+                    width:100%;padding:10px
+                }
+                #panelResumenGerencialMensual .rg-controles{
+                    align-items:stretch;flex-direction:column
+                }
+                #panelResumenGerencialMensual input[type=month]{width:100%}
+                #panelResumenGerencialMensual .rg-tabla-wrap{
+                    -webkit-overflow-scrolling:touch
+                }
+            }
+        </style>
+
+        <h3 class="rg-titulo">📊 Resumen Gerencial Mensual</h3>
+        <p class="rg-subtitulo">
+            Histórico desde diciembre de 2026 · Cifras obtenidas de los archivos cargados
+        </p>
+
+        <div class="rg-carga">
+            <input type="file" id="rgExcelDataGeneral"
+                   accept=".xlsx,.xls" style="display:none"
+                   onchange="cargarExcelDataGeneral()">
+            <button type="button" class="rg-boton"
+                    onclick="document.getElementById('rgExcelDataGeneral').click()">
+                📂 Cargar DATA GENERAL
+            </button>
+            <span id="rgArchivoActivo" class="rg-archivo">
+                DATA GENERAL: pendiente de cargar
+            </span>
+        </div>
+
+        <div class="rg-controles">
+            <label for="rgPeriodoCierre"
+                   style="font-size:12px;font-weight:700;color:#123B63">
+                Mes de cierre:
+            </label>
+            <input type="month" id="rgPeriodoCierre" min="2026-12">
+            <button type="button" class="rg-guardar"
+                    onclick="guardarCierreGerencialMensual()">
+                💾 GUARDAR CIERRE DEL MES
+            </button>
+        </div>
+
+        <div id="rgEstadoCarga" class="rg-estado">
+            Cargue DATA GENERAL, INGRESOS y EGRESOS del mismo mes y luego guarde el cierre.
+        </div>
+
+        <div class="rg-tabla-wrap" style="margin-top:12px">
+            <table>
+                <thead>
+                    <tr>
+                        <th>MES</th>
+                        <th>DESEMBOLSOS</th>
+                        <th>PART %</th>
+                        <th>OPER.</th>
+                        <th>TICKET<br>PROMEDIO</th>
+                        <th>CLIENTES<br>MENSUAL</th>
+                        <th>INGRESOS</th>
+                        <th>INT. MORAT.</th>
+                        <th>SUBTOTAL</th>
+                        <th>GASTOS</th>
+                        <th>RENTABILIDAD</th>
+                        <th>SALDO VENCIDO<br>31 DÍAS +</th>
+                    </tr>
+                </thead>
+                <tbody id="rgTablaHistorico">
+                    <tr><td colspan="12" class="rg-vacio">
+                        Todavía no hay cierres gerenciales guardados.
+                    </td></tr>
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    // Se agrega al final de Resultado Mensual, debajo de sus dos cuadros actuales.
+    contenedor.appendChild(panel);
+
+    const periodoInicial =
+        localStorage.getItem("rmPeriodo") ||
+        localStorage.getItem("rmPeriodoGastos") ||
+        localStorage.getItem("rgPeriodoDataGeneral") ||
+        "2026-12";
+
+    const selector = document.getElementById("rgPeriodoCierre");
+    if(selector && !selector.value){
+        selector.value = periodoInicial >= "2026-12" ? periodoInicial : "2026-12";
+    }
+
+    const nombreArchivo = localStorage.getItem("rgNombreDataGeneral");
+    if(nombreArchivo){
+        const etiqueta = document.getElementById("rgArchivoActivo");
+        if(etiqueta) etiqueta.textContent = "DATA GENERAL: " + nombreArchivo;
+    }
+
+    renderResumenGerencialMensual();
+}
+
+
+// Convierte fechas Excel, fechas Date y fechas escritas como dd/mm/yyyy.
+function rgLeerFecha(valor){
+
+    if(valor === null || valor === undefined || valor === "") return null;
+
+    if(valor instanceof Date && !isNaN(valor)){
+        return valor;
+    }
+
+    if(typeof valor === "number"){
+        const partes = XLSX.SSF.parse_date_code(valor);
+        if(!partes) return null;
+        return new Date(partes.y, partes.m - 1, partes.d);
+    }
+
+    const texto = String(valor).trim();
+
+    let m = texto.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if(m){
+        return new Date(Number(m[3]), Number(m[2])-1, Number(m[1]));
+    }
+
+    m = texto.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if(m){
+        return new Date(Number(m[1]), Number(m[2])-1, Number(m[3]));
+    }
+
+    const fecha = new Date(texto);
+    return isNaN(fecha) ? null : fecha;
+}
+
+
+function rgNumero(valor){
+    if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+    if(valor === null || valor === undefined || valor === "") return 0;
+
+    let texto = String(valor).trim().replace(/[S\/\s]/g,"");
+    if(texto.includes(",") && texto.includes(".")){
+        texto = texto.replace(/,/g,"");
+    }else if(texto.includes(",") && !texto.includes(".")){
+        texto = texto.replace(",",".");
+    }
+    const n = Number(texto);
+    return Number.isFinite(n) ? n : 0;
+}
+
+
+function rgNormalizarEncabezado(texto){
+    return String(texto || "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+        .trim().toLowerCase();
+}
+
+
+function rgObtenerCampo(fila, nombre){
+    const buscado = rgNormalizarEncabezado(nombre);
+    const clave = Object.keys(fila || {}).find(k =>
+        rgNormalizarEncabezado(k) === buscado
+    );
+    return clave === undefined ? undefined : fila[clave];
+}
+
+
+// Carga el reporte de cartera y conserva solo los campos necesarios.
+function cargarExcelDataGeneral(){
+
+    const archivo = document.getElementById("rgExcelDataGeneral")?.files?.[0];
+    if(!archivo){
+        alert("Seleccione el archivo DATA GENERAL.");
+        return;
+    }
+
+    const lector = new FileReader();
+
+    lector.onload = function(e){
+
+        try{
+            const datos = new Uint8Array(e.target.result);
+            const libro = XLSX.read(datos,{type:"array",cellDates:true});
+            const hoja = libro.Sheets[libro.SheetNames[0]];
+
+            // En el reporte adjunto, los encabezados están en la fila 7.
+            const filas = XLSX.utils.sheet_to_json(hoja,{
+                range:6,
+                defval:null
+            });
+
+            if(!filas.length){
+                alert("DATA GENERAL no contiene registros.");
+                return;
+            }
+
+            const requeridos = [
+                "Fecha Desembolso","Monto Otorgado","Saldo Capital",
+                "Dias de retraso","Prestamo","DNI"
+            ];
+
+            const encabezados = Object.keys(filas[0]).map(rgNormalizarEncabezado);
+            const faltantes = requeridos.filter(c =>
+                !encabezados.includes(rgNormalizarEncabezado(c))
+            );
+
+            if(faltantes.length){
+                alert("No se encontraron estas columnas en DATA GENERAL: " + faltantes.join(", "));
+                return;
+            }
+
+            const normalizados = [];
+            let periodoMaximo = "";
+
+            filas.forEach(f=>{
+
+                const fecha = rgLeerFecha(rgObtenerCampo(f,"Fecha Desembolso"));
+                if(!fecha || isNaN(fecha)) return;
+
+                const periodo = fecha.getFullYear() + "-" +
+                    String(fecha.getMonth()+1).padStart(2,"0");
+
+                if(periodo > periodoMaximo) periodoMaximo = periodo;
+
+                const prestamo = String(rgObtenerCampo(f,"Prestamo") || "").trim();
+                const dni = String(rgObtenerCampo(f,"DNI") || "").replace(/\D/g,"");
+
+                normalizados.push({
+                    periodo:periodo,
+                    prestamo:prestamo,
+                    dni:dni,
+                    monto:rgNumero(rgObtenerCampo(f,"Monto Otorgado")),
+                    saldo:rgNumero(rgObtenerCampo(f,"Saldo Capital")),
+                    dias:rgNumero(rgObtenerCampo(f,"Dias de retraso"))
+                });
+            });
+
+            if(!normalizados.length){
+                alert("No se encontraron filas válidas con Fecha Desembolso.");
+                return;
+            }
+
+            localStorage.setItem("rgDatosGeneral",JSON.stringify(normalizados));
+            localStorage.setItem("rgNombreDataGeneral",archivo.name);
+            localStorage.setItem("rgPeriodoDataGeneral",periodoMaximo);
+
+            const etiqueta = document.getElementById("rgArchivoActivo");
+            if(etiqueta) etiqueta.textContent = "DATA GENERAL: " + archivo.name;
+
+            const selector = document.getElementById("rgPeriodoCierre");
+            const periodoPreferido =
+                localStorage.getItem("rmPeriodo") ||
+                localStorage.getItem("rmPeriodoGastos") ||
+                periodoMaximo;
+
+            if(selector && periodoPreferido >= "2026-12"){
+                selector.value = periodoPreferido;
+            }
+
+            renderResumenGerencialMensual();
+
+            alert("✅ DATA GENERAL cargada correctamente. Revise el mes de cierre y guarde el cierre mensual.");
+
+        }catch(error){
+            console.error("Error leyendo DATA GENERAL:",error);
+            alert("No se pudo leer DATA GENERAL. Verifique que sea el reporte Excel original.");
+        }
+    };
+
+    lector.readAsArrayBuffer(archivo);
+}
+
+
+// Calcula indicadores de colocación y cartera para el mes seleccionado.
+function calcularIndicadoresDataGeneral(periodo){
+
+    const filas = JSON.parse(localStorage.getItem("rgDatosGeneral") || "[]");
+    if(!filas.length) return null;
+
+    const mes = filas.filter(f=>f.periodo === periodo);
+
+    // Una operación equivale a un código de préstamo único.
+    const prestamos = new Map();
+    mes.forEach(f=>{
+        const clave = f.prestamo || ("SIN_CODIGO_" + prestamos.size);
+        if(!prestamos.has(clave)) prestamos.set(clave,f);
+    });
+
+    const desembolsos = Array.from(prestamos.values())
+        .reduce((s,f)=>s + rgNumero(f.monto),0);
+
+    const clientes = new Set(
+        Array.from(prestamos.values())
+            .map(f=>String(f.dni || "").trim())
+            .filter(dni=>dni !== "")
+    );
+
+    // Saldo vencido es la cartera ACTUAL con 31 días de atraso o más.
+    // Se deduplica por número de préstamo para no duplicar saldos.
+    const vencidos = new Map();
+    filas.forEach(f=>{
+        if(rgNumero(f.dias) >= 31){
+            const clave = f.prestamo || ("SIN_CODIGO_" + vencidos.size);
+            if(!vencidos.has(clave)) vencidos.set(clave,f);
+        }
+    });
+
+    const saldoVencido31 = Array.from(vencidos.values())
+        .reduce((s,f)=>s + rgNumero(f.saldo),0);
+
+    return {
+        desembolsos:desembolsos,
+        operaciones:prestamos.size,
+        clientes:clientes.size,
+        ticket:prestamos.size ? desembolsos / prestamos.size : 0,
+        saldoVencido31:saldoVencido31
+    };
+}
+
+
+function rgFormato(valor){
+    return rgNumero(valor).toLocaleString("es-PE",{
+        minimumFractionDigits:2,
+        maximumFractionDigits:2
+    });
+}
+
+
+function rgNombreMes(periodo){
+    const partes = periodo.split("-");
+    const fecha = new Date(Number(partes[0]),Number(partes[1])-1,1);
+    return fecha.toLocaleDateString("es-PE",{month:"long"}).toUpperCase();
+}
+
+
+// Recupera y pinta todos los cierres almacenados.
+function cargarResumenGerencialFirebase(){
+
+    if(!document.getElementById("rgTablaHistorico")) return;
+
+    firebase.database()
+        .ref("resumenGerencialMensual/historico")
+        .once("value")
+        .then(snapshot=>{
+            const datos = snapshot.exists() ? snapshot.val() : {};
+            localStorage.setItem("rgHistoricoCache",JSON.stringify(datos));
+            renderResumenGerencialMensual();
+        })
+        .catch(error=>{
+            console.error("Error recuperando resumen gerencial:",error);
+            const estado = document.getElementById("rgEstadoCarga");
+            if(estado) estado.textContent = "No se pudo recuperar el histórico desde Firebase. Revise la conexión.";
+        });
+}
+
+
+function renderResumenGerencialMensual(){
+
+    const tabla = document.getElementById("rgTablaHistorico");
+    if(!tabla) return;
+
+    const selector = document.getElementById("rgPeriodoCierre");
+    const periodo = selector?.value || localStorage.getItem("rmPeriodo") || "2026-12";
+
+    const datos = JSON.parse(localStorage.getItem("rgHistoricoCache") || "{}");
+    const registros = Object.keys(datos)
+        .filter(p=>p >= "2026-12")
+        .sort();
+
+    if(!registros.length){
+        tabla.innerHTML = `<tr><td colspan="12" class="rg-vacio">
+            Todavía no hay cierres guardados. Cargue los tres archivos y guarde diciembre de 2026.
+        </td></tr>`;
+    }else{
+
+        const anios = [...new Set(registros.map(p=>p.slice(0,4)))];
+        let html = "";
+
+        anios.forEach(anio=>{
+
+            const meses = registros.filter(p=>p.startsWith(anio + "-"));
+            const totalDesembolsos = meses.reduce((s,p)=>s + rgNumero(datos[p].desembolsos),0);
+            const totalOperaciones = meses.reduce((s,p)=>s + rgNumero(datos[p].operaciones),0);
+            const totalClientes = meses.reduce((s,p)=>s + rgNumero(datos[p].clientes),0);
+            const totalIngresos = meses.reduce((s,p)=>s + rgNumero(datos[p].ingresos),0);
+            const totalMora = meses.reduce((s,p)=>s + rgNumero(datos[p].moraReal),0);
+            const totalSubtotal = meses.reduce((s,p)=>s + rgNumero(datos[p].subtotal),0);
+            const totalGastos = meses.reduce((s,p)=>s + rgNumero(datos[p].gastos),0);
+            const totalRentabilidad = meses.reduce((s,p)=>s + rgNumero(datos[p].rentabilidad),0);
+            const saldoUltimoCierre = rgNumero(datos[meses[meses.length-1]].saldoVencido31);
+            const ticketAnual = totalOperaciones ? totalDesembolsos / totalOperaciones : 0;
+
+            meses.forEach(p=>{
+
+                const r = datos[p];
+                const participacion = totalDesembolsos > 0
+                    ? rgNumero(r.desembolsos) / totalDesembolsos * 100 : 0;
+
+                html += `
+                    <tr>
+                        <td>${rgNombreMes(p)}</td>
+                        <td class="rg-verde">S/ ${rgFormato(r.desembolsos)}</td>
+                        <td>${participacion.toFixed(2)}</td>
+                        <td>${rgNumero(r.operaciones).toLocaleString("es-PE")}</td>
+                        <td>S/ ${rgFormato(r.ticket)}</td>
+                        <td>${rgNumero(r.clientes).toLocaleString("es-PE")}</td>
+                        <td class="rg-verde">S/ ${rgFormato(r.ingresos)}</td>
+                        <td>S/ ${rgFormato(r.moraReal)}</td>
+                        <td class="rg-verde">S/ ${rgFormato(r.subtotal)}</td>
+                        <td class="rg-rojo">S/ ${rgFormato(r.gastos)}</td>
+                        <td class="${rgNumero(r.rentabilidad) >= 0 ? "rg-verde" : "rg-rojo"}">S/ ${rgFormato(r.rentabilidad)}</td>
+                        <td class="rg-rojo">S/ ${rgFormato(r.saldoVencido31)}</td>
+                    </tr>
+                `;
+            });
+
+            html += `
+                <tr class="rg-total">
+                    <td>TOTAL ${anio}</td>
+                    <td>S/ ${rgFormato(totalDesembolsos)}</td>
+                    <td>100.00</td>
+                    <td>${totalOperaciones.toLocaleString("es-PE")}</td>
+                    <td>S/ ${rgFormato(ticketAnual)}</td>
+                    <td>${totalClientes.toLocaleString("es-PE")}</td>
+                    <td>S/ ${rgFormato(totalIngresos)}</td>
+                    <td>S/ ${rgFormato(totalMora)}</td>
+                    <td>S/ ${rgFormato(totalSubtotal)}</td>
+                    <td>S/ ${rgFormato(totalGastos)}</td>
+                    <td>S/ ${rgFormato(totalRentabilidad)}</td>
+                    <td>S/ ${rgFormato(saldoUltimoCierre)}</td>
+                </tr>
+            `;
+        });
+
+        tabla.innerHTML = html;
+    }
+
+    const estado = document.getElementById("rgEstadoCarga");
+    if(estado){
+        const tieneData = !!localStorage.getItem("rgDatosGeneral");
+        const periodoIngresos = localStorage.getItem("rmPeriodo") || "";
+        const periodoGastos = localStorage.getItem("rmPeriodoGastos") || "";
+        const periodoSeleccionado = selector?.value || "";
+
+        estado.textContent =
+            "DATA GENERAL: " + (tieneData ? "cargada" : "pendiente") +
+            " · INGRESOS: " + (periodoIngresos || "pendiente") +
+            " · EGRESOS: " + (periodoGastos || "pendiente") +
+            " · Cierre seleccionado: " + (periodoSeleccionado || "sin seleccionar") +
+            ". El saldo vencido considera Saldo Capital con 31 días de retraso o más.";
+    }
+}
+
+
+// Guarda un cierre mensual independiente; no modifica ni borra los históricos anteriores.
+function guardarCierreGerencialMensual(){
+
+    const periodo = document.getElementById("rgPeriodoCierre")?.value;
+    if(!periodo || periodo < "2026-12"){
+        alert("El histórico gerencial comienza en diciembre de 2026.");
+        return;
+    }
+
+    const filas = JSON.parse(localStorage.getItem("rgDatosGeneral") || "[]");
+    if(!filas.length){
+        alert("Primero cargue DATA GENERAL.");
+        return;
+    }
+
+    const periodoIngresos = localStorage.getItem("rmPeriodo") || "";
+    const periodoGastos = localStorage.getItem("rmPeriodoGastos") || "";
+
+    if(periodoIngresos !== periodo || periodoGastos !== periodo){
+        alert(
+            "Los tres archivos deben corresponder al mismo mes. " +
+            "Mes seleccionado: " + periodo +
+            " · INGRESOS: " + (periodoIngresos || "no cargado") +
+            " · EGRESOS: " + (periodoGastos || "no cargado")
+        );
+        return;
+    }
+
+    const indicadores = calcularIndicadoresDataGeneral(periodo);
+    if(!indicadores){
+        alert("No se pudieron calcular los indicadores de DATA GENERAL.");
+        return;
+    }
+
+    const interes = rgNumero(localStorage.getItem("rmInteres"));
+    const moraReal = rgNumero(localStorage.getItem("rmMoraReal"));
+    const gastos = rgNumero(localStorage.getItem("rmGastos"));
+    const subtotal = interes + moraReal;
+    const rentabilidad = subtotal - gastos;
+
+    const cierre = {
+        periodo:periodo,
+        desembolsos:Number(indicadores.desembolsos.toFixed(2)),
+        operaciones:indicadores.operaciones,
+        clientes:indicadores.clientes,
+        ticket:Number(indicadores.ticket.toFixed(2)),
+        ingresos:Number(interes.toFixed(2)),
+        moraReal:Number(moraReal.toFixed(2)),
+        subtotal:Number(subtotal.toFixed(2)),
+        gastos:Number(gastos.toFixed(2)),
+        rentabilidad:Number(rentabilidad.toFixed(2)),
+        saldoVencido31:Number(indicadores.saldoVencido31.toFixed(2)),
+        prestamosVencidos31:filas.filter(f=>rgNumero(f.dias)>=31).length,
+        archivoDataGeneral:localStorage.getItem("rgNombreDataGeneral") || "",
+        archivoIngresos:localStorage.getItem("nombreResultadoIngresos") || "",
+        archivoEgresos:localStorage.getItem("nombreResultadoGastos") || "",
+        fechaGuardado:new Date().toISOString()
+    };
+
+    if(!confirm("¿Guardar el cierre gerencial de " + periodo + " en Firebase?")){
+        return;
+    }
+
+    firebase.database()
+        .ref("resumenGerencialMensual/historico/" + periodo)
+        .set(cierre)
+        .then(()=>{
+            const cache = JSON.parse(localStorage.getItem("rgHistoricoCache") || "{}");
+            cache[periodo] = cierre;
+            localStorage.setItem("rgHistoricoCache",JSON.stringify(cache));
+            renderResumenGerencialMensual();
+            alert("✅ Cierre gerencial " + periodo + " guardado correctamente.");
+        })
+        .catch(error=>{
+            console.error("Error guardando cierre gerencial:",error);
+            alert("No se pudo guardar el cierre en Firebase. Revise la conexión.");
+        });
+}
+
+
+// Al seleccionar otro mes, recalcula la participación y refresca el panel.
+document.addEventListener("change",function(e){
+    if(e.target && e.target.id === "rgPeriodoCierre"){
+        renderResumenGerencialMensual();
+    }
+});
+
+
+
+

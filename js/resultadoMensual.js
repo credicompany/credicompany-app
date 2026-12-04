@@ -1066,13 +1066,21 @@ function cargarExcelDataGeneralResultado(){
 
           
 const agregadoDataGeneral = {};
+ const clientesUnicosDataGeneral = new Set();
 
 // TOTAL GENERAL: incluye todos los años de desembolso.
 let saldoVencido31MasTotal = 0;
 
 filas.forEach(fila => {
     const prestamo = String(fila["Prestamo"] || "").trim();
-    if(!prestamo) return;
+if(!prestamo) return;
+
+// Contar clientes únicos de TODA la cartera.
+const dniUnico = String(fila["DNI"] || "").trim();
+
+if(dniUnico){
+    clientesUnicosDataGeneral.add(dniUnico);
+}
 
     const diasRetraso = numero(fila["Dias de retraso"]);
     const saldoCapitalFila = numero(fila["Saldo Capital"]);
@@ -1113,11 +1121,12 @@ filas.forEach(fila => {
 });
 
 
-            const datos = {
+            cconst datos = {
     saldoCapital: Number(saldoCapital.toFixed(2)),
     interesDevengado: Number(interesDevengado.toFixed(2)),
     operacionesActivas: activos.length,
     saldoVencido31MasTotal: Number(saldoVencido31MasTotal.toFixed(2)),
+    clientesUnicosTotal: clientesUnicosDataGeneral.size,
     nombreArchivo: archivo.name,
     fechaCarga: new Date().toISOString(),
     agregadoMensual: agregadoDataGeneral
@@ -1383,14 +1392,18 @@ function actualizarCuadroGerencialMensual(){
 
     const totalDesembolsos = filas.reduce((s,f)=>s+f.desembolsos,0);
     const totalOperaciones = filas.reduce((s,f)=>s+f.operaciones,0);
-    const totalClientes = (() => {
-        const todos = new Set();
-        Object.keys(cartera).filter(p=>p.startsWith(String(anio)+"-")).forEach(p=>{
-            const arr = cartera[p].clientes;
-            if(Array.isArray(arr)) arr.forEach(dni=>todos.add(String(dni)));
-        });
-        return todos.size;
-    })();
+  const totalClientes = (() => {
+    try{
+        const resumen = JSON.parse(
+            localStorage.getItem("rmDataGeneral") || "{}"
+        );
+
+        return Number(resumen.clientesUnicosTotal) || 0;
+
+    }catch(error){
+        return 0;
+    }
+})();
     const totalInteres = filas.reduce((s,f)=>s+f.interes,0);
     const totalMora = filas.reduce((s,f)=>s+f.mora,0);
     const totalSubtotal = totalInteres + totalMora;
@@ -1445,7 +1458,7 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
             <td style="padding:7px 8px;background:#062B68;color:#fff;">${porcentaje(part)}</td>
             <td style="padding:7px 8px;">${entero(f.operaciones)}</td>
             <td style="padding:7px 8px;">${soles(ticket)}</td>
-            <td style="padding:7px 8px;">${entero(f.clientes)}</td>
+       <td style="padding:7px 8px;">${entero(totalClientes)}</td>
             <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.interes)}</td>
             <td style="padding:7px 8px;">${soles(f.mora)}</td>
             <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.subtotal)}</td>

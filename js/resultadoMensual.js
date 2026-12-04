@@ -1064,47 +1064,64 @@ function cargarExcelDataGeneralResultado(){
                 (total, fila) => total + numero(fila["Interes Devengado"]), 0
             );
 
-            // Para el cuadro anual se consideran todos los estados,
-            // incluyendo CASTIGADOS, y se agrupan por mes de desembolso.
-            const agregadoDataGeneral = {};
-            filas.forEach(fila => {
-                const prestamo = String(fila["Prestamo"] || "").trim();
-                if(!prestamo) return;
+          
+const agregadoDataGeneral = {};
 
-                const periodo = obtenerPeriodoExcel(fila["Fecha Desembolso"]);
-                if(!periodo) return;
+// TOTAL GENERAL: incluye todos los años de desembolso.
+let saldoVencido31MasTotal = 0;
 
-                if(!agregadoDataGeneral[periodo]){
-                    agregadoDataGeneral[periodo] = {
-                        desembolsos: 0,
-                        operaciones: 0,
-                        clientes: [],
-                        saldoVencido31Mas: 0
-                    };
-                }
+filas.forEach(fila => {
+    const prestamo = String(fila["Prestamo"] || "").trim();
+    if(!prestamo) return;
 
-                const item = agregadoDataGeneral[periodo];
-                item.desembolsos += numero(fila["Monto Otorgado"]);
-                item.operaciones += 1;
+    const diasRetraso = numero(fila["Dias de retraso"]);
+    const saldoCapitalFila = numero(fila["Saldo Capital"]);
 
-                const dni = String(fila["DNI"] || "").trim();
-                if(dni && !item.clientes.includes(dni)){
-                    item.clientes.push(dni);
-                }
+    // Sumar toda la cartera con 31 días o más,
+    // incluyendo ACTIVO y CASTIGADO, sin limitar por año.
+    if(diasRetraso >= 31){
+        saldoVencido31MasTotal += saldoCapitalFila;
+    }
 
-                if(numero(fila["Dias de retraso"]) >= 31){
-                    item.saldoVencido31Mas += numero(fila["Saldo Capital"]);
-                }
-            });
+    // Los demás indicadores siguen agrupados por mes de desembolso.
+    const periodo = obtenerPeriodoExcel(fila["Fecha Desembolso"]);
+    if(!periodo) return;
+
+    if(!agregadoDataGeneral[periodo]){
+        agregadoDataGeneral[periodo] = {
+            desembolsos: 0,
+            operaciones: 0,
+            clientes: [],
+            saldoVencido31Mas: 0
+        };
+    }
+
+    const item = agregadoDataGeneral[periodo];
+
+    item.desembolsos += numero(fila["Monto Otorgado"]);
+    item.operaciones += 1;
+
+    const dni = String(fila["DNI"] || "").trim();
+
+    if(dni && !item.clientes.includes(dni)){
+        item.clientes.push(dni);
+    }
+
+    if(diasRetraso >= 31){
+        item.saldoVencido31Mas += saldoCapitalFila;
+    }
+});
+
 
             const datos = {
-                saldoCapital: Number(saldoCapital.toFixed(2)),
-                interesDevengado: Number(interesDevengado.toFixed(2)),
-                operacionesActivas: activos.length,
-                nombreArchivo: archivo.name,
-                fechaCarga: new Date().toISOString(),
-                agregadoMensual: agregadoDataGeneral
-            };
+    saldoCapital: Number(saldoCapital.toFixed(2)),
+    interesDevengado: Number(interesDevengado.toFixed(2)),
+    operacionesActivas: activos.length,
+    saldoVencido31MasTotal: Number(saldoVencido31MasTotal.toFixed(2)),
+    nombreArchivo: archivo.name,
+    fechaCarga: new Date().toISOString(),
+    agregadoMensual: agregadoDataGeneral
+};
 
             localStorage.setItem(
                 "rmDataGeneralMensual",
@@ -1335,7 +1352,17 @@ function actualizarCuadroGerencialMensual(){
     const totalSubtotal = totalInteres + totalMora;
     const totalGastos = filas.reduce((s,f)=>s+f.gastos,0);
     const totalRentabilidad = totalSubtotal - totalGastos;
-    const totalSaldoVencido = filas.reduce((s,f)=>s+f.saldoVencido,0);
+  let dataGeneralActualRM = {};
+
+try{
+    dataGeneralActualRM = JSON.parse(
+        localStorage.getItem("rmDataGeneral") || "{}"
+    ) || {};
+}catch(e){}
+
+const totalSaldoVencido = rmNumeroCuadro(
+    dataGeneralActualRM.saldoVencido31MasTotal
+);
 
     const soles = n => "S/ " + (Number(n)||0).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2});
     const entero = n => (Number(n)||0).toLocaleString("es-PE");

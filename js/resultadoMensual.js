@@ -1380,7 +1380,7 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
             <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.subtotal)}</td>
             <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(f.gastos)}</td>
             <td style="padding:7px 8px;background:${colorRent};color:#fff;font-weight:bold;">${soles(f.rentabilidad)}</td>
-            <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(f.saldoVencido)}</td>
+            <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(totalSaldoVencido)}</td>
           </tr>`;
     });
 

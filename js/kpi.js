@@ -1511,6 +1511,120 @@ resumen += generarTarjetasAsesores(json);
     }
 }
 
+
+
+/* ==========================================
+   CREDICOMPANY - GRAFICOS COMPACTOS
+   LAPTOP Y CELULAR
+========================================== */
+
+#crecimientoCartera .cc-chart-card {
+    padding: 10px !important;
+    margin-top: 8px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+}
+
+#crecimientoCartera .cc-chart-card h4 {
+    font-size: 13px !important;
+    margin: 2px 0 7px !important;
+}
+
+/* REDUCIR ALTURA DE LOS GRAFICOS */
+#crecimientoCartera .cc-chart-svg {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 250px !important;
+    max-height: 250px !important;
+}
+
+/* CONTENEDOR */
+#crecimientoCartera .cc-chart-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+}
+
+/* LEYENDAS */
+#crecimientoCartera .cc-chart-leyenda {
+    gap: 8px !important;
+    margin-bottom: 6px !important;
+}
+
+#crecimientoCartera .cc-chart-leyenda span {
+    font-size: 10px !important;
+}
+
+/* RESUMEN HISTORICO */
+#crecimientoCartera .cc-historico-resumen {
+    padding: 7px 10px !important;
+    margin: 7px 0 !important;
+    font-size: 10px !important;
+}
+
+#crecimientoCartera .cc-historico-resumen strong {
+    font-size: 15px !important;
+}
+
+/* TITULOS GENERALES */
+#crecimientoCartera > h3 {
+    font-size: 18px !important;
+    margin: 10px 0 !important;
+}
+
+/* ==========================================
+   CELULAR
+========================================== */
+
+@media screen and (max-width: 600px) {
+
+    #crecimientoCartera {
+        padding: 8px !important;
+    }
+
+    #crecimientoCartera .cc-chart-card {
+        padding: 7px !important;
+        margin-top: 6px !important;
+        border-radius: 8px !important;
+    }
+
+    #crecimientoCartera .cc-chart-card h4 {
+        font-size: 12px !important;
+        margin-bottom: 5px !important;
+    }
+
+    #crecimientoCartera .cc-chart-svg {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 195px !important;
+        max-height: 195px !important;
+    }
+
+    #crecimientoCartera .cc-chart-leyenda {
+        gap: 6px !important;
+        margin-bottom: 5px !important;
+    }
+
+    #crecimientoCartera .cc-chart-leyenda span {
+        font-size: 9px !important;
+    }
+
+    #crecimientoCartera .cc-historico-resumen {
+        padding: 6px 8px !important;
+        font-size: 9px !important;
+    }
+
+    #crecimientoCartera .cc-historico-resumen strong {
+        font-size: 14px !important;
+    }
+
+    #crecimientoCartera > h3 {
+        font-size: 15px !important;
+    }
+}
+
 </style>
 
 <div class="card kpi-asesor-card">

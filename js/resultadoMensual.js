@@ -1604,3 +1604,38 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
     guardarCuadroGerencialMensualFirebase();
 }
 
+// =====================================================
+// INICIALIZAR RECUPERACIÓN AUTOMÁTICA AL ABRIR LA APP
+// Esto evita depender de que alguien ejecute manualmente
+// cargarResultadoMensual() al entrar al módulo.
+// =====================================================
+
+(function iniciarRecuperacionAutomaticaDataGeneral(){
+    const iniciar = function(){
+        if(typeof firebase === "undefined" || !firebase.database){
+            console.error(
+                "DATA GENERAL: Firebase no está disponible al iniciar la aplicación."
+            );
+            return;
+        }
+
+        // Escucha permanente: recupera el último DATA GENERAL guardado
+        // y recibe cambios nuevos desde PC o celular.
+        recuperarDataGeneralResultado();
+
+        // Recupera los acumulados del cuadro gerencial.
+        recuperarCuadroGerencialMensual();
+
+        console.log("✅ Recuperación automática de DATA GENERAL iniciada.");
+    };
+
+    if(document.readyState === "loading"){
+        document.addEventListener(
+            "DOMContentLoaded",
+            iniciar,
+            { once: true }
+        );
+    }else{
+        iniciar();
+    }
+})();

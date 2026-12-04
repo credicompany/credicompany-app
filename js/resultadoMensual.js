@@ -959,37 +959,78 @@ function actualizarDataGeneralResultadoUI(datos){
     }
 }
 
-function recuperarDataGeneralResultado(){
-    let local = null;
 
-    try{
-        local = JSON.parse(localStorage.getItem("rmDataGeneral") || "null");
-    }catch(error){
-        console.error("Error leyendo DATA GENERAL local:", error);
+function recuperarDataGeneralResultado(){
+
+    if(typeof firebase === "undefined" || !firebase.database){
+        console.error("Firebase no está disponible.");
+        return;
     }
 
-    if(local) actualizarDataGeneralResultadoUI(local);
+    const ref = firebase.database()
+        .ref("resultadoMensual/dataGeneralActual");
 
-    if(typeof firebase === "undefined" || !firebase.database) return;
+    // Evitar registrar escuchas duplicadas.
+    if(window.rmDataGeneralResultadoRef &&
+       window.rmDataGeneralResultadoHandler){
 
-    firebase.database()
-    .ref("resultadoMensual/dataGeneralActual")
-    .once("value")
-    .then(snapshot => {
-        if(!snapshot.exists()) return;
+        window.rmDataGeneralResultadoRef.off(
+            "value",
+            window.rmDataGeneralResultadoHandler
+        );
+    }
+
+    // Escuchar cambios en tiempo real desde Firebase.
+    const handler = snapshot => {
+
+        if(!snapshot.exists()){
+            console.log("No existe DATA GENERAL en Firebase.");
+            return;
+        }
 
         const datos = snapshot.val();
-        localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
+
+        // Actualizar almacenamiento local del dispositivo.
+        localStorage.setItem(
+            "rmDataGeneral",
+            JSON.stringify(datos)
+        );
+
         if(datos.agregadoMensual){
-            localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.agregadoMensual));
+            localStorage.setItem(
+                "rmDataGeneralMensual",
+                JSON.stringify(datos.agregadoMensual)
+            );
         }
+
+        // Actualizar las tarjetas inmediatamente.
         actualizarDataGeneralResultadoUI(datos);
+
+        // Actualizar el cuadro gerencial.
         actualizarCuadroGerencialMensual();
-    })
-    .catch(error => {
-        console.error("Error recuperando DATA GENERAL:", error);
-    });
+
+        console.log(
+            "DATA GENERAL sincronizado desde Firebase:",
+            datos.fechaCarga || "Sin fecha"
+        );
+    };
+
+    // Registrar la escucha permanente.
+    window.rmDataGeneralResultadoRef = ref;
+    window.rmDataGeneralResultadoHandler = handler;
+
+    ref.on(
+        "value",
+        handler,
+        error => {
+            console.error(
+                "Error escuchando DATA GENERAL:",
+                error
+            );
+        }
+    );
 }
+
 
 function cargarExcelDataGeneralResultado(){
     const input = document.getElementById("excelDataGeneralResultado");

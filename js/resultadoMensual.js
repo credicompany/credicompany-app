@@ -1632,4 +1632,3 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
 
     contenedor.innerHTML = html;
 }
-

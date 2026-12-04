@@ -4488,6 +4488,54 @@ style="display:none;">
 📊 Resultado Mensual
 
 </h3>
+
+
+<!-- ==========================================
+     DATA GENERAL - CARTERA ACTIVA
+========================================== -->
+
+<div style="margin:12px 0 16px 0;padding:12px;background:#F8FAFC;border:1px solid #DCE4EC;border-radius:12px;">
+
+    <input
+        type="file"
+        id="excelDataGeneralResultado"
+        accept=".xlsx,.xls"
+        style="display:none;"
+        onchange="cargarExcelDataGeneralResultado()">
+
+    <button
+        type="button"
+        class="btn-verde"
+        onclick="document.getElementById('excelDataGeneralResultado').click()">
+        📊 Cargar DATA GENERAL
+    </button>
+
+    <div
+        id="archivoDataGeneralActivo"
+        style="margin-top:8px;padding:8px;background:#EEF8EE;border-radius:8px;font-size:12px;color:#222;">
+        Sin archivo cargado
+    </div>
+
+    <div id="resultadoDataGeneral" class="resultado-grid">
+
+        <div class="resultado-card" style="background:#FFFFFF;border:1px solid #D9E2EC;color:#123B63;">
+            <h3>🏦 Cartera activa</h3>
+            <h2 id="rmCarteraActiva">S/ 0.00</h2>
+        </div>
+
+        <div class="resultado-card" style="background:#FFFFFF;border:1px solid #D9E2EC;color:#123B63;">
+            <h3>📈 Interés devengado</h3>
+            <h2 id="rmInteresDevengado">S/ 0.00</h2>
+        </div>
+
+        <div class="resultado-card" style="background:#E8EEF5;border:1px solid #D9E2EC;color:#123B63;">
+            <h3>📁 Operaciones activas</h3>
+            <h2 id="rmOperacionesActivas">0</h2>
+        </div>
+
+    </div>
+</div>
+  
 <div
 style="
 margin-top:20px;

@@ -966,38 +966,71 @@ function actualizarDataGeneralResultadoUI(datos){
 
 
 function recuperarDataGeneralResultado(){
+    // Mantener los datos locales visibles mientras se consulta Firebase.
+    try{
+        const local = JSON.parse(localStorage.getItem("rmDataGeneral") || "null");
+        if(local) actualizarDataGeneralResultadoUI(local);
+    }catch(error){
+        console.warn("No se pudo leer la copia local de DATA GENERAL:", error);
+    }
+
     if(typeof firebase === "undefined" || !firebase.database){
-        console.error("Firebase no está disponible.");
+        console.error("Firebase no está disponible. Se conserva la copia local, si existe.");
         return Promise.resolve();
     }
 
-    const ref = firebase.database().ref("resultadoMensual/dataGeneralActual");
+    const db = firebase.database();
+    const refActual = db.ref("resultadoMensual/dataGeneralActual");
+    const refCuadro = db.ref("resultadoMensual/cuadroGerencialAnual");
 
     if(window.rmDataGeneralResultadoRef && window.rmDataGeneralResultadoHandler){
         window.rmDataGeneralResultadoRef.off("value", window.rmDataGeneralResultadoHandler);
     }
 
-    const aplicarDatos = snapshot => {
-        if(!snapshot.exists()) return;
-        const datos = snapshot.val() || {};
+    const aplicarDatos = datos => {
+        if(!datos || typeof datos !== "object") return false;
         localStorage.setItem("rmDataGeneral", JSON.stringify(datos));
         if(datos.agregadoMensual){
             localStorage.setItem("rmDataGeneralMensual", JSON.stringify(datos.agregadoMensual));
         }
         actualizarDataGeneralResultadoUI(datos);
         actualizarCuadroGerencialMensual();
+        return true;
     };
 
-    // Primero recuperar una copia confirmada; luego mantener sincronización en vivo.
-    return ref.once("value").then(snapshot => {
-        aplicarDatos(snapshot);
-        const handler = aplicarDatos;
-        window.rmDataGeneralResultadoRef = ref;
-        window.rmDataGeneralResultadoHandler = handler;
-        ref.on("value", handler, error => console.error("Error escuchando DATA GENERAL:", error));
-    }).catch(error => {
-        console.error("Error recuperando DATA GENERAL:", error);
-    });
+    // Primero intenta la ruta principal; si no existe, recupera el respaldo del cuadro anual.
+    return Promise.all([refActual.once("value"), refCuadro.once("value")])
+        .then(([snapshotActual, snapshotCuadro]) => {
+            let recuperado = false;
+
+            if(snapshotActual.exists()){
+                recuperado = aplicarDatos(snapshotActual.val());
+            }
+
+            if(!recuperado && snapshotCuadro.exists()){
+                const respaldo = snapshotCuadro.val() || {};
+                recuperado = aplicarDatos(respaldo.dataGeneralResumen);
+                if(respaldo.dataGeneral){
+                    localStorage.setItem("rmDataGeneralMensual", JSON.stringify(respaldo.dataGeneral));
+                }
+            }
+
+            if(!recuperado){
+                console.warn("No se encontró DATA GENERAL guardado en ninguna de las dos rutas de Firebase.");
+            }
+
+            // Escuchar cambios solo en la ruta principal.
+            const handler = snapshot => {
+                if(snapshot.exists()) aplicarDatos(snapshot.val());
+            };
+            window.rmDataGeneralResultadoRef = refActual;
+            window.rmDataGeneralResultadoHandler = handler;
+            refActual.on("value", handler, error => console.error("Error escuchando DATA GENERAL:", error));
+        })
+        .catch(error => {
+            console.error("Error recuperando DATA GENERAL desde Firebase:", error);
+            // No borrar la copia local si la consulta falla.
+        });
 }
 
 
@@ -1414,7 +1447,9 @@ function recuperarCuadroGerencialMensual(){
 
 
 function guardarCuadroGerencialMensualFirebase(){
-    if(typeof firebase === "undefined" || !firebase.database) return;
+    if(typeof firebase === "undefined" || !firebase.database){
+        return Promise.reject(new Error("Firebase no está disponible."));
+    }
 
     let dataGeneralResumen = null;
 
@@ -1597,3 +1632,4 @@ filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
 
     contenedor.innerHTML = html;
 }
+

@@ -1120,8 +1120,7 @@ if(dniUnico){
     }
 });
 
-
-            cconst datos = {
+const datos = {
     saldoCapital: Number(saldoCapital.toFixed(2)),
     interesDevengado: Number(interesDevengado.toFixed(2)),
     operacionesActivas: activos.length,

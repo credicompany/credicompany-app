@@ -1853,65 +1853,137 @@ console.log(
 // FUENTE ÚNICA: DATA GENERAL ACTUAL (jsonGeneral) PARA MORA DEL KPI
 // ==========================================
 
-const dataMoraKPI = Array.isArray(jsonGeneral) ? jsonGeneral : [];
 
 // ==========================================
-// CALCULAR MORA POR ASESOR: 9+ Y 1-8
+// MORA KPI - CÁLCULO UNIFICADO
+// INCLUYE TODOS LOS ESTADOS DE CARTERA
 // ==========================================
+
+const dataMoraKPI = Array.isArray(jsonGeneral) ? jsonGeneral : [];
+
+const normalizarCampoKPI = valor =>
+    String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+const obtenerCampoKPI = (fila, nombres) => {
+    const claves = Object.keys(fila || {});
+
+    for(const nombre of nombres){
+        const buscado = normalizarCampoKPI(nombre);
+        const clave = claves.find(k =>
+            normalizarCampoKPI(k) === buscado
+        );
+        if(clave !== undefined) return fila[clave];
+    }
+    return "";
+};
+
+// Conversión de moneda peruana e internacional
+const convertirNumeroMoraKPI = valor => {
+
+    if(typeof valor === "number"){
+        return Number.isFinite(valor) ? valor : 0;
+    }
+
+    let s = String(valor ?? "")
+        .replace(/S\/?/gi, "")
+        .replace(/\s/g, "")
+        .replace(/[^\d,.-]/g, "");
+
+    if(!s) return 0;
+
+    const coma = s.lastIndexOf(",");
+    const punto = s.lastIndexOf(".");
+
+    if(coma !== -1 && punto !== -1){
+
+        if(coma > punto){
+            s = s.replace(/\./g, "").replace(",", ".");
+        }else{
+            s = s.replace(/,/g, "");
+        }
+
+    }else if(coma !== -1){
+
+        const decimales = s.length - coma - 1;
+
+        if(decimales === 3){
+            s = s.replace(/,/g, "");
+        }else{
+            s = s.replace(",", ".");
+        }
+
+    }else if(punto !== -1){
+
+        const decimales = s.length - punto - 1;
+
+        if(decimales === 3){
+            s = s.replace(/\./g, "");
+        }
+    }
+
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+};
+
+let mora9MasAsesor = {};
+let mora1a8Asesor = {};
 
 dataMoraKPI.forEach(c => {
 
-    // La asignación se toma exclusivamente de DATA GENERAL.
-    // No usar Usuario, Responsable ni Cobrador como sustitutos.
-    const asesor = String(c["Asesor(a)"] ?? c["Asesor"] ?? "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]/g, "")
-        .toUpperCase();
+    const asesor = String(
+        obtenerCampoKPI(c, ["Asesor(a)", "Asesor"])
+    )
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase();
 
-    const convertirNumeroMoraKPI = valor => {
-        if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
-        let texto = String(valor ?? "").trim().replace(/S\/?/gi, "").replace(/\s/g, "");
-        if(texto.includes(",") && texto.includes(".")) texto = texto.replace(/,/g, "");
-        else if(texto.includes(",")) texto = texto.replace(/\./g, "").replace(/,/g, ".");
-        const numero = Number(texto.replace(/[^0-9.-]/g, ""));
-        return Number.isFinite(numero) ? numero : 0;
-    };
+    const atraso = convertirNumeroMoraKPI(
+        obtenerCampoKPI(c, [
+            "Dias de retraso",
+            "Días de retraso",
+            "Dias atraso",
+            "Días atraso",
+            "Dias de mora",
+            "Días de mora"
+        ])
+    );
 
-    const atraso = convertirNumeroMoraKPI(c["Dias de retraso"] ?? c["Días de retraso"]);
-    const saldo = convertirNumeroMoraKPI(c["Saldo Capital"]);
+    const saldo = convertirNumeroMoraKPI(
+        obtenerCampoKPI(c, [
+            "Saldo Capital",
+            "Saldo Capital Vigente",
+            "MN Deuda Directa Vigente",
+            "Deuda Directa Vigente"
+        ])
+    );
 
-    // Excluir filas sin asesor asignado y operaciones sin saldo pendiente.
     if(!asesor || saldo <= 0) return;
 
- // ==========================================
-// INICIALIZAR MORA POR RANGO
-// ==========================================
+    if(atraso >= 1 && atraso <= 8){
 
-if(!mora9MasAsesor[asesor]){
-    mora9MasAsesor[asesor] = 0;
-}
+        mora1a8Asesor[asesor] =
+            (mora1a8Asesor[asesor] || 0) + saldo;
 
-if(!mora1a8Asesor[asesor]){
-    mora1a8Asesor[asesor] = 0;
-}
+    }
 
-// ==========================================
-// MORA DE 1 A 8 DÍAS
-// ==========================================
+    if(atraso >= 9){
 
-if(atraso >= 1 && atraso <= 8){
-    mora1a8Asesor[asesor] += saldo;
-}
+        mora9MasAsesor[asesor] =
+            (mora9MasAsesor[asesor] || 0) + saldo;
 
-// MORA DE 9 DÍAS A MÁS
-// INCLUYE TODOS LOS CRÉDITOS DESDE 9 DÍAS HASTA INFINITO
+    }
 
-if(atraso >= 9){
-    mora9MasAsesor[asesor] += saldo;
-}
+});
 
-});   
+console.log("MORA KPI 9+:", mora9MasAsesor);
+console.log("MORA KPI 1-8:", mora1a8Asesor);
+
+    
  // =========================================
 // TOTALES EMPRESA
 // =========================================
@@ -2598,27 +2670,53 @@ window.addEventListener("carteraActualizadaKPI", function(){
 
     }
 
-    // ==================================================
-    // CONVERTIR SALDO A NÚMERO
-    // ==================================================
+    
+function convertirSaldoMora(valor){
 
-    function convertirSaldoMora(valor){
+    if(typeof valor === "number"){
+        return Number.isFinite(valor) ? valor : 0;
+    }
 
-        if(typeof valor === "number"){
+    let s = String(valor ?? "")
+        .replace(/S\/?/gi, "")
+        .replace(/\s/g, "")
+        .replace(/[^\d,.-]/g, "");
 
-            return valor;
+    if(!s) return 0;
 
+    const coma = s.lastIndexOf(",");
+    const punto = s.lastIndexOf(".");
+
+    if(coma !== -1 && punto !== -1){
+
+        if(coma > punto){
+            s = s.replace(/\./g, "").replace(",", ".");
+        }else{
+            s = s.replace(/,/g, "");
         }
 
-        return Number(
-            String(valor || "0")
-                .replace(/S\/?/gi,"")
-                .replace(/,/g,"")
-                .replace(/\s/g,"")
-                .trim()
-        ) || 0;
+    }else if(coma !== -1){
 
+        const decimales = s.length - coma - 1;
+
+        s = decimales === 3
+            ? s.replace(/,/g, "")
+            : s.replace(",", ".");
+
+    }else if(punto !== -1){
+
+        const decimales = s.length - punto - 1;
+
+        if(decimales === 3){
+            s = s.replace(/\./g, "");
+        }
     }
+
+    const numero = Number(s);
+
+    return Number.isFinite(numero) ? numero : 0;
+}
+
 
     // ==================================================
     // CONVERTIR DÍAS DE ATRASO

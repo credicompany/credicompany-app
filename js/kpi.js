@@ -2619,7 +2619,10 @@ S/${Math.round(totalMoraAgosto1Mas).toLocaleString("es-PE")}
 // CUADRO DE DESEMBOLSOS POR ASESOR
 // ======================================================
 
-resumen += generarCuadroDesembolsosAsesor(jsonGeneral);
+resumen += generarCuadroDesembolsosAsesor(
+    jsonGeneral,
+    typeof asesor !== "undefined" && String(asesor).trim().toLowerCase() === "admin"
+);
 // ======================================================
 // KPI DE COBRANZA SLOPEZ
 // BLOQUE INDEPENDIENTE
@@ -7563,7 +7566,7 @@ block:"start"
 
  
 
-function generarCuadroDesembolsosAsesor(produccion) {
+function generarCuadroDesembolsosAsesor(produccion, esAdmin = false) {
 
     const filas = Array.isArray(produccion) ? produccion : [];
 
@@ -8380,6 +8383,7 @@ S/ ${formatoSoles(totalBonosSemana)}
 
         </div>
 
+        ${esAdmin ? `
         <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;margin:10px 0 2px;flex-wrap:wrap">
             <small style="color:#64748b">Cierre semanal: guardar esta Data General como nueva base de mora</small>
             <button type="button"
@@ -8392,6 +8396,7 @@ S/ ${formatoSoles(totalBonosSemana)}
         <div id="panelHistorialBonosMora" style="margin-top:14px">
             ${generarHTMLHistorialBonosMora()}
         </div>
+        ` : ""}
 
     </section>`;
 

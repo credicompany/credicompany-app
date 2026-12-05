@@ -8380,6 +8380,15 @@ S/ ${formatoSoles(totalBonosSemana)}
 
         </div>
 
+        <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;margin:10px 0 2px;flex-wrap:wrap">
+            <small style="color:#64748b">Cierre semanal: guardar esta Data General como nueva base de mora</small>
+            <button type="button"
+                onclick="cerrarSemanaBonosMora()"
+                style="background:#123F63;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:800;cursor:pointer">
+                🔒 CERRAR SEMANA Y GUARDAR BASE
+            </button>
+        </div>
+
     </section>`;
 
  // ======================================
@@ -8460,6 +8469,117 @@ html = html.replace(
 
 }
 
+// ======================================================
+// CIERRE SEMANAL OFICIAL DE MORA PARA BONOS
+// - La Data General del 05/12/2026 queda como primera base.
+// - Cada sábado, después de cargar la Data General final,
+//   el usuario ejecuta el cierre para archivar comparación
+//   y convertir los saldos actuales en la base de la semana siguiente.
+// - No reemplaza la base automáticamente al cargar Excel.
+// ======================================================
+
+function cerrarSemanaBonosMora(){
+
+    const control = window.CREDI_BONOS_MORA || {};
+    const baseAnterior = control.lineaBase;
+    const actual = control.actual;
+
+    if(!baseAnterior || !baseAnterior.asesores || !actual){
+        alert("No se puede cerrar la semana: falta la línea base o la mora actual. Verifica que la Data General esté cargada.");
+        return;
+    }
+
+    const hoy = new Date();
+    if(hoy.getDay() !== 6){
+        alert("El cierre oficial de mora debe realizarse el sábado, después de cargar la Data General final del día.");
+        return;
+    }
+
+    const fechaClave = [
+        hoy.getFullYear(),
+        String(hoy.getMonth()+1).padStart(2,"0"),
+        String(hoy.getDate()).padStart(2,"0")
+    ].join("-");
+
+    const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
+    if(ultimoCierre === fechaClave){
+        alert("La Data General de este sábado ya fue cerrada. No se volverá a registrar para evitar duplicar o alterar la comparación.");
+        return;
+    }
+
+    const asesores = ["TLEON","PCASTILLO","BHUERTA"];
+    const resultados = {};
+
+    asesores.forEach(asesor => {
+        const anterior = baseAnterior.asesores[asesor] || {mora1a8:0,mora9mas:0};
+        const vigente = actual[asesor] || {mora1a8:0,mora9mas:0};
+
+        const base1a8 = Number(anterior.mora1a8 || 0);
+        const base9mas = Number(anterior.mora9mas || 0);
+        const actual1a8 = Number(vigente.mora1a8 || 0);
+        const actual9mas = Number(vigente.mora9mas || 0);
+
+        const sube1a8 = actual1a8 > base1a8 + 0.009;
+        const sube9mas = actual9mas > base9mas + 0.009;
+
+        resultados[asesor] = {
+            anterior: {mora1a8:base1a8,mora9mas:base9mas},
+            cierre: {mora1a8:actual1a8,mora9mas:actual9mas},
+            variacion: {mora1a8:actual1a8-base1a8,mora9mas:actual9mas-base9mas},
+            elegibleBonos: !sube1a8 && !sube9mas,
+            estado: (sube1a8 || sube9mas) ? "BLOQUEA AMBOS BONOS" : "MANTIENE/HABILITA BONOS"
+        };
+    });
+
+    const resumen = {
+        fechaCierre: hoy.toISOString(),
+        fechaClave: fechaClave,
+        archivoDataGeneral: localStorage.getItem("nombreFinanciero") || "DATA GENERAL",
+        comparacionContra: baseAnterior.fechaInicio || baseAnterior.fechaCierre || "BASE ANTERIOR",
+        resultados: resultados
+    };
+
+    let historial = [];
+    try{
+        historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
+        if(!Array.isArray(historial)) historial = [];
+    }catch(error){
+        historial = [];
+    }
+
+    historial.push(resumen);
+    localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial.slice(-104)));
+
+    // La Data General recién cerrada pasa a ser la base de la próxima semana.
+    const nuevaBase = {
+        fechaInicio: hoy.toISOString(),
+        fechaClave: fechaClave,
+        archivoBase: resumen.archivoDataGeneral,
+        asesores: JSON.parse(JSON.stringify(actual))
+    };
+
+    localStorage.setItem("bonosMoraLineaBase_v1", JSON.stringify(nuevaBase));
+    localStorage.setItem("bonosMoraUltimoCierre_v1", fechaClave);
+
+    window.CREDI_BONOS_MORA = {
+        actual: JSON.parse(JSON.stringify(actual)),
+        lineaBase: nuevaBase
+    };
+
+    console.log("CIERRE SEMANAL DE MORA GUARDADO:", resumen);
+    console.table(Object.entries(resultados).map(([asesor,r]) => ({
+        asesor,
+        variacion1a8: r.variacion.mora1a8,
+        variacion9mas: r.variacion.mora9mas,
+        resultado: r.estado
+    })));
+
+    alert("Cierre semanal guardado. La Data General de este sábado ya es la nueva línea base para la próxima semana. Se archivó la comparación de TLEON, PCASTILLO y BHUERTA.");
+}
+
+// Exponer la acción para el botón del cuadro semanal.
+window.cerrarSemanaBonosMora = cerrarSemanaBonosMora;
+
 // ==========================================
 // EXPONER FUNCIONES KPI AL HTML
 // ==========================================
@@ -8473,3 +8593,4 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
+

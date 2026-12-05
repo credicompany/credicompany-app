@@ -7551,15 +7551,9 @@ block:"start"
 // presente en los datos recibidos desde Cargar Produccion.
 
 // ==========================================================
-
- 
-
 function generarCuadroDesembolsosAsesor(produccion) {
 
     const filas = Array.isArray(produccion) ? produccion : [];
-
- 
-
     const normalizar = valor => String(valor ?? "")
 
         .normalize("NFD")
@@ -7572,8 +7566,16 @@ function generarCuadroDesembolsosAsesor(produccion) {
 
         .toUpperCase();
 
- 
-
+    // ==========================================
+// NORMALIZAR ASESOR PARA CONTROL DE BONOS
+// ==========================================
+const normalizarAsesorBonoMora = valor =>
+    String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase();
+    
     const escapar = valor => String(valor ?? "").replace(/[&<>"']/g, c => ({
 
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"

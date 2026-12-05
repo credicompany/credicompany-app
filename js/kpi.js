@@ -2000,6 +2000,67 @@ dataMoraKPI.forEach(c => {
 console.log("MORA KPI 9+:", mora9MasAsesor);
 console.log("MORA KPI 1-8:", mora1a8Asesor);
 
+// ======================================================
+// CONTROL DE MORA PARA BONOS - LINEA BASE INICIAL
+// SOLO TLEON, PCASTILLO Y BHUERTA
+// La linea base se guarda una sola vez y no se sobrescribe
+// al volver a cargar o actualizar la Data General.
+// ======================================================
+
+const ASESORES_CONTROL_BONOS_MORA = [
+    "TLEON",
+    "PCASTILLO",
+    "BHUERTA"
+];
+
+const normalizarAsesorBonoMora = valor => String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase();
+
+const moraActualBonos = {};
+ASESORES_CONTROL_BONOS_MORA.forEach(asesor => {
+    moraActualBonos[asesor] = {
+        mora1a8: Number(mora1a8Asesor[asesor] || 0),
+        mora9mas: Number(mora9MasAsesor[asesor] || 0)
+    };
+});
+
+// Siempre actualizar el dato vigente; nunca reemplazar la linea base.
+localStorage.setItem(
+    "bonosMoraActual_v1",
+    JSON.stringify({
+        fechaActualizacion: new Date().toISOString(),
+        asesores: moraActualBonos
+    })
+);
+
+let lineaBaseBonosMora = null;
+try {
+    lineaBaseBonosMora = JSON.parse(
+        localStorage.getItem("bonosMoraLineaBase_v1") || "null"
+    );
+} catch(error) {
+    console.error("ERROR LEYENDO LINEA BASE DE MORA PARA BONOS:", error);
+}
+
+if(!lineaBaseBonosMora || !lineaBaseBonosMora.asesores) {
+    lineaBaseBonosMora = {
+        fechaInicio: new Date().toISOString(),
+        archivoBase: localStorage.getItem("nombreFinanciero") || "DATA GENERAL INICIAL",
+        asesores: JSON.parse(JSON.stringify(moraActualBonos))
+    };
+    localStorage.setItem(
+        "bonosMoraLineaBase_v1",
+        JSON.stringify(lineaBaseBonosMora)
+    );
+    console.log("LINEA BASE INICIAL DE MORA PARA BONOS REGISTRADA:", lineaBaseBonosMora);
+} else {
+    console.log("LINEA BASE DE MORA PARA BONOS CONSERVADA:", lineaBaseBonosMora);
+}
+
+
     
  // =========================================
 // TOTALES EMPRESA
@@ -8126,16 +8187,44 @@ const tarjetasBonos = [];
 
 const diasCumplidos = g.operacionesDias.filter(n => n > 0).length;
 
-// BONO 1: CONSTANCIA
-const bonoConstancia = diasCumplidos === 6 ? 50 : 0;
-
-// BONO 2: PRODUCCIÓN ACUMULATIVO
-// CADA S/10,000 GENERA S/30 ADICIONALES
-
+// BONO 1: CONSTANCIA Y BONO 2: PRODUCCION
+// Importes originales conservados.
+const bonoConstanciaCalculado = diasCumplidos === 6 ? 50 : 0;
 const tramosProduccion = Math.floor(sumaSemanal / 10000);
+const bonoProduccionCalculado = tramosProduccion * 30;
 
-const bonoProduccion = tramosProduccion * 30;
+// Validacion de mora solamente para los tres asesores seleccionados.
+const asesorClaveBono = normalizarAsesorBonoMora(g.asesor);
+const aplicaControlMora = ASESORES_CONTROL_BONOS_MORA.includes(asesorClaveBono);
+let moraBonoOK = true;
+let detalleControlMora = "NO APLICA";
 
+if(aplicaControlMora) {
+    let baseAsesor = lineaBaseBonosMora && lineaBaseBonosMora.asesores
+        ? lineaBaseBonosMora.asesores[asesorClaveBono]
+        : null;
+
+    // Si falta la linea base individual, no se autoriza el bono por seguridad.
+    if(!baseAsesor) {
+        moraBonoOK = false;
+        detalleControlMora = "SIN LINEA BASE";
+    } else {
+        const moraActualAsesor = moraActualBonos[asesorClaveBono] || { mora1a8: 0, mora9mas: 0 };
+        const base1a8 = Number(baseAsesor.mora1a8 || 0);
+        const base9mas = Number(baseAsesor.mora9mas || 0);
+        const actual1a8 = Number(moraActualAsesor.mora1a8 || 0);
+        const actual9mas = Number(moraActualAsesor.mora9mas || 0);
+        const aumenta1a8 = actual1a8 > base1a8 + 0.009;
+        const aumenta9mas = actual9mas > base9mas + 0.009;
+        moraBonoOK = !aumenta1a8 && !aumenta9mas;
+        detalleControlMora = moraBonoOK
+            ? "MORA CONTROLADA"
+            : `BLOQUEADO: ${aumenta1a8 ? "AUMENTO MORA 1-8" : ""}${aumenta1a8 && aumenta9mas ? " Y " : ""}${aumenta9mas ? "AUMENTO MORA 9+" : ""}`;
+    }
+}
+
+const bonoConstancia = moraBonoOK ? bonoConstanciaCalculado : 0;
+const bonoProduccion = moraBonoOK ? bonoProduccionCalculado : 0;
 const bonoTotal = bonoConstancia + bonoProduccion;
 
         // REGISTRAR BONOS PARA LAS TARJETAS VISUALES
@@ -8145,7 +8234,10 @@ tarjetasBonos.push({
     bonoProduccion: bonoProduccion,
     bonoTotal: bonoTotal,
     sumaSemanal: sumaSemanal,
-    diasCumplidos: diasCumplidos
+    diasCumplidos: diasCumplidos,
+    aplicaControlMora: aplicaControlMora,
+    moraBonoOK: moraBonoOK,
+    detalleControlMora: detalleControlMora
 });
         
         totalBonoConstancia += bonoConstancia;

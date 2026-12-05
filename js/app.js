@@ -1,5 +1,6 @@
+
 // =====================================
-// INICIALIZACIÓN DEL SISTEMA
+// INICIALIZACIÓN CREDICOMPANY
 // =====================================
 
 function iniciarSistema(){
@@ -8,45 +9,58 @@ function iniciarSistema(){
 
     iniciarResetDiario();
 
-if(typeof iniciarModuloInicio === "function"){
-    iniciarModuloInicio();
-}
-    setTimeout(()=>{
+    if(typeof iniciarModuloInicio === "function"){
+        iniciarModuloInicio();
+    }
 
-        sincronizarCartera();
+    setTimeout(() => {
 
-        console.log(
-            "Existe recuperarResultadoMensualFirebase:",
-            typeof recuperarResultadoMensualFirebase
-        );
+        try {
 
-        if(typeof recuperarResultadoMensualFirebase === "function"){
+            if(typeof sincronizarCartera === "function"){
+                sincronizarCartera();
+            }else{
+                console.warn("⚠️ sincronizarCartera no disponible");
+            }
 
-            recuperarResultadoMensualFirebase();
+            if(typeof recuperarResultadoMensualFirebase === "function"){
+                recuperarResultadoMensualFirebase();
+            }else{
+                console.warn("⚠️ Recuperación mensual no disponible");
+            }
 
-        }else{
+        } catch(error){
 
-            console.error("❌ No existe recuperarResultadoMensualFirebase");
+            console.error("❌ Error de inicialización:", error);
 
         }
 
-    },300);
+    }, 300);
 
 }
+
 // =====================================
 // RESET DIARIO
 // =====================================
 
 function iniciarResetDiario(){
 
-    let hoy = new Date().toLocaleDateString('en-CA');
-    let ultimo = localStorage.getItem("fechaSistema");
+    const hoy = new Date().toLocaleDateString("en-CA");
+    const ultimo = localStorage.getItem("fechaSistema");
 
-    if(ultimo !== hoy){
+    if(ultimo === hoy) return;
 
-        let data = JSON.parse(localStorage.getItem("cartera")) || [];
+    try {
 
-        data.forEach(c=>{
+        const data = JSON.parse(
+            localStorage.getItem("cartera") || "[]"
+        );
+
+        if(!Array.isArray(data)){
+            throw new Error("Formato de cartera inválido");
+        }
+
+        data.forEach(c => {
             c.pagado_hoy = false;
             c.pagado_monto = 0;
         });
@@ -57,13 +71,25 @@ function iniciarResetDiario(){
 
         console.log("✅ Reset diario ejecutado");
 
+    } catch(error){
+
+        console.error("❌ Error en reset diario:", error);
+
     }
 
 }
+
 // =====================================
-// INICIO DEL SISTEMA
+// EXPOSICIÓN DE FUNCIONES
 // =====================================
 
-window.onload = iniciarSistema;
+window.iniciarSistema = iniciarSistema;
+window.iniciarResetDiario = iniciarResetDiario;
+
+// =====================================
+// ARRANQUE
+// =====================================
+
+window.addEventListener("load", iniciarSistema, { once: true });
 
 console.log("✅ app.js cargado");

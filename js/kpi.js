@@ -8389,6 +8389,10 @@ S/ ${formatoSoles(totalBonosSemana)}
             </button>
         </div>
 
+        <div id="panelHistorialBonosMora" style="margin-top:14px">
+            ${generarHTMLHistorialBonosMora()}
+        </div>
+
     </section>`;
 
  // ======================================
@@ -8467,6 +8471,106 @@ html = html.replace(
 
     return html;
 
+}
+
+// ======================================================
+// HISTORIAL VISIBLE DE CIERRES SEMANALES DE MORA
+// ======================================================
+
+function generarHTMLHistorialBonosMora(){
+
+    let historial = [];
+    try{
+        historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
+        if(!Array.isArray(historial)) historial = [];
+    }catch(error){
+        historial = [];
+    }
+
+    const moneda = valor => "S/ " + Number(valor || 0).toLocaleString("es-PE", {
+        minimumFractionDigits:2,
+        maximumFractionDigits:2
+    });
+
+    const fecha = valor => {
+        if(!valor) return "—";
+        const d = new Date(valor);
+        return isNaN(d.getTime()) ? String(valor) : d.toLocaleDateString("es-PE");
+    };
+
+    const variacion = valor => {
+        const n = Number(valor || 0);
+        const signo = n > 0.009 ? "+" : "";
+        const color = n > 0.009 ? "#b91c1c" : n < -0.009 ? "#15803d" : "#64748b";
+        return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
+    };
+
+    const cierres = historial.slice().reverse();
+
+    if(!cierres.length){
+        return `
+        <div style="border:1px solid #dbe4ee;border-radius:10px;padding:12px;background:#f8fafc">
+            <strong style="color:#123F63">📚 HISTORIAL DE MORA SEMANAL</strong>
+            <p style="margin:6px 0 0;color:#64748b;font-size:12px">
+                Todavía no hay cierres semanales posteriores a la línea base inicial del 05/12/2026.
+                El historial se completará cuando se registre el siguiente cierre oficial.
+            </p>
+        </div>`;
+    }
+
+    const filas = cierres.map(cierre => {
+        const asesores = ["TLEON","PCASTILLO","BHUERTA"];
+        return asesores.map(asesor => {
+            const r = cierre.resultados && cierre.resultados[asesor];
+            if(!r) return "";
+            const elegible = r.elegibleBonos === true;
+            return `
+            <tr>
+                <td style="font-weight:800;color:#123F63;white-space:nowrap">${asesor}</td>
+                <td>${moneda(r.anterior?.mora1a8)}</td>
+                <td>${moneda(r.cierre?.mora1a8)}</td>
+                <td>${variacion(r.variacion?.mora1a8)}</td>
+                <td>${moneda(r.anterior?.mora9mas)}</td>
+                <td>${moneda(r.cierre?.mora9mas)}</td>
+                <td>${variacion(r.variacion?.mora9mas)}</td>
+                <td style="font-weight:800;color:${elegible ? "#15803d" : "#b91c1c"}">${elegible ? "BONOS HABILITADOS" : "AMBOS BLOQUEADOS"}</td>
+            </tr>`;
+        }).join("");
+    }).join("");
+
+    return `
+    <div style="border:1px solid #dbe4ee;border-radius:10px;padding:10px;background:#fff">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+            <strong style="color:#123F63">📚 HISTORIAL DE MORA SEMANAL</strong>
+            <span style="font-size:11px;color:#64748b">${cierres.length} cierre(s) registrado(s)</span>
+        </div>
+        <div style="width:100%;overflow-x:auto">
+            <table style="width:100%;min-width:1050px;border-collapse:collapse;font-size:11px">
+                <thead>
+                    <tr style="background:#24547b;color:#fff">
+                        <th style="padding:7px">ASESOR</th>
+                        <th style="padding:7px" colspan="3">MORA 1–8 DÍAS</th>
+                        <th style="padding:7px" colspan="3">MORA 9+ DÍAS</th>
+                        <th style="padding:7px">ELEGIBILIDAD</th>
+                    </tr>
+                    <tr style="background:#eaf0f6;color:#123F63">
+                        <th style="padding:6px">Cierre ${fecha(cierres[0].fechaCierre)}</th>
+                        <th style="padding:6px">Anterior</th>
+                        <th style="padding:6px">Cierre</th>
+                        <th style="padding:6px">Variación</th>
+                        <th style="padding:6px">Anterior</th>
+                        <th style="padding:6px">Cierre</th>
+                        <th style="padding:6px">Variación</th>
+                        <th style="padding:6px">Resultado</th>
+                    </tr>
+                </thead>
+                <tbody>${filas}</tbody>
+            </table>
+        </div>
+        <p style="margin:7px 0 0;color:#64748b;font-size:10px">
+            Variación positiva = aumentó la mora; negativa = disminuyó; cero = se mantuvo. Un aumento en cualquiera de los dos tramos bloquea ambos bonos.
+        </p>
+    </div>`;
 }
 
 // ======================================================
@@ -8560,6 +8664,11 @@ function cerrarSemanaBonosMora(){
 
     localStorage.setItem("bonosMoraLineaBase_v1", JSON.stringify(nuevaBase));
     localStorage.setItem("bonosMoraUltimoCierre_v1", fechaClave);
+
+    const panelHistorial = document.getElementById("panelHistorialBonosMora");
+    if(panelHistorial){
+        panelHistorial.innerHTML = generarHTMLHistorialBonosMora();
+    }
 
     window.CREDI_BONOS_MORA = {
         actual: JSON.parse(JSON.stringify(actual)),

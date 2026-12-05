@@ -127,6 +127,20 @@ function generarTarjetasAsesores(produccion){
     </div>`;
 }
 
+// ======================================================
+// CONTROL DE MORA PARA BONOS - CONFIGURACION GLOBAL
+// SOLO TLEON, PCASTILLO Y BHUERTA
+// ======================================================
+const ASESORES_CONTROL_BONOS_MORA = ["TLEON", "PCASTILLO", "BHUERTA"];
+
+function normalizarAsesorBonoMora(valor) {
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase();
+}
+
 function generarKPI(json){
     let rankingKPIHTML = localStorage.getItem("rankingKPIHTML") || "";
 
@@ -2007,18 +2021,6 @@ console.log("MORA KPI 1-8:", mora1a8Asesor);
 // al volver a cargar o actualizar la Data General.
 // ======================================================
 
-const ASESORES_CONTROL_BONOS_MORA = [
-    "TLEON",
-    "PCASTILLO",
-    "BHUERTA"
-];
-
-const normalizarAsesorBonoMora = valor => String(valor ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .toUpperCase();
-
 const moraActualBonos = {};
 ASESORES_CONTROL_BONOS_MORA.forEach(asesor => {
     moraActualBonos[asesor] = {
@@ -2059,6 +2061,13 @@ if(!lineaBaseBonosMora || !lineaBaseBonosMora.asesores) {
 } else {
     console.log("LINEA BASE DE MORA PARA BONOS CONSERVADA:", lineaBaseBonosMora);
 }
+
+// Compartir datos con generarCuadroDesembolsosAsesor,
+// que se ejecuta fuera del ambito local de generarKPI.
+window.CREDI_BONOS_MORA = {
+    actual: moraActualBonos,
+    lineaBase: lineaBaseBonosMora
+};
 
 
     
@@ -7551,9 +7560,15 @@ block:"start"
 // presente en los datos recibidos desde Cargar Produccion.
 
 // ==========================================================
+
+ 
+
 function generarCuadroDesembolsosAsesor(produccion) {
 
     const filas = Array.isArray(produccion) ? produccion : [];
+
+ 
+
     const normalizar = valor => String(valor ?? "")
 
         .normalize("NFD")
@@ -7566,16 +7581,8 @@ function generarCuadroDesembolsosAsesor(produccion) {
 
         .toUpperCase();
 
-    // ==========================================
-// NORMALIZAR ASESOR PARA CONTROL DE BONOS
-// ==========================================
-const normalizarAsesorBonoMora = valor =>
-    String(valor ?? "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]/g, "")
-        .toUpperCase();
-    
+ 
+
     const escapar = valor => String(valor ?? "").replace(/[&<>"']/g, c => ({
 
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -8202,8 +8209,11 @@ let moraBonoOK = true;
 let detalleControlMora = "NO APLICA";
 
 if(aplicaControlMora) {
-    let baseAsesor = lineaBaseBonosMora && lineaBaseBonosMora.asesores
-        ? lineaBaseBonosMora.asesores[asesorClaveBono]
+    const controlMoraCompartido = window.CREDI_BONOS_MORA || {};
+    const lineaBaseCompartida = controlMoraCompartido.lineaBase;
+    const moraActualCompartida = controlMoraCompartido.actual || {};
+    let baseAsesor = lineaBaseCompartida && lineaBaseCompartida.asesores
+        ? lineaBaseCompartida.asesores[asesorClaveBono]
         : null;
 
     // Si falta la linea base individual, no se autoriza el bono por seguridad.
@@ -8211,7 +8221,7 @@ if(aplicaControlMora) {
         moraBonoOK = false;
         detalleControlMora = "SIN LINEA BASE";
     } else {
-        const moraActualAsesor = moraActualBonos[asesorClaveBono] || { mora1a8: 0, mora9mas: 0 };
+        const moraActualAsesor = moraActualCompartida[asesorClaveBono] || { mora1a8: 0, mora9mas: 0 };
         const base1a8 = Number(baseAsesor.mora1a8 || 0);
         const base9mas = Number(baseAsesor.mora9mas || 0);
         const actual1a8 = Number(moraActualAsesor.mora1a8 || 0);
@@ -8463,4 +8473,3 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
-

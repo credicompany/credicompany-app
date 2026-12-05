@@ -217,8 +217,17 @@ jsonGeneral.forEach(c => {
     let codigoCliente =
         String(
             c["Cod Cliente"] ||
+            c["COD CLIENTE"] ||
+            c["Codigo Cliente"] ||
+            c["Código Cliente"] ||
             c["DNI"] ||
             c["dni"] ||
+            c["DNI Cliente"] ||
+            c["Documento"] ||
+            c["N° Documento"] ||
+            c["Nº Documento"] ||
+            c["Numero Documento"] ||
+            c["Número de Documento"] ||
             ""
         )
         .trim()
@@ -1929,9 +1938,6 @@ const convertirNumeroMoraKPI = valor => {
     return Number.isFinite(n) ? n : 0;
 };
 
-let mora9MasAsesor = {};
-let mora1a8Asesor = {};
-
 dataMoraKPI.forEach(c => {
 
     const asesor = String(
@@ -1953,29 +1959,40 @@ dataMoraKPI.forEach(c => {
         ])
     );
 
-    const saldo = convertirNumeroMoraKPI(
-        obtenerCampoKPI(c, [
-            "Saldo Capital",
-            "Saldo Capital Vigente",
-            "MN Deuda Directa Vigente",
-            "Deuda Directa Vigente"
-        ])
-    );
+    const estado = String(obtenerCampoKPI(c, [
+        "Estado Cartera", "Estado de Cartera", "Estado",
+        "Estado del Crédito", "Estado Crédito", "Situación", "Condición"
+    ]) || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().trim();
+
+    const esCastigado = estado.includes("CASTIG");
+
+    const camposSaldoMora = [
+        "Saldo Capital", "Saldo Capital Vencido", "Saldo Capital Castigado",
+        "Saldo Capital Castigo", "MN Deuda Directa Vigente",
+        "MN Deuda Directa Vencida", "MN Deuda Directa Castigada",
+        "Deuda Directa Vigente", "Deuda Directa Vencida",
+        "Saldo Capital Vigente", "Deuda Castigada"
+    ];
+
+    let saldo = 0;
+    for(const campo of camposSaldoMora){
+        const valor = convertirNumeroMoraKPI(obtenerCampoKPI(c, [campo]));
+        if(valor > 0){
+            saldo = valor;
+            break;
+        }
+    }
 
     if(!asesor || saldo <= 0) return;
 
-    if(atraso >= 1 && atraso <= 8){
-
-        mora1a8Asesor[asesor] =
-            (mora1a8Asesor[asesor] || 0) + saldo;
-
-    }
-
-    if(atraso >= 9){
-
+    // Los créditos castigados se incluyen en 9+ (y por tanto en la mora severa),
+    // aunque el Excel no traiga días de atraso o el campo venga en cero.
+    if(esCastigado || atraso >= 9){
         mora9MasAsesor[asesor] =
             (mora9MasAsesor[asesor] || 0) + saldo;
-
+    }else if(atraso >= 1 && atraso <= 8){
+        mora1a8Asesor[asesor] =
+            (mora1a8Asesor[asesor] || 0) + saldo;
     }
 
 });
@@ -2568,6 +2585,11 @@ document.getElementById(
     "kpiResumen"
 ).innerHTML = resumen;
 
+// Si DATA GENERAL ya está restaurada, actualizar la mora con su cartera real.
+if(localStorage.getItem("financiero")){
+    window.dispatchEvent(new Event("carteraActualizadaKPI"));
+}
+
 localStorage.setItem(
     "resumenKPI",
     resumen
@@ -2776,15 +2798,31 @@ function convertirSaldoMora(valor){
             ])
         );
 
-        // SALDO CAPITAL
-        const saldo = convertirSaldoMora(
-            obtenerCampoMora(c,[
-                "Saldo Capital",
-                "MN Deuda Directa Vigente",
-                "Deuda Directa Vigente",
-                "Saldo Capital Vigente"
-            ])
-        );
+        // ESTADO DE CARTERA: los créditos CASTIGADOS también integran la mora severa.
+        const estado = String(obtenerCampoMora(c,[
+            "Estado Cartera", "Estado de Cartera", "Estado",
+            "Estado del Crédito", "Estado Crédito", "Situación", "Condición"
+        ]) || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().trim();
+
+        const esCastigado = estado.includes("CASTIG");
+
+        // SALDO CAPITAL: probar encabezados alternativos de cartera vigente, vencida y castigada.
+        const camposSaldo = [
+            "Saldo Capital", "Saldo Capital Vencido", "Saldo Capital Castigado",
+            "Saldo Capital Castigo", "MN Deuda Directa Vigente",
+            "MN Deuda Directa Vencida", "MN Deuda Directa Castigada",
+            "Deuda Directa Vigente", "Deuda Directa Vencida",
+            "Saldo Capital Vigente", "Deuda Castigada"
+        ];
+
+        let saldo = 0;
+        for(const campo of camposSaldo){
+            const valor = convertirSaldoMora(obtenerCampoMora(c,[campo]));
+            if(valor > 0){
+                saldo = valor;
+                break;
+            }
+        }
 
         if(!asesor || saldo <= 0){
 
@@ -2811,7 +2849,7 @@ function convertirSaldoMora(valor){
         // MORA 31 DÍAS A MÁS
         // ==================================================
 
-        if(atraso >= 31){
+        if(atraso >= 31 || esCastigado){
 
             moraPorAsesor[asesor]["31+"] += saldo;
 
@@ -2820,7 +2858,7 @@ function convertirSaldoMora(valor){
         }
 
         // MORA DE 9 DÍAS A MÁS
-if(atraso >= 9){
+if(atraso >= 9 || esCastigado){
 
     moraPorAsesor[asesor]["9+"] += saldo;
 
@@ -2832,7 +2870,7 @@ if(atraso >= 9){
         // MORA DE 1 A 8 DÍAS
         // ==================================================
 
-        if(atraso >= 1 && atraso <= 8){
+        if(!esCastigado && atraso >= 1 && atraso <= 8){
 
             moraPorAsesor[asesor]["1-8"] += saldo;
 
@@ -3050,14 +3088,29 @@ if(atraso >= 9){
                 "Dias de mora", "Días de mora", "Atraso"
             ]));
 
-            const saldo = convertirNumero(obtenerCampo(fila, [
-                "Saldo Capital", "MN Deuda Directa Vigente",
-                "Deuda Directa Vigente", "Saldo Capital Vigente"
-            ]));
-
             const estado = String(obtenerCampo(fila, [
-                "Estado Cartera", "Estado de Cartera", "Estado"
-            ]) || "SIN ESTADO").trim().toUpperCase();
+                "Estado Cartera", "Estado de Cartera", "Estado",
+                "Estado del Crédito", "Estado Crédito", "Situación", "Condición"
+            ]) || "SIN ESTADO").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toUpperCase();
+
+            const esCastigado = estado.includes("CASTIG");
+
+            const camposSaldo = [
+                "Saldo Capital", "Saldo Capital Vencido", "Saldo Capital Castigado",
+                "Saldo Capital Castigo", "MN Deuda Directa Vigente",
+                "MN Deuda Directa Vencida", "MN Deuda Directa Castigada",
+                "Deuda Directa Vigente", "Deuda Directa Vencida",
+                "Saldo Capital Vigente", "Deuda Castigada"
+            ];
+
+            let saldo = 0;
+            for(const campo of camposSaldo){
+                const valor = convertirNumero(obtenerCampo(fila,[campo]));
+                if(valor > 0){
+                    saldo = valor;
+                    break;
+                }
+            }
 
             const ap = obtenerCampo(fila, ["Apellido Paterno", "Apellidos paterno", "Paterno"]);
             const am = obtenerCampo(fila, ["Apellido Materno", "Apellidos materno", "Materno"]);
@@ -3090,8 +3143,8 @@ if(atraso >= 9){
 
         }).filter(op => {
             if(op.asesor !== asesorBuscado || op.saldo <= 0) return false;
-            if(st.rango === "9+") return op.dias >= 9;
-            if(st.rango === "1-8") return op.dias >= 1 && op.dias <= 8;
+            if(st.rango === "9+") return op.dias >= 9 || op.estado.includes("CASTIG");
+            if(st.rango === "1-8") return !op.estado.includes("CASTIG") && op.dias >= 1 && op.dias <= 8;
             return false;
         });
 
@@ -5456,6 +5509,9 @@ function cargarFinancieroFirebase(){
                 );
 
                 mostrarResumenFinanciero();
+
+                // Avisar al KPI gerencial que DATA GENERAL ya está disponible.
+                window.dispatchEvent(new Event("carteraActualizadaKPI"));
 
                 console.log(
                     "✅ KPI FINANCIERO RESTAURADO DESDE FIREBASE"
@@ -8313,3 +8369,4 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
+

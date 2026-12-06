@@ -2621,7 +2621,7 @@ S/${Math.round(totalMoraAgosto1Mas).toLocaleString("es-PE")}
 
 resumen += generarCuadroDesembolsosAsesor(
     jsonGeneral,
-    window.usuarioAutenticado === "admin"
+    window.esAdmin === true
 );
 // ======================================================
 // KPI DE COBRANZA SLOPEZ
@@ -8590,7 +8590,7 @@ function generarHTMLHistorialBonosMora(){
 function cerrarSemanaBonosMora(){
 
     // Protección de interfaz: solo la sesión ADMIN puede ejecutar el cierre.
-    if(window.usuarioAutenticado !== "admin"){
+    if(window.esAdmin !== true){
         console.warn("Acceso denegado: solo ADMIN puede cerrar la semana de mora.");
         alert("No tienes permisos para ejecutar el cierre semanal de mora.");
         return;
@@ -8714,4 +8714,3 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
-

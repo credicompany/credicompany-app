@@ -163,6 +163,20 @@ function mostrar(p){
     pantalla.style.setProperty("display", "block", "important");
 
     // =====================================
+// AISLAMIENTO DE RESULTADO MENSUAL
+// =====================================
+
+document.querySelectorAll("#resultadoMensual").forEach(el => {
+
+    if(p !== "resultadoMensual"){
+
+        el.style.setProperty("display", "none", "important");
+
+    }
+
+});
+
+    // =====================================
     // CRECIMIENTO DE CARTERA
     // =====================================
 

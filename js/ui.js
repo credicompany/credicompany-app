@@ -36,6 +36,12 @@ function ocultarPantallas(){
 
 }
 
+const appContenedor = document.getElementById("app");
+
+if(appContenedor){
+    appContenedor.classList.remove("vista-resultado-mensual");
+}
+
 
 // =====================================
 // OCULTAR RESULTADO MENSUAL CUANDO NO
@@ -234,6 +240,18 @@ function mostrar(p){
 
     pantalla.hidden = false;
     pantalla.style.setProperty("display", "block", "important");
+    // Mostrar Resultado Mensual únicamente cuando se solicite
+const appContenedor = document.getElementById("app");
+
+if(appContenedor){
+
+    if(p === "resultadoMensual"){
+        appContenedor.classList.add("vista-resultado-mensual");
+    }else{
+        appContenedor.classList.remove("vista-resultado-mensual");
+    }
+
+}
 
     // IMPORTANTE:
     // Resultado Mensual es un bloque independiente dentro de #app.
@@ -506,3 +524,72 @@ window.abrirTarifario = abrirTarifario;
 window.cerrarTarifario = cerrarTarifario;
 
 console.log("✅ Navegación CREDICOMPANY cargada");
+
+
+
+// =====================================
+// PROTECCIÓN DEFINITIVA: RESULTADO MENSUAL
+// =====================================
+
+(function protegerResultadoMensual(){
+
+    const appContenedor = document.getElementById("app");
+    const resultado = document.getElementById("resultadoMensual");
+
+    if(!appContenedor || !resultado){
+        console.warn("Resultado Mensual: contenedor no encontrado");
+        return;
+    }
+
+    // Crear regla CSS una sola vez
+    if(!document.getElementById("proteccionResultadoMensualCSS")){
+
+        const estilo = document.createElement("style");
+
+        estilo.id = "proteccionResultadoMensualCSS";
+
+        estilo.textContent = `
+            #app:not(.vista-resultado-mensual) #resultadoMensual {
+                display: none !important;
+            }
+        `;
+
+        document.head.appendChild(estilo);
+    }
+
+    // Ocultar inicialmente
+    if(!appContenedor.classList.contains("vista-resultado-mensual")){
+        resultado.style.setProperty("display","none","important");
+    }
+
+    // Impedir que otros módulos lo vuelvan a mostrar
+    if(!window.observadorResultadoMensual){
+
+        window.observadorResultadoMensual = new MutationObserver(() => {
+
+            const mostrarResultado =
+                appContenedor.classList.contains("vista-resultado-mensual");
+
+            if(!mostrarResultado &&
+               resultado.style.getPropertyValue("display") !== "none"){
+
+                resultado.style.setProperty("display","none","important");
+            }
+
+        });
+
+        window.observadorResultadoMensual.observe(resultado,{
+            attributes:true,
+            attributeFilter:["style"]
+        });
+
+        window.observadorResultadoMensual.observe(appContenedor,{
+            attributes:true,
+            attributeFilter:["class"]
+        });
+    }
+
+    console.log("✅ Protección de Resultado Mensual activada");
+
+})();
+

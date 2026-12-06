@@ -4222,6 +4222,172 @@ getDoc
 
 }
 
+/* =====================================================
+   RESULTADO MENSUAL - HISTORICO Y RENTABILIDAD COMPACTOS
+   CREDICOMPANY
+===================================================== */
+
+/* CONTENEDOR HISTÓRICO */
+#resultadoMensual .historial-responsive {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    margin: 5px 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+}
+
+/* TABLA HISTÓRICA */
+#resultadoMensual .tabla-historico {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+}
+
+/* ANCHO DE COLUMNAS */
+#resultadoMensual .tabla-historico th:nth-child(1),
+#resultadoMensual .tabla-historico td:nth-child(1) {
+    width: 20% !important;
+    text-align: center !important;
+}
+
+#resultadoMensual .tabla-historico th:nth-child(2),
+#resultadoMensual .tabla-historico td:nth-child(2),
+#resultadoMensual .tabla-historico th:nth-child(3),
+#resultadoMensual .tabla-historico td:nth-child(3),
+#resultadoMensual .tabla-historico th:nth-child(4),
+#resultadoMensual .tabla-historico td:nth-child(4) {
+    width: 26.66% !important;
+}
+
+/* ENCABEZADOS */
+#resultadoMensual .tabla-historico th {
+    padding: 7px 2px !important;
+    font-size: 10px !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+}
+
+/* FILAS */
+#resultadoMensual .tabla-historico td {
+    padding: 7px 2px !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    vertical-align: middle !important;
+    overflow: hidden !important;
+}
+
+/* IMPORTES */
+#resultadoMensual .tabla-historico td:nth-child(2),
+#resultadoMensual .tabla-historico td:nth-child(3),
+#resultadoMensual .tabla-historico td:nth-child(4) {
+    text-align: right !important;
+    padding-right: 3px !important;
+    font-size: 9.5px !important;
+}
+
+/* PERÍODO */
+#resultadoMensual .tabla-historico td:first-child {
+    font-size: 10px !important;
+    font-weight: 700 !important;
+}
+
+/* RENTABILIDAD - CONTENEDOR EXTERIOR */
+#resultadoMensual div:has(> #rankingRentabilidadAsesor) {
+    margin-top: 7px !important;
+    padding: 8px !important;
+    border-radius: 9px !important;
+}
+
+/* TÍTULO RENTABILIDAD */
+#resultadoMensual #rankingRentabilidadAsesor {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+}
+
+/* CONTENEDOR GENERADO POR JAVASCRIPT */
+#resultadoMensual #rankingRentabilidadAsesor > div {
+    gap: 6px !important;
+    width: 100% !important;
+}
+
+/* LEYENDA INTERÉS Y MORA */
+#resultadoMensual #rankingRentabilidadAsesor > div > div:first-child {
+    gap: 9px !important;
+    margin-bottom: 2px !important;
+    font-size: 10px !important;
+}
+
+/* TARJETAS DE ASESORES */
+#resultadoMensual #rankingRentabilidadAsesor > div > div:not(:first-child) {
+    padding: 7px !important;
+    margin: 0 !important;
+    border-radius: 8px !important;
+}
+
+/* NOMBRE Y TOTAL DEL ASESOR */
+#resultadoMensual #rankingRentabilidadAsesor strong {
+    font-size: 11px !important;
+    line-height: 1.15 !important;
+}
+
+/* ENCABEZADO DE CADA ASESOR */
+#resultadoMensual #rankingRentabilidadAsesor > div > div:not(:first-child) > div:first-child {
+    gap: 5px !important;
+    margin-bottom: 5px !important;
+}
+
+/* BARRAS DE RENTABILIDAD */
+#resultadoMensual #rankingRentabilidadAsesor > div > div:not(:first-child) > div[style*="height:18px"] {
+    height: 9px !important;
+    border-radius: 4px !important;
+}
+
+/* DETALLE DE INTERÉS, MORA Y PARTICIPACIÓN */
+#resultadoMensual #rankingRentabilidadAsesor > div > div:not(:first-child) > div:last-child {
+    gap: 4px !important;
+    margin-top: 5px !important;
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+}
+
+/* EVITAR DESBORDAMIENTO */
+#resultadoMensual .historial-responsive,
+#resultadoMensual #rankingRentabilidadAsesor {
+    box-sizing: border-box !important;
+}
+
+@media(max-width:600px) {
+
+    #resultadoMensual .tabla-historico th {
+        font-size: 9px !important;
+        padding: 6px 1px !important;
+    }
+
+    #resultadoMensual .tabla-historico td {
+        font-size: 9px !important;
+        padding: 6px 1px !important;
+    }
+
+    #resultadoMensual .tabla-historico td:nth-child(2),
+    #resultadoMensual .tabla-historico td:nth-child(3),
+    #resultadoMensual .tabla-historico td:nth-child(4) {
+        font-size: 8.5px !important;
+        padding-right: 2px !important;
+    }
+
+    #resultadoMensual #rankingRentabilidadAsesor > div > div:not(:first-child) {
+        padding: 6px !important;
+    }
+
+    #resultadoMensual #rankingRentabilidadAsesor strong {
+        font-size: 10px !important;
+    }
+}
+
 </style>
   
 </head>

@@ -1,31 +1,36 @@
+
 // =====================================
 // OCULTAR TODAS LAS PANTALLAS
 // =====================================
 
 function ocultarPantallas(){
 
-[
-"simulador",
-"clientes",
-"pagos",
-"admin",
-"kpi",
-"kpiFinanciero",
-"resultadoMensual",
-"historialDiv",
-"historialGestionesDiv",
-"historialClienteDiv",
-"crecimientoCartera"
-].forEach(id=>{
+    const pantallas = [
+        "simulador",
+        "clientes",
+        "pagos",
+        "admin",
+        "kpi",
+        "kpiFinanciero",
+        "resultadoMensual",
+        "historialDiv",
+        "historialGestionesDiv",
+        "historialClienteDiv",
+        "crecimientoCartera"
+    ];
 
-const el = document.getElementById(id);
+    pantallas.forEach(id => {
 
-if(el) el.style.display = "none";
+        const el = document.getElementById(id);
 
-});
-  
+        if(el){
+            el.style.setProperty("display", "none", "important");
+        }
+
+    });
+
 }
-  
+ 
 // =====================================
 // PREPARAR INTERFAZ
 // =====================================
@@ -82,13 +87,24 @@ function configurarPanelKPI(){
     }
 
 }
+
 function mostrar(p){
+
+    // =====================================
+    // VALIDAR QUE EXISTA LA PANTALLA
+    // =====================================
+
+    const pantalla = document.getElementById(p);
+
+    if(!pantalla){
+        console.error("Pantalla no encontrada:", p);
+        return;
+    }
 
     // =====================================
     // RESTRICCIONES POR PERFIL
     // =====================================
 
-    // USUARIOS → SOLO ADMIN
     if(
         p === "admin" &&
         asesor !== "admin"
@@ -97,7 +113,6 @@ function mostrar(p){
         return;
     }
 
-    // KPI FINANCIERO → SOLO ADMIN
     if(
         p === "kpiFinanciero" &&
         asesor !== "admin"
@@ -106,7 +121,6 @@ function mostrar(p){
         return;
     }
 
-    // RESULTADO MENSUAL → SOLO ADMIN
     if(
         p === "resultadoMensual" &&
         asesor !== "admin"
@@ -115,49 +129,76 @@ function mostrar(p){
         return;
     }
 
-  // CRECIMIENTO DE CARTERA → SOLO ADMIN
-if(
-    p === "crecimientoCartera" &&
-    asesor !== "admin"
-){
-    alert("Acceso restringido");
-    return;
-}
-  
+    if(
+        p === "crecimientoCartera" &&
+        asesor !== "admin"
+    ){
+        alert("Acceso restringido");
+        return;
+    }
+
+    // =====================================
+    // PREPARAR Y LIMPIAR INTERFAZ
+    // =====================================
+
     prepararInterfaz();
+
     ocultarPantallas();
 
-  // MOSTRAR TARIFARIO SOLO EN SIMULADOR
-const tarifario = document.getElementById("modalTarifario");
+    // =====================================
+    // MOSTRAR TARIFARIO SOLO EN SIMULADOR
+    // =====================================
 
-if(tarifario){
-    tarifario.style.display = p === "simulador" ? "block" : "none";
-}
+    const tarifario = document.getElementById("modalTarifario");
 
-    document.getElementById(p).style.display="block";
-  // Recuperar histórico al abrir Crecimiento de Cartera
-if (
-    p === "crecimientoCartera" &&
-    typeof cargarHistoricoCrecimientoCartera === "function"
-) {
-    cargarHistoricoCrecimientoCartera();
-}
+    if(tarifario){
+        tarifario.style.display =
+            p === "simulador" ? "block" : "none";
+    }
 
-  // Restaurar último trabajo provisional
-if (
-    p === "crecimientoCartera" &&
-    typeof restaurarEstadoCrecimientoCartera === "function"
-) {
-    restaurarEstadoCrecimientoCartera();
-}
+    // =====================================
+    // MOSTRAR UNA SOLA PANTALLA
+    // =====================================
 
-    if(p==="kpi"){
+    pantalla.style.setProperty("display", "block", "important");
+
+    // =====================================
+    // CRECIMIENTO DE CARTERA
+    // =====================================
+
+    if(
+        p === "crecimientoCartera" &&
+        typeof cargarHistoricoCrecimientoCartera === "function"
+    ){
+        cargarHistoricoCrecimientoCartera();
+    }
+
+    if(
+        p === "crecimientoCartera" &&
+        typeof restaurarEstadoCrecimientoCartera === "function"
+    ){
+        restaurarEstadoCrecimientoCartera();
+    }
+
+    // =====================================
+    // KPI GERENCIAL
+    // =====================================
+
+    if(p === "kpi"){
         configurarPanelKPI();
     }
 
-    if(p==="clientes"){
+    // =====================================
+    // CLIENTES
+    // =====================================
 
-        document.getElementById("rankingContainer").style.display="none";
+    if(p === "clientes"){
+
+        const ranking = document.getElementById("rankingContainer");
+
+        if(ranking){
+            ranking.style.display = "none";
+        }
 
         setTimeout(function(){
 
@@ -168,11 +209,19 @@ if (
 
     }
 
-    if(p==="kpiFinanciero"){
+    // =====================================
+    // KPI FINANCIERO
+    // =====================================
+
+    if(p === "kpiFinanciero"){
         mostrarResumenFinanciero();
     }
 
-    if(p==="admin"){
+    // =====================================
+    // ADMINISTRACIÓN
+    // =====================================
+
+    if(p === "admin"){
         renderUsuarios();
     }
 

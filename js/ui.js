@@ -1,3 +1,7 @@
+// =====================================
+// NAVEGACION Y CONTROL DE PANTALLAS
+// CREDICOMPANY
+// =====================================
 
 // =====================================
 // OCULTAR TODAS LAS PANTALLAS
@@ -21,31 +25,75 @@ function ocultarPantallas(){
 
     pantallas.forEach(id => {
 
-        const el = document.getElementById(id);
+        const elementos = document.querySelectorAll('[id="' + id + '"]');
 
-        if(el){
+        elementos.forEach(el => {
+            el.hidden = true;
             el.style.setProperty("display", "none", "important");
-        }
+        });
 
     });
 
 }
- 
+
+
+// =====================================
+// OCULTAR RESULTADO MENSUAL CUANDO NO
+// SE ESTA ABRIENDO ESA PANTALLA
+// =====================================
+
+function controlarResultadoMensual(pantallaActiva){
+
+    const resultado = document.getElementById("resultadoMensual");
+
+    if(!resultado) return;
+
+    if(pantallaActiva === "resultadoMensual"){
+
+        resultado.hidden = false;
+        resultado.style.setProperty("display", "block", "important");
+
+    }else{
+
+        resultado.hidden = true;
+        resultado.style.setProperty("display", "none", "important");
+
+    }
+
+}
+
+
 // =====================================
 // PREPARAR INTERFAZ
 // =====================================
 
 function prepararInterfaz(){
 
-    dashboard.style.display = "none";
+    const dashboardEl = document.getElementById("dashboard");
+    const header = document.querySelector(".headerNuevo");
+    const ranking = document.getElementById("rankingContainer");
+    const resumen = document.querySelector(".resumen");
+    const appEl = document.getElementById("app");
 
-    document.querySelector(".headerNuevo").style.display = "none";
+    if(dashboardEl){
+        dashboardEl.style.setProperty("display", "none", "important");
+    }
 
-    document.getElementById("rankingContainer").style.display = "none";
+    if(header){
+        header.style.setProperty("display", "none", "important");
+    }
 
-    document.querySelector(".resumen").style.display = "none";
+    if(ranking){
+        ranking.style.setProperty("display", "none", "important");
+    }
 
-    app.style.display = "block";
+    if(resumen){
+        resumen.style.setProperty("display", "none", "important");
+    }
+
+    if(appEl){
+        appEl.style.setProperty("display", "block", "important");
+    }
 
 }
 
@@ -56,15 +104,33 @@ function prepararInterfaz(){
 
 function mostrarInicio(){
 
-    dashboard.style.display = "block";
+    const dashboardEl = document.getElementById("dashboard");
+    const header = document.querySelector(".headerNuevo");
+    const resumen = document.querySelector(".resumen");
+    const ranking = document.getElementById("rankingContainer");
 
-    document.querySelector(".headerNuevo").style.display = "block";
+    if(dashboardEl){
+        dashboardEl.style.setProperty("display", "block", "important");
+    }
 
-    document.querySelector(".resumen").style.display = "none";
+    if(header){
+        header.style.setProperty("display", "block", "important");
+    }
 
-    document.getElementById("rankingContainer").style.display = "flex";
+    if(resumen){
+        resumen.style.setProperty("display", "none", "important");
+    }
+
+    if(ranking){
+        ranking.style.setProperty("display", "flex", "important");
+    }
 
 }
+
+
+// =====================================
+// CONFIGURAR PANEL DE CARGA KPI
+// =====================================
 
 function configurarPanelKPI(){
 
@@ -72,28 +138,29 @@ function configurarPanelKPI(){
 
     if(!panel) return;
 
-    // ADMINISTRADOR Y OPERACIONES PUEDEN CARGAR KPI
     if(
-        asesor === "admin" ||
-        asesor === "operaciones"
+        typeof asesor !== "undefined" &&
+        (asesor === "admin" || asesor === "operaciones")
     ){
 
-        panel.style.setProperty("display","flex","important");
+        panel.style.setProperty("display", "flex", "important");
 
     }else{
 
-        panel.style.setProperty("display","none","important");
+        panel.style.setProperty("display", "none", "important");
 
     }
 
 }
 
+
+// =====================================
+// MOSTRAR PANTALLA
+// =====================================
+
 function mostrar(p){
 
-    // =====================================
-    // VALIDAR QUE EXISTA LA PANTALLA
-    // =====================================
-
+    // Validar que la pantalla exista
     const pantalla = document.getElementById(p);
 
     if(!pantalla){
@@ -105,9 +172,12 @@ function mostrar(p){
     // RESTRICCIONES POR PERFIL
     // =====================================
 
+    const usuarioActual =
+        (typeof asesor !== "undefined") ? asesor : "";
+
     if(
         p === "admin" &&
-        asesor !== "admin"
+        usuarioActual !== "admin"
     ){
         alert("Acceso restringido");
         return;
@@ -115,7 +185,7 @@ function mostrar(p){
 
     if(
         p === "kpiFinanciero" &&
-        asesor !== "admin"
+        usuarioActual !== "admin"
     ){
         alert("Acceso restringido");
         return;
@@ -123,7 +193,7 @@ function mostrar(p){
 
     if(
         p === "resultadoMensual" &&
-        asesor !== "admin"
+        usuarioActual !== "admin"
     ){
         alert("Acceso restringido");
         return;
@@ -131,50 +201,44 @@ function mostrar(p){
 
     if(
         p === "crecimientoCartera" &&
-        asesor !== "admin"
+        usuarioActual !== "admin"
     ){
         alert("Acceso restringido");
         return;
     }
 
     // =====================================
-    // PREPARAR Y LIMPIAR INTERFAZ
+    // LIMPIAR INTERFAZ
     // =====================================
 
     prepararInterfaz();
-
     ocultarPantallas();
 
     // =====================================
-    // MOSTRAR TARIFARIO SOLO EN SIMULADOR
+    // TARIFARIO: SOLO EN SIMULADOR
     // =====================================
 
     const tarifario = document.getElementById("modalTarifario");
 
     if(tarifario){
-        tarifario.style.display =
-            p === "simulador" ? "block" : "none";
+        tarifario.style.setProperty(
+            "display",
+            p === "simulador" ? "block" : "none",
+            "important"
+        );
     }
 
     // =====================================
-    // MOSTRAR UNA SOLA PANTALLA
+    // MOSTRAR LA PANTALLA SOLICITADA
     // =====================================
 
+    pantalla.hidden = false;
     pantalla.style.setProperty("display", "block", "important");
 
-    // =====================================
-// AISLAMIENTO DE RESULTADO MENSUAL
-// =====================================
-
-document.querySelectorAll("#resultadoMensual").forEach(el => {
-
-    if(p !== "resultadoMensual"){
-
-        el.style.setProperty("display", "none", "important");
-
-    }
-
-});
+    // IMPORTANTE:
+    // Resultado Mensual es un bloque independiente dentro de #app.
+    // Se fuerza su ocultamiento al entrar a KPI u otra pantalla.
+    controlarResultadoMensual(p);
 
     // =====================================
     // CRECIMIENTO DE CARTERA
@@ -211,15 +275,20 @@ document.querySelectorAll("#resultadoMensual").forEach(el => {
         const ranking = document.getElementById("rankingContainer");
 
         if(ranking){
-            ranking.style.display = "none";
+            ranking.style.setProperty("display", "none", "important");
         }
 
         setTimeout(function(){
 
-            actualizarResumen();
-            filtrarMora(0,1000);
+            if(typeof actualizarResumen === "function"){
+                actualizarResumen();
+            }
 
-        },50);
+            if(typeof filtrarMora === "function"){
+                filtrarMora(0, 1000);
+            }
+
+        }, 50);
 
     }
 
@@ -228,52 +297,106 @@ document.querySelectorAll("#resultadoMensual").forEach(el => {
     // =====================================
 
     if(p === "kpiFinanciero"){
-        mostrarResumenFinanciero();
+
+        if(typeof mostrarResumenFinanciero === "function"){
+            mostrarResumenFinanciero();
+        }
+
     }
 
     // =====================================
-    // ADMINISTRACIÓN
+    // ADMINISTRACION
     // =====================================
 
     if(p === "admin"){
-        renderUsuarios();
+
+        if(typeof renderUsuarios === "function"){
+            renderUsuarios();
+        }
+
     }
 
 }
 
+
+// =====================================
+// VOLVER AL INICIO
+// =====================================
+
 function volver(){
 
-app.style.display="none";
+    const appEl = document.getElementById("app");
+    const resumen = document.querySelector(".resumen");
+    const historial = document.getElementById("historialDiv");
 
-ocultarPantallas();
+    if(appEl){
+        appEl.style.setProperty("display", "none", "important");
+    }
 
-document.querySelector(".resumen").style.display = "none";
+    ocultarPantallas();
 
-document.getElementById("historialDiv").style.display="none";
+    if(resumen){
+        resumen.style.setProperty("display", "none", "important");
+    }
 
-mostrarInicio();
-if(asesor === "slopez"){
-document.getElementById("panelAsesores").style.display="grid";
+    if(historial){
+        historial.style.setProperty("display", "none", "important");
+    }
+
+    // Asegurar que Resultado Mensual no quede visible al volver
+    controlarResultadoMensual("");
+
+    mostrarInicio();
+
+    if(
+        typeof asesor !== "undefined" &&
+        asesor === "slopez"
+    ){
+
+        const panelAsesores = document.getElementById("panelAsesores");
+
+        if(panelAsesores){
+            panelAsesores.style.setProperty("display", "grid", "important");
+        }
+
+    }
+
 }
 
-}
-// QR
+
+// =====================================
+// QR - ABRIR
+// =====================================
+
 async function abrirQR(el){
+
+    if(!el) return;
 
     const imagen = el.querySelector("img");
 
-    imgQR.src = imagen.src;
+    if(!imagen) return;
 
-    modalQR.style.display = "flex";
+    const imgQR = document.getElementById("imgQR");
+    const modalQR = document.getElementById("modalQR");
 
-    // Guardar imagen seleccionada
+    if(imgQR){
+        imgQR.src = imagen.src;
+    }
+
+    if(modalQR){
+        modalQR.style.setProperty("display", "flex", "important");
+    }
+
     window.imagenPagoSeleccionada = imagen.src;
 
 }
 
-async function compartirMedioPagoWhatsApp(){
 
-    alert("PRUEBA NUEVA DE COMPARTIR");
+// =====================================
+// COMPARTIR MEDIO DE PAGO POR WHATSAPP
+// =====================================
+
+async function compartirMedioPagoWhatsApp(){
 
     const urlImagen = window.imagenPagoSeleccionada;
 
@@ -282,30 +405,104 @@ async function compartirMedioPagoWhatsApp(){
         return;
     }
 
-    const respuesta = await fetch(urlImagen);
-    const blob = await respuesta.blob();
+    try{
 
-    const archivo = new File(
-        [blob],
-        "Cuenta-Credicompany.jpg",
-        {
-            type:"image/jpeg"
+        if(!navigator.share){
+            alert("Este navegador no permite compartir archivos directamente.");
+            return;
         }
-    );
 
-    await navigator.share({
-        files:[archivo]
-    });
+        const respuesta = await fetch(urlImagen);
+
+        if(!respuesta.ok){
+            throw new Error("No se pudo obtener la imagen.");
+        }
+
+        const blob = await respuesta.blob();
+
+        const archivo = new File(
+            [blob],
+            "Cuenta-Credicompany.jpg",
+            { type: blob.type || "image/jpeg" }
+        );
+
+        if(
+            navigator.canShare &&
+            !navigator.canShare({ files: [archivo] })
+        ){
+            alert("El dispositivo no permite compartir este archivo.");
+            return;
+        }
+
+        await navigator.share({
+            files: [archivo],
+            title: "Medios de pago CREDICOMPANY"
+        });
+
+    }catch(error){
+
+        console.error("Error al compartir medio de pago:", error);
+        alert("No se pudo compartir la imagen. Inténtalo nuevamente.");
+
+    }
+
 }
-function cerrarQR(){modalQR.style.display="none";}
+
+
+// =====================================
+// CERRAR QR
+// =====================================
+
+function cerrarQR(){
+
+    const modalQR = document.getElementById("modalQR");
+
+    if(modalQR){
+        modalQR.style.setProperty("display", "none", "important");
+    }
+
+}
+
+
+// =====================================
+// TARIFARIO
+// =====================================
+
 function abrirTarifario(){
 
-document.getElementById("modalTarifario").style.display = "block";
+    const tarifario = document.getElementById("modalTarifario");
+
+    if(tarifario){
+        tarifario.style.setProperty("display", "block", "important");
+    }
 
 }
 
 function cerrarTarifario(){
 
-document.getElementById("modalTarifario").style.display = "none";
+    const tarifario = document.getElementById("modalTarifario");
+
+    if(tarifario){
+        tarifario.style.setProperty("display", "none", "important");
+    }
 
 }
+
+
+// =====================================
+// EXPONER FUNCIONES GLOBALMENTE
+// =====================================
+
+window.ocultarPantallas = ocultarPantallas;
+window.prepararInterfaz = prepararInterfaz;
+window.mostrarInicio = mostrarInicio;
+window.configurarPanelKPI = configurarPanelKPI;
+window.mostrar = mostrar;
+window.volver = volver;
+window.abrirQR = abrirQR;
+window.compartirMedioPagoWhatsApp = compartirMedioPagoWhatsApp;
+window.cerrarQR = cerrarQR;
+window.abrirTarifario = abrirTarifario;
+window.cerrarTarifario = cerrarTarifario;
+
+console.log("✅ Navegación CREDICOMPANY cargada");

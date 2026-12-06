@@ -4927,30 +4927,174 @@ style="display:none;">
 
 
 <!-- ==========================================
-     DATA GENERAL - CARTERA ACTIVA
+     PANEL COMPACTO DE CARGA - RESULTADO MENSUAL
 ========================================== -->
 
-<div style="margin:12px 0 16px 0;padding:12px;background:#F8FAFC;border:1px solid #DCE4EC;border-radius:12px;">
+<style>
+#resultadoMensual .rm-panel-cargas {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+    margin: 10px 0 14px;
+    box-sizing: border-box;
+}
 
-    <input
-        type="file"
-        id="excelDataGeneralResultado"
-        accept=".xlsx,.xls"
-        style="display:none;"
-        onchange="cargarExcelDataGeneralResultado()">
+#resultadoMensual .rm-carga-item {
+    min-width: 0;
+    padding: 7px 5px;
+    background: #F8FAFC;
+    border: 1px solid #DCE4EC;
+    border-radius: 9px;
+    box-sizing: border-box;
+    text-align: center;
+}
 
-    <button
-        type="button"
-        class="btn-verde"
-        onclick="document.getElementById('excelDataGeneralResultado').click()">
-        📊 Cargar DATA GENERAL
-    </button>
+#resultadoMensual .rm-carga-item input {
+    display: none;
+}
 
-    <div
-        id="archivoDataGeneralActivo"
-        style="margin-top:8px;padding:8px;background:#EEF8EE;border-radius:8px;font-size:12px;color:#222;">
-        Sin archivo cargado
+#resultadoMensual .rm-carga-item button {
+    width: 100%;
+    min-width: 0;
+    height: 53px;
+    padding: 4px 3px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 7px;
+    background: #159B50;
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+
+#resultadoMensual .rm-archivo {
+    display: block;
+    width: 100%;
+    min-height: 28px;
+    margin-top: 5px;
+    padding: 5px 2px;
+    background: #EEF8EE;
+    border-radius: 5px;
+    color: #263238;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+
+#resultadoMensual #resultadoDataGeneral {
+    margin-top: 9px;
+}
+
+#resultadoMensual #resultadoDataGeneral .resultado-card {
+    min-width: 0;
+}
+
+@media(max-width:600px) {
+    #resultadoMensual .rm-panel-cargas {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+        margin: 7px 0 11px;
+    }
+
+    #resultadoMensual .rm-carga-item {
+        padding: 5px 3px;
+        border-radius: 7px;
+    }
+
+    #resultadoMensual .rm-carga-item button {
+        height: 48px;
+        padding: 3px 2px;
+        font-size: 9px;
+    }
+
+    #resultadoMensual .rm-archivo {
+        min-height: 27px;
+        font-size: 8px;
+        padding: 4px 1px;
+    }
+}
+</style>
+
+<div class="rm-panel-cargas">
+
+    <!-- DATA GENERAL -->
+    <div class="rm-carga-item">
+
+        <input
+            type="file"
+            id="excelDataGeneralResultado"
+            accept=".xlsx,.xls"
+            onchange="cargarExcelDataGeneralResultado()">
+
+        <button
+            type="button"
+            onclick="document.getElementById('excelDataGeneralResultado').click()">
+            📊 DATA GENERAL
+        </button>
+
+        <div id="archivoDataGeneralActivo" class="rm-archivo">
+            Sin archivo
+        </div>
+
     </div>
+
+    <!-- INGRESOS -->
+    <div class="rm-carga-item">
+
+        <input
+            type="file"
+            id="excelIngresos"
+            accept=".xlsx,.xls"
+            onchange="cargarExcelIngresos()">
+
+        <button
+            type="button"
+            onclick="document.getElementById('excelIngresos').click()">
+            💰 INGRESOS
+        </button>
+
+        <div id="archivoIngresosActivo" class="rm-archivo">
+            Sin archivo
+        </div>
+
+    </div>
+
+    <!-- EGRESOS -->
+    <div class="rm-carga-item">
+
+        <input
+            type="file"
+            id="excelGastos"
+            accept=".xlsx,.xls"
+            onchange="cargarExcelGastos()">
+
+        <button
+            type="button"
+            onclick="document.getElementById('excelGastos').click()">
+            💸 EGRESOS
+        </button>
+
+        <div id="archivoGastosActivo" class="rm-archivo">
+            Sin archivo
+        </div>
+
+    </div>
+
+</div>
+
+<!-- INDICADORES DATA GENERAL -->
+<div style="margin:8px 0 12px;padding:9px;background:#F8FAFC;border:1px solid #DCE4EC;border-radius:10px;">
 
     <div id="resultadoDataGeneral" class="resultado-grid">
 
@@ -4970,100 +5114,27 @@ style="display:none;">
         </div>
 
     </div>
+
 </div>
-  
- <!-- ==========================================
-     CUADRO GERENCIAL MENSUAL
-     Insertar después del bloque DATA GENERAL
-     y antes del bloque Cargar Ingresos.
-========================================== -->
-<div style="margin:18px 0 10px 0;">
-    <h3 style="margin:0 0 8px 0;color:#123B63;">
+
+<!-- CUADRO GERENCIAL MENSUAL -->
+<div style="margin:12px 0 10px;">
+
+    <h3 style="margin:0 0 8px;color:#123B63;">
         📊 CUADRO GERENCIAL MENSUAL
     </h3>
+
     <div style="font-size:12px;color:#64748B;margin-bottom:10px;">
         Consolidado mensual de desembolsos, ingresos, gastos, rentabilidad y saldo vencido.
     </div>
+
     <div id="tablaCuadroGerencialMensual">
         <div style="padding:16px;text-align:center;color:#64748B;">
             Cargue DATA GENERAL, INGRESOS y EGRESOS para generar el cuadro.
         </div>
     </div>
-</div> 
-<div
-style="
-margin-top:20px;
-margin-bottom:20px;
-">
-
-<input
-type="file"
-id="excelIngresos"
-accept=".xlsx,.xls"
-style="display:none;"
-onchange="cargarExcelIngresos()">
-
-<button
-class="btn-verde"
-onclick="document.getElementById('excelIngresos').click()">
-💰 Cargar Ingresos
-</button>
-
-<br>
-
-<div
-id="archivoIngresosActivo"
-style="
-padding:12px;
-background:#eef8ee;
-border-radius:10px;
-font-weight:bold;
-color:#222;
-">
-
-Sin archivo cargado
 
 </div>
-
-</div>
-
-<div
-style="
-margin-top:20px;
-margin-bottom:20px;
-">
-
-<input
-type="file"
-id="excelGastos"
-accept=".xlsx,.xls"
-style="display:none;"
-onchange="cargarExcelGastos()">
-
-<button
-class="btn-verde"
-onclick="document.getElementById('excelGastos').click()">
-
-💸 Cargar Gastos
-
-</button>
-
-<br><br>
-
-<div
-id="archivoGastosActivo"
-style="
-padding:12px;
-background:#eef8ee;
-border-radius:10px;
-font-weight:bold;
-color:#222;
-">
-
-Sin archivo cargado
-
-</div>
-
 </div>
 
 <div id="resumenResultadoMensual">

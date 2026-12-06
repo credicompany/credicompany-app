@@ -7,7 +7,8 @@ if(
 (user==="admin" && pass==="1234") ||
 (user==="operaciones" && pass==="1234")
 ){
-
+window.usuarioAutenticado = user.toLowerCase().trim();
+window.esAdmin = window.usuarioAutenticado === "admin";
 asesor = user.toLowerCase().trim();
 
 windwindow.esAdmin = (user === "admin");ow.esAdmin = true;
@@ -46,6 +47,8 @@ let encontrado = usuarios.find(
 );
 
 if(encontrado){
+window.usuarioAutenticado = user.toLowerCase().trim();
+window.esAdmin = false;
 
     asesor = user.toLowerCase().trim();
     window.esAdmin = false;

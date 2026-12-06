@@ -4019,7 +4019,209 @@ getDoc
         font-size: 9px !important;
     }
 }
- 
+
+
+    
+/* =====================================================
+   CREDICOMPANY - KPI GERENCIAL COMPACTO V2
+   Solo afecta #kpi y su contenido
+===================================================== */
+
+@media screen and (max-width: 600px) {
+
+    /* CONTENEDOR GENERAL */
+    #kpi {
+        width: calc(100% - 10px) !important;
+        max-width: none !important;
+        box-sizing: border-box !important;
+        padding: 5px !important;
+        margin: 3px auto !important;
+        border-radius: 9px !important;
+    }
+
+    /* TÍTULO Y REGRESO */
+    #kpi > h3 {
+        font-size: 14px !important;
+        margin: 4px 0 6px !important;
+        line-height: 1.15 !important;
+    }
+
+    #kpi .volver {
+        width: auto !important;
+        min-height: 29px !important;
+        height: 29px !important;
+        padding: 3px 8px !important;
+        margin: 2px 0 5px !important;
+        font-size: 11px !important;
+    }
+
+    /* TRES BOTONES EN UNA SOLA FILA */
+    #panelCargaKPI {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: stretch !important;
+        justify-content: space-between !important;
+        gap: 4px !important;
+        width: 100% !important;
+        margin: 5px 0 7px !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    #panelCargaKPI button,
+    #panelCargaKPI .btn-verde {
+        display: flex !important;
+        flex: 1 1 0 !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        padding: 3px 2px !important;
+        margin: 0 !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: normal !important;
+        font-size: 9px !important;
+        line-height: 1.05 !important;
+        border-radius: 7px !important;
+        box-sizing: border-box !important;
+    }
+
+    #panelCargaKPI br {
+        display: none !important;
+    }
+
+    /* META ACTIVA */
+    #metaActivaKPI {
+        padding: 5px 7px !important;
+        margin: 4px 0 !important;
+        font-size: 9px !important;
+        line-height: 1.15 !important;
+    }
+
+    /* CONTENEDOR DE RESULTADOS */
+    #kpiResumen {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 4px 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    #kpiResumen > div {
+        margin-top: 4px !important;
+        margin-bottom: 4px !important;
+        box-sizing: border-box !important;
+    }
+
+    /* TARJETAS PRINCIPALES */
+    #kpiResumen [style*="border-top:4px"],
+    #kpiResumen .kpi-resumen-card {
+        min-width: 0 !important;
+        min-height: 58px !important;
+        height: auto !important;
+        padding: 5px 4px !important;
+        margin: 0 !important;
+        border-radius: 7px !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+    }
+
+    /* CIFRAS */
+    #kpiResumen [style*="font-size:25px"],
+    #kpiResumen [style*="font-size:26px"],
+    #kpiResumen .kpi-resumen-card div:nth-child(3) {
+        font-size: 15px !important;
+        line-height: 1.05 !important;
+        margin: 2px 0 !important;
+        overflow-wrap: anywhere !important;
+    }
+
+    /* ETIQUETAS */
+    #kpiResumen [style*="font-size:13px"] {
+        font-size: 8px !important;
+        line-height: 1.1 !important;
+    }
+
+    /* ENCABEZADOS INTERNOS */
+    #kpiResumen h3,
+    #kpiResumen h4 {
+        font-size: 11px !important;
+        margin: 4px 0 !important;
+        line-height: 1.15 !important;
+    }
+
+    /* CUADROS INTERNOS */
+    #kpiResumen [style*="padding:20px"],
+    #kpiResumen [style*="padding:15px"] {
+        padding: 6px !important;
+    }
+
+    #kpiResumen [style*="margin:20px"],
+    #kpiResumen [style*="margin-bottom:20px"] {
+        margin: 5px 0 !important;
+    }
+
+    /* TABLAS: MANTENER INFORMACIÓN Y SCROLL */
+    #kpiResumen table {
+        min-width: 850px !important;
+        width: max-content !important;
+        max-width: none !important;
+        font-size: 8px !important;
+    }
+
+    #kpiResumen table th {
+        font-size: 7px !important;
+        padding: 3px 2px !important;
+    }
+
+    #kpiResumen table td {
+        font-size: 8px !important;
+        padding: 3px 2px !important;
+    }
+
+    /* RESUMEN GERENCIAL */
+    #kpiResumen .kpi-resumen-gerencial {
+        width: 100% !important;
+        padding: 5px !important;
+        margin-bottom: 4px !important;
+    }
+
+    #kpiResumen .kpi-resumen-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+    }
+
+    #kpiResumen .kpi-resumen-card div:first-child {
+        font-size: 13px !important;
+    }
+
+    /* EVITAR DESBORDAMIENTO HORIZONTAL */
+    #kpi,
+    #kpiResumen {
+        overflow-x: hidden !important;
+    }
+}
+
+/* TELÉFONOS MUY ESTRECHOS */
+@media screen and (max-width: 360px) {
+
+    #panelCargaKPI {
+        gap: 3px !important;
+    }
+
+    #panelCargaKPI button,
+    #panelCargaKPI .btn-verde {
+        font-size: 8px !important;
+        padding: 2px 1px !important;
+    }
+
+}
+
 </style>
   
 </head>

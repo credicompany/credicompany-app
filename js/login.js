@@ -10,7 +10,7 @@ if(
 
 asesor = user.toLowerCase().trim();
 
-window.esAdmin = true;
+windwindow.esAdmin = (user === "admin");ow.esAdmin = true;
 
 cargarPerfilAsesor(asesor);
 
@@ -48,6 +48,7 @@ let encontrado = usuarios.find(
 if(encontrado){
 
     asesor = user.toLowerCase().trim();
+    window.esAdmin = false;
     document.getElementById("boxCrecimientoCartera").style.display="none";
 if(asesor==="ebenites"){
 

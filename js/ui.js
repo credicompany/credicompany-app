@@ -1,7 +1,42 @@
 // =====================================
 // NAVEGACION Y CONTROL DE PANTALLAS
 // CREDICOMPANY
+// CORREGIDO: AISLAMIENTO DE RESULTADO MENSUAL
 // =====================================
+
+
+// =====================================
+// CONTROL CENTRAL DE RESULTADO MENSUAL
+// =====================================
+
+function controlarResultadoMensual(pantallaActiva){
+
+    const resultados = document.querySelectorAll('[id="resultadoMensual"]');
+    const mostrarResultado = pantallaActiva === "resultadoMensual";
+
+    resultados.forEach(resultado => {
+
+        resultado.hidden = !mostrarResultado;
+
+        if(mostrarResultado){
+            resultado.style.setProperty("display", "block", "important");
+        }else{
+            resultado.style.setProperty("display", "none", "important");
+        }
+
+    });
+
+    const appContenedor = document.getElementById("app");
+
+    if(appContenedor){
+        appContenedor.classList.toggle(
+            "vista-resultado-mensual",
+            mostrarResultado
+        );
+    }
+
+}
+
 
 // =====================================
 // OCULTAR TODAS LAS PANTALLAS
@@ -25,46 +60,16 @@ function ocultarPantallas(){
 
     pantallas.forEach(id => {
 
-        const elementos = document.querySelectorAll('[id="' + id + '"]');
-
-        elementos.forEach(el => {
+        document.querySelectorAll('[id="' + id + '"]').forEach(el => {
             el.hidden = true;
             el.style.setProperty("display", "none", "important");
         });
 
     });
 
-}
-
-const appContenedor = document.getElementById("app");
-
-if(appContenedor){
-    appContenedor.classList.remove("vista-resultado-mensual");
-}
-
-
-// =====================================
-// OCULTAR RESULTADO MENSUAL CUANDO NO
-// SE ESTA ABRIENDO ESA PANTALLA
-// =====================================
-
-function controlarResultadoMensual(pantallaActiva){
-
-    const resultado = document.getElementById("resultadoMensual");
-
-    if(!resultado) return;
-
-    if(pantallaActiva === "resultadoMensual"){
-
-        resultado.hidden = false;
-        resultado.style.setProperty("display", "block", "important");
-
-    }else{
-
-        resultado.hidden = true;
-        resultado.style.setProperty("display", "none", "important");
-
-    }
+    // Garantía adicional: Resultado Mensual siempre queda oculto
+    // después de limpiar las pantallas.
+    controlarResultadoMensual("");
 
 }
 
@@ -144,17 +149,16 @@ function configurarPanelKPI(){
 
     if(!panel) return;
 
+    const usuarioActual =
+        (typeof asesor !== "undefined") ? asesor : "";
+
     if(
-        typeof asesor !== "undefined" &&
-        (asesor === "admin" || asesor === "operaciones")
+        usuarioActual === "admin" ||
+        usuarioActual === "operaciones"
     ){
-
         panel.style.setProperty("display", "flex", "important");
-
     }else{
-
         panel.style.setProperty("display", "none", "important");
-
     }
 
 }
@@ -166,7 +170,6 @@ function configurarPanelKPI(){
 
 function mostrar(p){
 
-    // Validar que la pantalla exista
     const pantalla = document.getElementById(p);
 
     if(!pantalla){
@@ -174,9 +177,9 @@ function mostrar(p){
         return;
     }
 
-    // =====================================
+    // ---------------------------------
     // RESTRICCIONES POR PERFIL
-    // =====================================
+    // ---------------------------------
 
     const usuarioActual =
         (typeof asesor !== "undefined") ? asesor : "";
@@ -213,16 +216,16 @@ function mostrar(p){
         return;
     }
 
-    // =====================================
+    // ---------------------------------
     // LIMPIAR INTERFAZ
-    // =====================================
+    // ---------------------------------
 
     prepararInterfaz();
     ocultarPantallas();
 
-    // =====================================
+    // ---------------------------------
     // TARIFARIO: SOLO EN SIMULADOR
-    // =====================================
+    // ---------------------------------
 
     const tarifario = document.getElementById("modalTarifario");
 
@@ -234,33 +237,21 @@ function mostrar(p){
         );
     }
 
-    // =====================================
-    // MOSTRAR LA PANTALLA SOLICITADA
-    // =====================================
+    // ---------------------------------
+    // MOSTRAR PANTALLA SOLICITADA
+    // ---------------------------------
 
     pantalla.hidden = false;
     pantalla.style.setProperty("display", "block", "important");
-    // Mostrar Resultado Mensual únicamente cuando se solicite
-const appContenedor = document.getElementById("app");
 
-if(appContenedor){
-
-    if(p === "resultadoMensual"){
-        appContenedor.classList.add("vista-resultado-mensual");
-    }else{
-        appContenedor.classList.remove("vista-resultado-mensual");
-    }
-
-}
-
-    // IMPORTANTE:
-    // Resultado Mensual es un bloque independiente dentro de #app.
-    // Se fuerza su ocultamiento al entrar a KPI u otra pantalla.
+    // Aislamiento estricto:
+    // si se abre KPI, Resultado Mensual queda oculto;
+    // solo se muestra al abrir expresamente resultadoMensual.
     controlarResultadoMensual(p);
 
-    // =====================================
+    // ---------------------------------
     // CRECIMIENTO DE CARTERA
-    // =====================================
+    // ---------------------------------
 
     if(
         p === "crecimientoCartera" &&
@@ -276,17 +267,20 @@ if(appContenedor){
         restaurarEstadoCrecimientoCartera();
     }
 
-    // =====================================
+    // ---------------------------------
     // KPI GERENCIAL
-    // =====================================
+    // ---------------------------------
 
     if(p === "kpi"){
         configurarPanelKPI();
+
+        // Segunda comprobación después de mostrar KPI.
+        controlarResultadoMensual("kpi");
     }
 
-    // =====================================
+    // ---------------------------------
     // CLIENTES
-    // =====================================
+    // ---------------------------------
 
     if(p === "clientes"){
 
@@ -310,9 +304,9 @@ if(appContenedor){
 
     }
 
-    // =====================================
+    // ---------------------------------
     // KPI FINANCIERO
-    // =====================================
+    // ---------------------------------
 
     if(p === "kpiFinanciero"){
 
@@ -322,9 +316,9 @@ if(appContenedor){
 
     }
 
-    // =====================================
+    // ---------------------------------
     // ADMINISTRACION
-    // =====================================
+    // ---------------------------------
 
     if(p === "admin"){
 
@@ -333,6 +327,12 @@ if(appContenedor){
         }
 
     }
+
+    console.log("PANTALLA ACTIVA:", p);
+    console.log(
+        "RESULTADO MENSUAL VISIBLE:",
+        p === "resultadoMensual"
+    );
 
 }
 
@@ -361,7 +361,6 @@ function volver(){
         historial.style.setProperty("display", "none", "important");
     }
 
-    // Asegurar que Resultado Mensual no quede visible al volver
     controlarResultadoMensual("");
 
     mostrarInicio();
@@ -512,6 +511,7 @@ function cerrarTarifario(){
 // =====================================
 
 window.ocultarPantallas = ocultarPantallas;
+window.controlarResultadoMensual = controlarResultadoMensual;
 window.prepararInterfaz = prepararInterfaz;
 window.mostrarInicio = mostrarInicio;
 window.configurarPanelKPI = configurarPanelKPI;
@@ -523,25 +523,13 @@ window.cerrarQR = cerrarQR;
 window.abrirTarifario = abrirTarifario;
 window.cerrarTarifario = cerrarTarifario;
 
-console.log("✅ Navegación CREDICOMPANY cargada");
-
-
 
 // =====================================
-// PROTECCIÓN DEFINITIVA: RESULTADO MENSUAL
+// PROTECCION CSS DE RESULTADO MENSUAL
 // =====================================
 
-(function protegerResultadoMensual(){
+(function instalarProteccionResultadoMensual(){
 
-    const appContenedor = document.getElementById("app");
-    const resultado = document.getElementById("resultadoMensual");
-
-    if(!appContenedor || !resultado){
-        console.warn("Resultado Mensual: contenedor no encontrado");
-        return;
-    }
-
-    // Crear regla CSS una sola vez
     if(!document.getElementById("proteccionResultadoMensualCSS")){
 
         const estilo = document.createElement("style");
@@ -549,47 +537,25 @@ console.log("✅ Navegación CREDICOMPANY cargada");
         estilo.id = "proteccionResultadoMensualCSS";
 
         estilo.textContent = `
+            #app #resultadoMensual[hidden] {
+                display: none !important;
+            }
+
             #app:not(.vista-resultado-mensual) #resultadoMensual {
                 display: none !important;
             }
         `;
 
         document.head.appendChild(estilo);
+
     }
 
-    // Ocultar inicialmente
-    if(!appContenedor.classList.contains("vista-resultado-mensual")){
-        resultado.style.setProperty("display","none","important");
-    }
+    // Al cargar la navegación, iniciar con Resultado Mensual oculto.
+    controlarResultadoMensual("");
 
-    // Impedir que otros módulos lo vuelvan a mostrar
-    if(!window.observadorResultadoMensual){
-
-        window.observadorResultadoMensual = new MutationObserver(() => {
-
-            const mostrarResultado =
-                appContenedor.classList.contains("vista-resultado-mensual");
-
-            if(!mostrarResultado &&
-               resultado.style.getPropertyValue("display") !== "none"){
-
-                resultado.style.setProperty("display","none","important");
-            }
-
-        });
-
-        window.observadorResultadoMensual.observe(resultado,{
-            attributes:true,
-            attributeFilter:["style"]
-        });
-
-        window.observadorResultadoMensual.observe(appContenedor,{
-            attributes:true,
-            attributeFilter:["class"]
-        });
-    }
-
-    console.log("✅ Protección de Resultado Mensual activada");
+    console.log("Protección de Resultado Mensual instalada");
 
 })();
 
+
+console.log("Navegación CREDICOMPANY cargada");

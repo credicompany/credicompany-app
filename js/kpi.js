@@ -2676,369 +2676,204 @@ guardarGerencialFirebase(
 }
 
 // ======================================================
+// ======================================================
 // ACTUALIZACIÓN AUTOMÁTICA DE MORA KPI
-// FUENTE: DATA GENERAL / FINANCIERO
+// FUENTE ÚNICA: DATA GENERAL / localStorage.financiero
+// CAMPOS: Asesor(a), Dias de retraso, Saldo Capital,
+//         Estado Cartera
 // ======================================================
 
 window.addEventListener("carteraActualizadaKPI", function(){
 
-    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL");
+    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL...");
 
-    // ==================================================
-    // LEER DATA
-    // ==================================================
+    let dataGeneral = [];
 
-    let cartera = [];
-
-    try{
-
-        cartera = JSON.parse(
-            localStorage.getItem("financiero") || "[]"
-        );
-
-    }catch(error){
-
-        console.error("❌ ERROR LEYENDO DATA FINANCIERA:", error);
-
+    try {
+        dataGeneral = JSON.parse(localStorage.getItem("financiero") || "[]");
+    } catch(error) {
+        console.error("❌ No se pudo leer localStorage.financiero:", error);
         return;
-
     }
 
-    if(!Array.isArray(cartera) || cartera.length === 0){
-
-        console.warn("⚠️ DATA GENERAL VACÍA");
-
+    if(!Array.isArray(dataGeneral) || dataGeneral.length === 0) {
+        console.warn("⚠️ DATA GENERAL vacía. No se actualizará el KPI.");
         return;
-
     }
 
-    // ==================================================
-    // NORMALIZAR TEXTOS
-    // ==================================================
+    // Normaliza encabezados: ignora tildes, espacios y signos.
+    const normalizarClaveMora = valor => String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
 
-    function normalizarTextoMora(valor){
+    const normalizarAsesorMora = valor => normalizarClaveMora(valor).toUpperCase();
 
-        return String(valor || "")
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g,"")
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g,"")
-            .trim();
+    function obtenerCampoMora(fila, nombres) {
+        if(!fila || typeof fila !== "object") return "";
 
+        const claves = Object.keys(fila);
+        for(const nombre of nombres) {
+            const buscado = normalizarClaveMora(nombre);
+            const encontrada = claves.find(clave => normalizarClaveMora(clave) === buscado);
+            if(encontrada !== undefined) return fila[encontrada];
+        }
+        return "";
     }
 
-    // ==================================================
-    // NORMALIZAR ASESOR
-    // ==================================================
+    function numeroMora(valor) {
+        if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
 
-    function normalizarAsesorMora(valor){
-        // Coincidencia exacta tras quitar tildes, espacios y signos.
-        // Evita que nombres que solo contienen "LEON" se asignen a TLEON.
-        return normalizarTextoMora(valor).toUpperCase();
-    }
+        let texto = String(valor ?? "").trim();
+        if(!texto) return 0;
 
-    // ==================================================
-    // BUSCAR CAMPO SIN IMPORTAR VARIACIONES DEL ENCABEZADO
-    // ==================================================
+        texto = texto.replace(/S\/?/gi, "").replace(/\s/g, "").replace(/[^\d,.-]/g, "");
+        if(!texto) return 0;
 
-    function obtenerCampoMora(fila, posiblesNombres){
+        const coma = texto.lastIndexOf(",");
+        const punto = texto.lastIndexOf(".");
 
-        const claves = Object.keys(fila || {});
-
-        for(const nombre of posiblesNombres){
-
-            const buscado = normalizarTextoMora(nombre);
-
-            const encontrada = claves.find(clave =>
-                normalizarTextoMora(clave) === buscado
-            );
-
-            if(encontrada !== undefined){
-
-                return fila[encontrada];
-
-            }
-
+        if(coma !== -1 && punto !== -1) {
+            texto = coma > punto
+                ? texto.replace(/\./g, "").replace(",", ".")
+                : texto.replace(/,/g, "");
+        } else if(coma !== -1) {
+            const decimales = texto.length - coma - 1;
+            texto = decimales === 3
+                ? texto.replace(/,/g, "")
+                : texto.replace(",", ".");
+        } else if(punto !== -1) {
+            const decimales = texto.length - punto - 1;
+            if(decimales === 3) texto = texto.replace(/\./g, "");
         }
 
-        return 0;
-
+        const resultado = Number(texto);
+        return Number.isFinite(resultado) ? resultado : 0;
     }
 
-    
-function convertirSaldoMora(valor){
-
-    if(typeof valor === "number"){
-        return Number.isFinite(valor) ? valor : 0;
-    }
-
-    let s = String(valor ?? "")
-        .replace(/S\/?/gi, "")
-        .replace(/\s/g, "")
-        .replace(/[^\d,.-]/g, "");
-
-    if(!s) return 0;
-
-    const coma = s.lastIndexOf(",");
-    const punto = s.lastIndexOf(".");
-
-    if(coma !== -1 && punto !== -1){
-
-        if(coma > punto){
-            s = s.replace(/\./g, "").replace(",", ".");
-        }else{
-            s = s.replace(/,/g, "");
-        }
-
-    }else if(coma !== -1){
-
-        const decimales = s.length - coma - 1;
-
-        s = decimales === 3
-            ? s.replace(/,/g, "")
-            : s.replace(",", ".");
-
-    }else if(punto !== -1){
-
-        const decimales = s.length - punto - 1;
-
-        if(decimales === 3){
-            s = s.replace(/\./g, "");
-        }
-    }
-
-    const numero = Number(s);
-
-    return Number.isFinite(numero) ? numero : 0;
-}
-
-
-    // ==================================================
-    // CONVERTIR DÍAS DE ATRASO
-    // ==================================================
-
-    function convertirDiasMora(valor){
-
-        if(typeof valor === "number"){
-
-            return valor;
-
-        }
-
-        return Number(
-            String(valor || "0")
-                .replace(/[^\d.-]/g,"")
-                .trim()
-        ) || 0;
-
-    }
-
-    // ==================================================
-    // INICIALIZAR TOTALES
-    // ==================================================
-
-    const moraPorAsesor = {};
-
+    const moraPorAsesor = Object.create(null);
     let total31Mas = 0;
-     let total9Mas = 0;
+    let total9Mas = 0;
     let total1a8 = 0;
-
     let registrosProcesados = 0;
+    let registrosSinAsesor = 0;
+    let registrosSinSaldo = 0;
 
-    // ==================================================
-    // RECORRER TODA LA DATA GENERAL
-    // ==================================================
+    dataGeneral.forEach(fila => {
 
-    cartera.forEach(c => {
-
-        // ASESOR
-        // La cartera asignada se determina por la columna Asesor(a).
-        // "Asesor" queda solo como compatibilidad con archivos antiguos.
         const asesor = normalizarAsesorMora(
-            obtenerCampoMora(c, ["Asesor(a)", "Asesor"])
+            obtenerCampoMora(fila, ["Asesor(a)", "Asesor"])
         );
 
-        // DÍAS DE MORA
-        const atraso = convertirDiasMora(
-            obtenerCampoMora(c,[
+        const atraso = numeroMora(
+            obtenerCampoMora(fila, [
                 "Dias de retraso",
                 "Días de retraso",
                 "Dias atraso",
                 "Días atraso",
                 "Dias de mora",
                 "Días de mora",
-                "Atraso"
+                "Atraso",
+                "retraso"
             ])
         );
 
-        // ESTADO DE CARTERA: los créditos CASTIGADOS también integran la mora severa.
-        const estado = String(obtenerCampoMora(c,[
-            "Estado Cartera", "Estado de Cartera", "Estado",
-            "Estado del Crédito", "Estado Crédito", "Situación", "Condición"
-        ]) || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().trim();
+        const estado = normalizarClaveMora(
+            obtenerCampoMora(fila, [
+                "Estado Cartera",
+                "Estado de Cartera",
+                "Estado"
+            ])
+        );
 
-        const esCastigado = estado.includes("CASTIG");
+        const esCastigado = estado.includes("castig");
 
-        // SALDO CAPITAL: probar encabezados alternativos de cartera vigente, vencida y castigada.
-        const camposSaldo = [
-            "Saldo Capital", "Saldo Capital Vencido", "Saldo Capital Castigado",
-            "Saldo Capital Castigo", "MN Deuda Directa Vigente",
-            "MN Deuda Directa Vencida", "MN Deuda Directa Castigada",
-            "Deuda Directa Vigente", "Deuda Directa Vencida",
-            "Saldo Capital Vigente", "Deuda Castigada"
-        ];
+        const saldo = numeroMora(
+            obtenerCampoMora(fila, [
+                "Saldo Capital",
+                "Saldo Capital Vencido",
+                "Saldo Capital Castigado",
+                "Saldo Capital Castigo"
+            ])
+        );
 
-        let saldo = 0;
-        for(const campo of camposSaldo){
-            const valor = convertirSaldoMora(obtenerCampoMora(c,[campo]));
-            if(valor > 0){
-                saldo = valor;
-                break;
-            }
+        if(!asesor) {
+            registrosSinAsesor++;
+            return;
         }
 
-        if(!asesor || saldo <= 0){
-
+        if(saldo <= 0) {
+            registrosSinSaldo++;
             return;
-
         }
 
         registrosProcesados++;
 
-        // INICIALIZAR ASESOR
-        if(!moraPorAsesor[asesor]){
-
+        if(!moraPorAsesor[asesor]) {
             moraPorAsesor[asesor] = {
-
                 "31+": 0,
-               "9+": 0,
+                "9+": 0,
                 "1-8": 0
-
             };
-
         }
 
-        // ==================================================
-        // MORA 31 DÍAS A MÁS
-        // ==================================================
-
-        if(atraso >= 31 || esCastigado){
-
+        // 31 días a más: incluye créditos castigados.
+        if(atraso >= 31 || esCastigado) {
             moraPorAsesor[asesor]["31+"] += saldo;
-
             total31Mas += saldo;
-
         }
 
-        // MORA DE 9 DÍAS A MÁS
-if(atraso >= 9 || esCastigado){
+        // 9 días a más: tramo acumulativo, incluye 31+ y castigados.
+        if(atraso >= 9 || esCastigado) {
+            moraPorAsesor[asesor]["9+"] += saldo;
+            total9Mas += saldo;
+        }
 
-    moraPorAsesor[asesor]["9+"] += saldo;
-
-    total9Mas += saldo;
-
-}
-
-        // ==================================================
-        // MORA DE 1 A 8 DÍAS
-        // ==================================================
-
-        if(!esCastigado && atraso >= 1 && atraso <= 8){
-
+        // De 1 a 8 días: excluye castigados.
+        if(!esCastigado && atraso >= 1 && atraso <= 8) {
             moraPorAsesor[asesor]["1-8"] += saldo;
-
             total1a8 += saldo;
-
         }
-
     });
 
-    // ==================================================
-    // FORMATO DE MONEDA
-    // ==================================================
+    const formatoMoraKPI = valor => "S/" + Math.round(valor).toLocaleString("es-PE");
 
-    function formatoMoraKPI(valor){
-
-        return "S/" +
-            Math.round(valor).toLocaleString("es-PE");
-
-    }
-
-    // ==================================================
-    // ACTUALIZAR MORA POR ASESOR
-    // ==================================================
-
-    document.querySelectorAll("[data-mora-kpi]").forEach(td => {
-
-        const tramo = td.dataset.moraKpi;
-
-        const asesor = normalizarAsesorMora(
-            td.dataset.asesorKpi
-        );
-
-        const monto =
-            moraPorAsesor[asesor]?.[tramo] || 0;
-
-        td.textContent = formatoMoraKPI(monto);
-
+    // Actualizar importes por asesor.
+    document.querySelectorAll("[data-mora-kpi]").forEach(elemento => {
+        const tramo = elemento.dataset.moraKpi;
+        const asesor = normalizarAsesorMora(elemento.dataset.asesorKpi);
+        const monto = moraPorAsesor[asesor]?.[tramo] || 0;
+        elemento.textContent = formatoMoraKPI(monto);
     });
 
-    // ==================================================
-    // ACTUALIZAR TOTAL EMPRESA
-    // ==================================================
-
-    document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
-
-        const tramo = td.dataset.moraTotalKpi;
-
+    // Actualizar totales generales.
+    document.querySelectorAll("[data-mora-total-kpi]").forEach(elemento => {
+        const tramo = elemento.dataset.moraTotalKpi;
         let monto = 0;
 
-        if(tramo === "31+"){
+        if(tramo === "31+") monto = total31Mas;
+        if(tramo === "9+") monto = total9Mas;
+        if(tramo === "1-8") monto = total1a8;
 
-            monto = total31Mas;
-
-        }
-
-       if(tramo === "9+"){
-
-    monto = total9Mas;
-
-}
-        if(tramo === "1-8"){
-
-            monto = total1a8;
-
-        }
-
-        td.textContent = formatoMoraKPI(monto);
-
+        elemento.textContent = formatoMoraKPI(monto);
     });
 
-    // ==================================================
-    // VERIFICACIÓN EN CONSOLA
-    // ==================================================
-
     console.log("======================================");
-
-    console.log("✅ MORA KPI ACTUALIZADA");
-
-    console.log("📂 Registros procesados:", registrosProcesados);
-
-    console.log("👥 Asesores:", Object.keys(moraPorAsesor));
-
-    console.log("🔴 MORA 31+: S/", total31Mas);
-
-   console.log("🟠 MORA 9+: S/", total9Mas);
-
-    console.log("🟡 MORA 1-8: S/", total1a8);
-
-    console.log("📊 MORA POR ASESOR:", moraPorAsesor);
-
+    console.log("✅ KPI DE MORA ACTUALIZADO DESDE DATA GENERAL");
+    console.log("📂 Registros leídos:", dataGeneral.length);
+    console.log("📊 Registros procesados:", registrosProcesados);
+    console.log("⚠️ Registros sin asesor:", registrosSinAsesor);
+    console.log("⚠️ Registros sin saldo positivo:", registrosSinSaldo);
+    console.log("👥 Asesores detectados:", Object.keys(moraPorAsesor));
+    console.log("🔴 MORA 31+:", total31Mas);
+    console.log("🟠 MORA 9+:", total9Mas);
+    console.log("🟡 MORA 1-8:", total1a8);
+    console.log("📊 DETALLE POR ASESOR:", moraPorAsesor);
     console.log("======================================");
 
 });
 
-// ======================================================
 // MODAL CLIENTES MOROSOS KPI - VERSION CONSOLIDADA
 // CRITERIO UNICO: ASESOR + DIAS DE ATRASO + SALDO POSITIVO
 // INCLUYE ACTIVOS Y CASTIGADOS, MOSTRANDO SU ESTADO

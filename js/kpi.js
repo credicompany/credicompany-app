@@ -3049,12 +3049,29 @@ window.addEventListener("carteraActualizadaKPI", function(){
                 estado
             };
 
+        
         }).filter(op => {
-            if(op.asesor !== asesorBuscado || op.saldo <= 0) return false;
-            if(st.rango === "9+") return op.dias >= 9 || op.estado.includes("CASTIG");
-            if(st.rango === "1-8") return !op.estado.includes("CASTIG") && op.dias >= 1 && op.dias <= 8;
+
+            // VALIDAR ASESOR Y SALDO
+            if(op.asesor !== asesorBuscado) return false;
+            if(op.saldo <= 0) return false;
+
+            // EXCLUIR SIEMPRE LOS CREDITOS SIN ATRASO
+            if(!Number.isFinite(op.dias) || op.dias <= 0) return false;
+
+            // MORA DE 1 A 8 DIAS
+            if(st.rango === "1-8"){
+                return op.dias >= 1 && op.dias <= 8;
+            }
+
+            // MORA DE 9 DIAS A MAS
+            if(st.rango === "9+"){
+                return op.dias >= 9;
+            }
+
             return false;
         });
+
 
         // Mantener cada crédito como operación independiente.
         operaciones.sort((a,b) => b.dias - a.dias || a.cliente.localeCompare(b.cliente, "es"));

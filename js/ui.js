@@ -1,7 +1,7 @@
 // =====================================
 // NAVEGACION Y CONTROL DE PANTALLAS
 // CREDICOMPANY
-// CORREGIDO: AISLAMIENTO DE RESULTADO MENSUAL
+// CORREGIDO: AISLAMIENTO GLOBAL DE RESULTADO MENSUAL
 // =====================================
 
 
@@ -11,8 +11,15 @@
 
 function controlarResultadoMensual(pantallaActiva){
 
-    const resultados = document.querySelectorAll('[id="resultadoMensual"]');
     const mostrarResultado = pantallaActiva === "resultadoMensual";
+    const resultados = document.querySelectorAll('[id="resultadoMensual"]');
+
+    // Clase global: permite ocultar el módulo incluso si otro
+    // JavaScript intenta cambiar su display mediante estilos inline.
+    document.body.classList.toggle(
+        "cc-mostrar-resultado-mensual",
+        mostrarResultado
+    );
 
     resultados.forEach(resultado => {
 
@@ -67,8 +74,7 @@ function ocultarPantallas(){
 
     });
 
-    // Garantía adicional: Resultado Mensual siempre queda oculto
-    // después de limpiar las pantallas.
+    // Al limpiar la navegación, Resultado Mensual queda oculto.
     controlarResultadoMensual("");
 
 }
@@ -135,6 +141,8 @@ function mostrarInicio(){
     if(ranking){
         ranking.style.setProperty("display", "flex", "important");
     }
+
+    controlarResultadoMensual("");
 
 }
 
@@ -244,9 +252,8 @@ function mostrar(p){
     pantalla.hidden = false;
     pantalla.style.setProperty("display", "block", "important");
 
-    // Aislamiento estricto:
-    // si se abre KPI, Resultado Mensual queda oculto;
-    // solo se muestra al abrir expresamente resultadoMensual.
+    // Aislamiento global:
+    // Resultado Mensual solo se muestra cuando se solicita expresamente.
     controlarResultadoMensual(p);
 
     // ---------------------------------
@@ -274,7 +281,7 @@ function mostrar(p){
     if(p === "kpi"){
         configurarPanelKPI();
 
-        // Segunda comprobación después de mostrar KPI.
+        // Refuerzo después de configurar el panel KPI.
         controlarResultadoMensual("kpi");
     }
 
@@ -314,6 +321,8 @@ function mostrar(p){
             mostrarResumenFinanciero();
         }
 
+        // Mantener Resultado Mensual oculto aunque se actualice el KPI.
+        controlarResultadoMensual("kpiFinanciero");
     }
 
     // ---------------------------------
@@ -525,7 +534,7 @@ window.cerrarTarifario = cerrarTarifario;
 
 
 // =====================================
-// PROTECCION CSS DE RESULTADO MENSUAL
+// PROTECCION CSS GLOBAL DE RESULTADO MENSUAL
 // =====================================
 
 (function instalarProteccionResultadoMensual(){
@@ -537,23 +546,30 @@ window.cerrarTarifario = cerrarTarifario;
         estilo.id = "proteccionResultadoMensualCSS";
 
         estilo.textContent = `
-            #app #resultadoMensual[hidden] {
+            /* Ocultar en cualquier parte del documento, no solo dentro de #app */
+            body:not(.cc-mostrar-resultado-mensual) [id="resultadoMensual"] {
                 display: none !important;
             }
 
-            #app:not(.vista-resultado-mensual) #resultadoMensual {
+            /* Mostrar únicamente al entrar expresamente a Resultado Mensual */
+            body.cc-mostrar-resultado-mensual [id="resultadoMensual"] {
+                display: block !important;
+            }
+
+            /* El atributo hidden siempre tiene prioridad */
+            [id="resultadoMensual"][hidden] {
                 display: none !important;
             }
         `;
 
-        document.head.appendChild(estilo);
+        (document.head || document.documentElement).appendChild(estilo);
 
     }
 
-    // Al cargar la navegación, iniciar con Resultado Mensual oculto.
+    // Estado inicial seguro: Resultado Mensual oculto.
     controlarResultadoMensual("");
 
-    console.log("Protección de Resultado Mensual instalada");
+    console.log("Protección global de Resultado Mensual instalada");
 
 })();
 

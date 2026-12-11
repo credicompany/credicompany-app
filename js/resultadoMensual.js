@@ -1509,7 +1509,12 @@ function actualizarCuadroGerencialMensual(){
         const d = cartera[periodo] || {}, i = ingresos[periodo] || {}, g = gastos[periodo] || {};
         const desembolsos = rmNumeroCuadro(d.desembolsos);
         const operaciones = Number(d.operaciones || 0);
-        const clientes = Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0);
+        // CLIENTES: enero a noviembre conserva el conteo mensual.
+        // DICIEMBRE toma el total de clientes únicos de la DATA GENERAL cargada,
+        // incluyendo clientes activos y castigados, sin duplicar por créditos.
+        const clientes = indice === 11
+            ? Number(resumenDG.clientesUnicosTotal || 0)
+            : (Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0));
         const interes = rmNumeroCuadro(i.interes);
         const mora = rmNumeroCuadro(i.moraReal);
         const subtotal = interes + mora;

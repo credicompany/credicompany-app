@@ -5102,21 +5102,27 @@ style="display:none;">
 ========================================== -->
 
 <style>
+/* PANEL DE CARGA: una sola superficie visual, sin cuadros duplicados */
 #resultadoMensual .rm-panel-cargas {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 7px;
+    gap: 8px;
     width: 100%;
-    margin: 10px 0 14px;
+    margin: 8px 0 10px;
+    padding: 0;
     box-sizing: border-box;
+    background: transparent;
+    border: 0;
 }
 
 #resultadoMensual .rm-carga-item {
     min-width: 0;
-    padding: 7px 5px;
-    background: #F8FAFC;
-    border: 1px solid #DCE4EC;
-    border-radius: 9px;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     box-sizing: border-box;
     text-align: center;
 }
@@ -5128,38 +5134,46 @@ style="display:none;">
 #resultadoMensual .rm-carga-item button {
     width: 100%;
     min-width: 0;
-    height: 53px;
-    padding: 4px 3px;
+    height: 42px;
+    min-height: 42px;
+    padding: 4px 5px;
     margin: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: none;
+    border: 1px solid #138747;
     border-radius: 7px;
     background: #159B50;
-    color: white;
-    font-size: 11px;
+    color: #fff;
+    font-size: 10px;
     font-weight: 700;
-    line-height: 1.15;
+    line-height: 1.1;
     text-align: center;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: none;
+    transform: none;
     box-sizing: border-box;
 }
 
 #resultadoMensual .rm-archivo {
     display: block;
     width: 100%;
-    min-height: 28px;
-    margin-top: 5px;
-    padding: 5px 2px;
-    background: #EEF8EE;
-    border-radius: 5px;
-    color: #263238;
-    font-size: 9px;
-    font-weight: 600;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
+    min-height: 15px;
+    height: 15px;
+    margin: 3px 0 0;
+    padding: 0 2px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    color: #64748B;
+    font-size: 8px;
+    font-weight: 500;
+    line-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     box-sizing: border-box;
 }
 
@@ -5175,24 +5189,24 @@ style="display:none;">
     #resultadoMensual .rm-panel-cargas {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 5px;
-        margin: 7px 0 11px;
-    }
-
-    #resultadoMensual .rm-carga-item {
-        padding: 5px 3px;
-        border-radius: 7px;
+        margin: 6px 0 9px;
     }
 
     #resultadoMensual .rm-carga-item button {
-        height: 48px;
+        height: 38px;
+        min-height: 38px;
         padding: 3px 2px;
-        font-size: 9px;
+        font-size: 8px;
+        border-radius: 6px;
     }
 
     #resultadoMensual .rm-archivo {
-        min-height: 27px;
-        font-size: 8px;
-        padding: 4px 1px;
+        min-height: 13px;
+        height: 13px;
+        margin-top: 2px;
+        padding: 0 1px;
+        font-size: 7px;
+        line-height: 13px;
     }
 }
 </style>

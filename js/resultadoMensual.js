@@ -661,61 +661,92 @@ function cargarHistoricoResultado(){
                 font-weight: 700;
                 color: #16466b;
             }
-            @media (max-width: 600px) {
+            @media (max-width: 700px) {
+                /* En celular se conserva la misma tabla de escritorio */
                 .historico-resultado-wrap {
-                    border: 0;
-                    border-radius: 0;
-                    background: transparent;
-                    overflow: visible;
+                    width: 100%;
+                    overflow: hidden;
+                    border: 1px solid #e5eaf0;
+                    border-radius: 8px;
+                    background: #fff;
                 }
-                .historico-resultado-tabla,
-                .historico-resultado-tabla tbody { display: block; width: 100%; }
-                .historico-resultado-tabla thead { display: none; }
+                .historico-resultado-tabla {
+                    display: table !important;
+                    width: 100% !important;
+                    table-layout: fixed;
+                    border-collapse: separate;
+                    border-spacing: 0;
+                    font-size: 9px !important;
+                }
+                .historico-resultado-tabla thead {
+                    display: table-header-group !important;
+                }
+                .historico-resultado-tabla tbody {
+                    display: table-row-group !important;
+                    width: 100% !important;
+                }
+                .historico-resultado-tabla thead tr,
                 .historico-resultado-tabla tbody tr {
-                    display: grid;
-                    grid-template-columns: 1fr 1fr;
-                    gap: 0 12px;
-                    margin: 0 0 11px;
-                    padding: 11px 12px 4px;
-                    border: 1px solid #e1e8ef;
-                    border-radius: 12px;
-                    background: #fff !important;
-                    box-shadow: 0 2px 7px rgba(20, 55, 80, .06);
+                    display: table-row !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    border: 0 !important;
+                    border-radius: 0 !important;
+                    box-shadow: none !important;
                 }
-                .historico-resultado-tabla tbody td {
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-                    gap: 8px;
-                    min-width: 0;
-                    padding: 8px 0 !important;
-                    border-bottom: 1px solid #edf1f5;
-                    font-size: 11px;
-                    white-space: normal;
+                .historico-resultado-tabla thead th {
+                    display: table-cell !important;
+                    padding: 7px 3px !important;
+                    font-size: 8px !important;
+                    line-height: 1.2;
+                    white-space: nowrap !important;
                     text-align: right !important;
                 }
+                .historico-resultado-tabla thead th:first-child {
+                    text-align: left !important;
+                }
+                .historico-resultado-tabla tbody td {
+                    display: table-cell !important;
+                    min-width: 0 !important;
+                    padding: 8px 3px !important;
+                    border-bottom: 1px solid #e9eef3 !important;
+                    font-size: 8.5px !important;
+                    line-height: 1.25;
+                    white-space: nowrap !important;
+                    text-align: right !important;
+                    overflow: hidden;
+                    text-overflow: clip;
+                }
                 .historico-resultado-tabla tbody td::before {
-                    content: attr(data-label);
-                    color: #718096;
-                    font-size: 10px;
-                    font-weight: 600;
-                    text-align: left;
+                    content: none !important;
+                    display: none !important;
                 }
                 .historico-resultado-tabla tbody td:first-child {
-                    grid-column: 1 / -1;
-                    justify-content: flex-start;
-                    margin-bottom: 3px;
-                    padding: 2px 0 9px !important;
-                    border-bottom: 1px solid #e5ebf1;
-                    font-size: 13px;
+                    width: 17%;
+                    text-align: left !important;
+                    font-size: 8.5px !important;
+                    font-weight: 700;
                 }
-                .historico-resultado-tabla tbody td:first-child::before { content: "PERIODO"; margin-right: 8px; }
-                .historico-resultado-tabla tbody td:last-child {
-                    grid-column: 1 / -1;
-                    padding-top: 10px !important;
-                    border-bottom: 0;
-                    font-size: 12px;
-                    font-weight: 800;
+                .historico-resultado-tabla thead th:nth-child(2),
+                .historico-resultado-tabla tbody td:nth-child(2),
+                .historico-resultado-tabla thead th:nth-child(3),
+                .historico-resultado-tabla tbody td:nth-child(3),
+                .historico-resultado-tabla thead th:nth-child(4),
+                .historico-resultado-tabla tbody td:nth-child(4) {
+                    width: 27.66%;
+                }
+            }
+            @media (max-width: 380px) {
+                .historico-resultado-tabla thead th {
+                    padding: 6px 2px !important;
+                    font-size: 7px !important;
+                }
+                .historico-resultado-tabla tbody td {
+                    padding: 7px 2px !important;
+                    font-size: 7.5px !important;
+                }
+                .historico-resultado-tabla tbody td:first-child {
+                    font-size: 7.5px !important;
                 }
             }
         `;

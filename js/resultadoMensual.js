@@ -1212,7 +1212,12 @@ function cargarExcelDataGeneralResultado(){
             let saldoVencido31MasTotal = 0;
 
             filas.forEach(fila => {
-                const dniUnico = String(fila["DNI"] ?? "").trim();
+                // Identificador único del cliente: normalizar espacios y mayúsculas
+                // para evitar contar dos veces el mismo DNI por diferencias de formato.
+                const dniUnico = String(fila["DNI"] ?? "")
+                    .trim()
+                    .replace(/\s+/g, "")
+                    .toUpperCase();
                 if(dniUnico) clientesUnicosDataGeneral.add(dniUnico);
 
                 const diasRetraso = numero(fila["Dias de retraso"]);
@@ -1239,6 +1244,8 @@ function cargarExcelDataGeneralResultado(){
                 item.desembolsos += numero(fila["Monto Otorgado"]);
                 item.operaciones += 1;
 
+                // CLIENTES MENSUALES ÚNICOS:
+                // un cliente cuenta una sola vez por mes aunque tenga 2, 3 o más créditos.
                 if(dniUnico && !item.clientes.includes(dniUnico)){
                     item.clientes.push(dniUnico);
                 }
@@ -1522,7 +1529,19 @@ function actualizarCuadroGerencialMensual(){
     const totalSubtotal = totalInteres + totalMora;
     const totalGastos = filas.reduce((s,f)=>s+f.gastos,0);
     const totalRentabilidad = totalSubtotal - totalGastos;
-    const totalClientes = Number(resumenDG.clientesUnicosTotal) || 0;
+    // CLIENTES ÚNICOS DEL AÑO:
+    // Un mismo cliente que obtuvo créditos en varios meses se cuenta una sola vez
+    // en el consolidado anual. Los meses, en cambio, cuentan sus clientes únicos
+    // dentro de cada mes.
+    const clientesUnicosAnio = new Set();
+    filas.forEach(f => {
+        const d = cartera[f.periodo] || {};
+        (Array.isArray(d.clientes) ? d.clientes : []).forEach(codigo => {
+            const id = String(codigo ?? "").trim().replace(/\s+/g, "").toUpperCase();
+            if(id) clientesUnicosAnio.add(id);
+        });
+    });
+    const totalClientes = clientesUnicosAnio.size;
     const totalSaldoVencido = rmNumeroCuadro(resumenDG.saldoVencido31MasTotal);
 
     const soles = n => "S/ " + (Number(n)||0).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1666,7 +1685,7 @@ function actualizarCuadroGerencialMensual(){
             </table>
           </div>
         </div>
-        <div class="rm-cg-foot">El saldo vencido 31+ representa el saldo capital actual de los créditos con 31 días o más de retraso, incluidos los castigados. No representa el saldo histórico al cierre de cada mes.</div>
+        <div class="rm-cg-foot">Clientes: cada persona se cuenta una sola vez por mes, aunque tenga varios créditos. En el consolidado anual también se cuenta una sola vez aunque haya obtenido créditos en distintos meses. El saldo vencido 31+ representa el saldo capital actual de los créditos con 31 días o más de retraso, incluidos los castigados; no representa el saldo histórico al cierre de cada mes.</div>
       </div>
     </div>`;
 }

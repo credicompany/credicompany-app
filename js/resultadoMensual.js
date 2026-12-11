@@ -229,10 +229,10 @@ JSON.stringify(rankingAsesor)
 archivo.name
 );
 
-document.getElementById(
-"archivoIngresosActivo"
-).innerHTML =
-"📂 " + archivo.name;
+const etiquetaArchivoIngresos = document.getElementById("archivoIngresosActivo");
+if (etiquetaArchivoIngresos) {
+    etiquetaArchivoIngresos.textContent = "📂 " + archivo.name;
+}
 
 actualizarResultadoMensual();
 mostrarRentabilidadAsesor();
@@ -352,10 +352,10 @@ archivo.name
 
 alert("LLEGUÉ AQUÍ");
 
-document.getElementById(
-"archivoGastosActivo"
-).innerHTML =
-"📂 " + archivo.name;
+const etiquetaArchivoGastos = document.getElementById("archivoGastosActivo");
+if (etiquetaArchivoGastos) {
+    etiquetaArchivoGastos.textContent = "📂 " + archivo.name;
+}
 
 actualizarResultadoMensual();
 actualizarCuadroGerencialMensual();
@@ -388,10 +388,10 @@ localStorage.getItem(
 
 if(nombre){
 
-document.getElementById(
-"archivoIngresosActivo"
-).innerHTML =
-"📂 " + nombre;
+const etiquetaArchivoIngresos = document.getElementById("archivoIngresosActivo");
+if (etiquetaArchivoIngresos) {
+    etiquetaArchivoIngresos.textContent = "📂 " + nombre;
+}
 
 }
 
@@ -410,10 +410,10 @@ localStorage.getItem(
 
 if(nombre){
 
-document.getElementById(
-"archivoGastosActivo"
-).innerHTML =
-"📂 " + nombre;
+const etiquetaArchivoGastos = document.getElementById("archivoGastosActivo");
+if (etiquetaArchivoGastos) {
+    etiquetaArchivoGastos.textContent = "📂 " + nombre;
+}
 
 }
 
@@ -616,194 +616,80 @@ actualizarResultadoMensual();
 
 function cargarHistoricoResultado(){
 
-    // Estilos adaptables del Histórico Mensual (se insertan una sola vez).
-    if (!document.getElementById("estilosHistoricoResultado")) {
-        const estilos = document.createElement("style");
-        estilos.id = "estilosHistoricoResultado";
-        estilos.textContent = `
-            .historico-resultado-wrap {
-                width: 100%;
-                overflow: hidden;
-                border: 1px solid #e5eaf0;
-                border-radius: 12px;
-                background: #fff;
-            }
-            .historico-resultado-tabla {
-                width: 100%;
-                border-collapse: separate;
-                border-spacing: 0;
-                table-layout: fixed;
-                font-size: 12px;
-            }
-            .historico-resultado-tabla thead th {
-                padding: 11px 14px !important;
-                background: #16466b !important;
-                color: #fff !important;
-                font-size: 11px;
-                font-weight: 700;
-                letter-spacing: .2px;
-                text-align: right;
-                white-space: nowrap;
-            }
-            .historico-resultado-tabla thead th:first-child { text-align: left; }
-            .historico-resultado-tabla tbody tr:nth-child(even) { background: #f5f8fb; }
-            .historico-resultado-tabla tbody tr:hover { background: #edf4fa; }
-            .historico-resultado-tabla tbody td {
-                padding: 11px 14px !important;
-                border-bottom: 1px solid #e9eef3;
-                color: #263746;
-                font-variant-numeric: tabular-nums;
-                white-space: nowrap;
-            }
-            .historico-resultado-tabla tbody tr:last-child td { border-bottom: 0; }
-            .historico-resultado-tabla tbody td:first-child {
-                text-align: left !important;
-                font-weight: 700;
-                color: #16466b;
-            }
-            @media (max-width: 700px) {
-                /* En celular se conserva la misma tabla de escritorio */
-                .historico-resultado-wrap {
-                    width: 100%;
-                    overflow: hidden;
-                    border: 1px solid #e5eaf0;
-                    border-radius: 8px;
-                    background: #fff;
-                }
-                .historico-resultado-tabla {
-                    display: table !important;
-                    width: 100% !important;
-                    table-layout: fixed;
-                    border-collapse: separate;
-                    border-spacing: 0;
-                    font-size: 9px !important;
-                }
-                .historico-resultado-tabla thead {
-                    display: table-header-group !important;
-                }
-                .historico-resultado-tabla tbody {
-                    display: table-row-group !important;
-                    width: 100% !important;
-                }
-                .historico-resultado-tabla thead tr,
-                .historico-resultado-tabla tbody tr {
-                    display: table-row !important;
-                    margin: 0 !important;
-                    padding: 0 !important;
-                    border: 0 !important;
-                    border-radius: 0 !important;
-                    box-shadow: none !important;
-                }
-                .historico-resultado-tabla thead th {
-                    display: table-cell !important;
-                    padding: 7px 3px !important;
-                    font-size: 8px !important;
-                    line-height: 1.2;
-                    white-space: nowrap !important;
-                    text-align: right !important;
-                }
-                .historico-resultado-tabla thead th:first-child {
-                    text-align: left !important;
-                }
-                .historico-resultado-tabla tbody td {
-                    display: table-cell !important;
-                    min-width: 0 !important;
-                    padding: 8px 3px !important;
-                    border-bottom: 1px solid #e9eef3 !important;
-                    font-size: 8.5px !important;
-                    line-height: 1.25;
-                    white-space: nowrap !important;
-                    text-align: right !important;
-                    overflow: hidden;
-                    text-overflow: clip;
-                }
-                .historico-resultado-tabla tbody td::before {
-                    content: none !important;
-                    display: none !important;
-                }
-                .historico-resultado-tabla tbody td:first-child {
-                    width: 17%;
-                    text-align: left !important;
-                    font-size: 8.5px !important;
-                    font-weight: 700;
-                }
-                .historico-resultado-tabla thead th:nth-child(2),
-                .historico-resultado-tabla tbody td:nth-child(2),
-                .historico-resultado-tabla thead th:nth-child(3),
-                .historico-resultado-tabla tbody td:nth-child(3),
-                .historico-resultado-tabla thead th:nth-child(4),
-                .historico-resultado-tabla tbody td:nth-child(4) {
-                    width: 27.66%;
-                }
-            }
-            @media (max-width: 380px) {
-                .historico-resultado-tabla thead th {
-                    padding: 6px 2px !important;
-                    font-size: 7px !important;
-                }
-                .historico-resultado-tabla tbody td {
-                    padding: 7px 2px !important;
-                    font-size: 7.5px !important;
-                }
-                .historico-resultado-tabla tbody td:first-child {
-                    font-size: 7.5px !important;
-                }
-            }
-        `;
-        document.head.appendChild(estilos);
-    }
+firebase.database()
+.ref("resultadoMensual/historico")
+.once("value")
+.then((snapshot)=>{
 
-    firebase.database()
-    .ref("resultadoMensual/historico")
-    .once("value")
-    .then((snapshot) => {
-        const tabla = document.getElementById("tablaHistoricoResultado");
-        if (!tabla) return;
+let tabla =
+document.getElementById("tablaHistoricoResultado");
 
-        const tablaHTML = tabla.closest("table");
-        if (tablaHTML) {
-            tablaHTML.classList.add("historico-resultado-tabla");
-            const contenedor = tablaHTML.parentElement;
-            if (contenedor && !contenedor.classList.contains("historico-resultado-wrap")) {
-                contenedor.classList.add("historico-resultado-wrap");
-            }
-        }
+if(!tabla) return;
 
-        tabla.innerHTML = "";
+tabla.innerHTML = "";
 
-        if (!snapshot.exists()) {
-            tabla.innerHTML = `
-                <tr><td colspan="4" style="padding:20px;text-align:center;">
-                    No existen registros
-                </td></tr>`;
-            return;
-        }
+if(!snapshot.exists()){
 
-        const datos = snapshot.val();
-        Object.keys(datos).sort().reverse().forEach((periodo) => {
-            const r = datos[periodo] || {};
-            const ingresos = Number(r.ingresos) || 0;
-            const gastos = Number(r.gastos) || 0;
-            const utilidad = Number(r.utilidad) || 0;
-            const formato = valor => valor.toLocaleString("es-PE", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
+tabla.innerHTML = `
+<tr>
+<td colspan="4" style="padding:20px;text-align:center;">
+No existen registros
+</td>
+</tr>
+`;
 
-            tabla.innerHTML += `
-                <tr>
-                    <td data-label="Periodo">${periodo}</td>
-                    <td data-label="Ingresos">S/ ${formato(ingresos)}</td>
-                    <td data-label="Gastos">S/ ${formato(gastos)}</td>
-                    <td data-label="Utilidad" style="font-weight:800;color:${utilidad >= 0 ? "#16a34a" : "#dc2626"};">
-                        S/ ${formato(utilidad)}
-                    </td>
-                </tr>`;
-        });
-    })
-    .catch(error => {
-        console.error("Error cargando Histórico Mensual:", error);
-    });
+return;
+
+}
+
+let datos = snapshot.val();
+
+Object.keys(datos)
+.sort()
+.reverse()
+.forEach(periodo=>{
+
+let r = datos[periodo];
+
+tabla.innerHTML += `
+
+<tr>
+
+<td style="padding:8px 10px;vertical-align:middle;">
+${periodo}
+</td>
+
+<td style="padding:8px 10px;text-align:right;vertical-align:middle;">
+S/ ${(r.ingresos || 0).toLocaleString("es-PE",{
+minimumFractionDigits:2
+})}
+</td>
+
+<td style="padding:8px 10px;text-align:right;vertical-align:middle;">
+S/ ${(r.gastos || 0).toLocaleString("es-PE",{
+minimumFractionDigits:2
+})}
+</td>
+
+<td style="
+padding:8px 10px;
+text-align:right;
+vertical-align:middle;
+font-weight:bold;
+color:${(r.utilidad || 0) >= 0 ? "#16a34a" : "#dc2626"};
+">
+S/ ${(r.utilidad || 0).toLocaleString("es-PE",{
+minimumFractionDigits:2
+})}
+</td>
+
+</tr>
+
+`;
+
+});
+
+});
 
 }
 // =====================================
@@ -1326,12 +1212,7 @@ function cargarExcelDataGeneralResultado(){
             let saldoVencido31MasTotal = 0;
 
             filas.forEach(fila => {
-                // Identificador único del cliente: normalizar espacios y mayúsculas
-                // para evitar contar dos veces el mismo DNI por diferencias de formato.
-                const dniUnico = String(fila["DNI"] ?? "")
-                    .trim()
-                    .replace(/\s+/g, "")
-                    .toUpperCase();
+                const dniUnico = String(fila["DNI"] ?? "").trim();
                 if(dniUnico) clientesUnicosDataGeneral.add(dniUnico);
 
                 const diasRetraso = numero(fila["Dias de retraso"]);
@@ -1358,8 +1239,6 @@ function cargarExcelDataGeneralResultado(){
                 item.desembolsos += numero(fila["Monto Otorgado"]);
                 item.operaciones += 1;
 
-                // CLIENTES MENSUALES ÚNICOS:
-                // un cliente cuenta una sola vez por mes aunque tenga 2, 3 o más créditos.
                 if(dniUnico && !item.clientes.includes(dniUnico)){
                     item.clientes.push(dniUnico);
                 }
@@ -1604,207 +1483,146 @@ function actualizarCuadroGerencialMensual(){
     const contenedor = document.getElementById("tablaCuadroGerencialMensual");
     if(!contenedor) return;
 
-    let ingresos = {}, gastos = {}, cartera = {}, resumenDG = {};
+    let ingresos = {};
+    let gastos = {};
+    let cartera = {};
+
     try{ ingresos = JSON.parse(localStorage.getItem("rmIngresosMensuales") || "{}") || {}; }catch(e){}
     try{ gastos = JSON.parse(localStorage.getItem("rmGastosMensuales") || "{}") || {}; }catch(e){}
     try{ cartera = JSON.parse(localStorage.getItem("rmDataGeneralMensual") || "{}") || {}; }catch(e){}
-    try{ resumenDG = JSON.parse(localStorage.getItem("rmDataGeneral") || "{}") || {}; }catch(e){}
 
     const periodos = Object.keys({...ingresos, ...gastos, ...cartera});
     let anio = new Date().getFullYear();
+
+    // Priorizar el año de los datos cargados más recientes.
     if(periodos.length){
         const anios = periodos.map(p => Number(String(p).slice(0,4))).filter(n => n > 2000);
         if(anios.length) anio = Math.max(...anios);
     }
 
-    const meses = ["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SETIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+    const meses = [
+        "ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO",
+        "JULIO","AGOSTO","SETIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"
+    ];
+
     const filas = meses.map((mes, indice) => {
-        const periodo = anio + "-" + String(indice + 1).padStart(2,"0");
-        const d = cartera[periodo] || {}, i = ingresos[periodo] || {}, g = gastos[periodo] || {};
+        const periodo = anio + "-" + String(indice+1).padStart(2,"0");
+        const d = cartera[periodo] || {};
+        const i = ingresos[periodo] || {};
+        const g = gastos[periodo] || {};
+
         const desembolsos = rmNumeroCuadro(d.desembolsos);
         const operaciones = Number(d.operaciones || 0);
-        // CLIENTES: enero a noviembre conserva el conteo mensual.
-        // DICIEMBRE toma el total de clientes únicos de la DATA GENERAL cargada,
-        // incluyendo clientes activos y castigados, sin duplicar por créditos.
-        const clientes = indice === 11
-            ? Number(resumenDG.clientesUnicosTotal || 0)
-            : (Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0));
+        const clientes = Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0);
         const interes = rmNumeroCuadro(i.interes);
         const mora = rmNumeroCuadro(i.moraReal);
         const subtotal = interes + mora;
-        const totalGastosMes = rmNumeroCuadro(g.gastos);
-        const rentabilidad = subtotal - totalGastosMes;
+        const totalGastos = rmNumeroCuadro(g.gastos);
+        const rentabilidad = subtotal - totalGastos;
         const saldoVencido = rmNumeroCuadro(d.saldoVencido31Mas);
-        return {periodo, mes, desembolsos, operaciones, clientes, interes, mora, subtotal, gastos:totalGastosMes, rentabilidad, saldoVencido};
+
+        return {mes, desembolsos, operaciones, clientes, interes, mora, subtotal, gastos:totalGastos, rentabilidad, saldoVencido};
     });
 
-    const filasConDatos = filas.filter(f =>
-        f.desembolsos || f.operaciones || f.clientes || f.interes || f.mora || f.gastos || f.saldoVencido
-    );
     const totalDesembolsos = filas.reduce((s,f)=>s+f.desembolsos,0);
     const totalOperaciones = filas.reduce((s,f)=>s+f.operaciones,0);
+  const totalClientes = (() => {
+    try{
+        const resumen = JSON.parse(
+            localStorage.getItem("rmDataGeneral") || "{}"
+        );
+
+        return Number(resumen.clientesUnicosTotal) || 0;
+
+    }catch(error){
+        return 0;
+    }
+})();
     const totalInteres = filas.reduce((s,f)=>s+f.interes,0);
     const totalMora = filas.reduce((s,f)=>s+f.mora,0);
     const totalSubtotal = totalInteres + totalMora;
     const totalGastos = filas.reduce((s,f)=>s+f.gastos,0);
     const totalRentabilidad = totalSubtotal - totalGastos;
-    // CLIENTES ÚNICOS DEL AÑO:
-    // Un mismo cliente que obtuvo créditos en varios meses se cuenta una sola vez
-    // en el consolidado anual. Los meses, en cambio, cuentan sus clientes únicos
-    // dentro de cada mes.
-    const clientesUnicosAnio = new Set();
-    filas.forEach(f => {
-        const d = cartera[f.periodo] || {};
-        (Array.isArray(d.clientes) ? d.clientes : []).forEach(codigo => {
-            const id = String(codigo ?? "").trim().replace(/\s+/g, "").toUpperCase();
-            if(id) clientesUnicosAnio.add(id);
-        });
-    });
-    const totalClientes = clientesUnicosAnio.size;
-    const totalSaldoVencido = rmNumeroCuadro(resumenDG.saldoVencido31MasTotal);
+  let dataGeneralActualRM = {};
+
+try{
+    dataGeneralActualRM = JSON.parse(
+        localStorage.getItem("rmDataGeneral") || "{}"
+    ) || {};
+}catch(e){}
+
+const totalSaldoVencido = rmNumeroCuadro(
+    dataGeneralActualRM.saldoVencido31MasTotal
+);
 
     const soles = n => "S/ " + (Number(n)||0).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2});
     const entero = n => (Number(n)||0).toLocaleString("es-PE");
     const porcentaje = n => (Number(n)||0).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2}) + "%";
-    const escapar = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-    const filaPrincipal = filasConDatos.length ? filasConDatos[filasConDatos.length - 1] : {
-        mes:"SIN DATOS", desembolsos:0, operaciones:0, clientes:0, interes:0, mora:0, subtotal:0, gastos:0, rentabilidad:0, saldoVencido:0
-    };
-    const participacionPrincipal = totalDesembolsos > 0 ? filaPrincipal.desembolsos / totalDesembolsos * 100 : 0;
-    const ticketPrincipal = filaPrincipal.operaciones > 0 ? filaPrincipal.desembolsos / filaPrincipal.operaciones : 0;
+    let html = `
+    <div style="width:100%;overflow-x:auto;border:1px solid #D5DCE5;border-radius:8px;">
+      <table style="width:100%;min-width:1250px;border-collapse:collapse;font-size:12px;text-align:center;">
+        <thead>
+          <tr style="background:#062B68;color:#fff;">
+            <th style="padding:10px 8px;">MES</th>
+            <th style="padding:10px 8px;">DESEMBOLSOS</th>
+            <th style="padding:10px 8px;">PART %</th>
+            <th style="padding:10px 8px;">OPER.</th>
+            <th style="padding:10px 8px;">TICKET PROMEDIO</th>
+            <th style="padding:10px 8px;">CLIENTES MENSUAL</th>
+            <th style="padding:10px 8px;">INGRESOS<br>INTERÉS</th>
+            <th style="padding:10px 8px;">INT. MORATORIO<br>MORA REAL</th>
+            <th style="padding:10px 8px;">SUBTOTAL</th>
+            <th style="padding:10px 8px;">GASTOS</th>
+            <th style="padding:10px 8px;">RENTABILIDAD</th>
+            <th style="padding:10px 8px;background:#E00000;">SALDO VENCIDO<br>31 DÍAS +</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
 
-    const estiloCelda = "padding:10px 9px;border-bottom:1px solid #E8EEF5;white-space:nowrap;";
-    let filasTabla = "";
-    filasConDatos.forEach(f => {
+filas.filter(f => f.mes === "DICIEMBRE").forEach(f => {
         const part = totalDesembolsos > 0 ? f.desembolsos / totalDesembolsos * 100 : 0;
         const ticket = f.operaciones > 0 ? f.desembolsos / f.operaciones : 0;
-        filasTabla += `<tr>
-            <td style="${estiloCelda}font-weight:800;color:#123B63;">${escapar(f.mes)}</td>
-            <td style="${estiloCelda}text-align:right;font-weight:700;">${soles(f.desembolsos)}</td>
-            <td style="${estiloCelda}text-align:center;">${porcentaje(part)}</td>
-            <td style="${estiloCelda}text-align:center;">${entero(f.operaciones)}</td>
-            <td style="${estiloCelda}text-align:right;">${soles(ticket)}</td>
-            <td style="${estiloCelda}text-align:center;">${entero(f.clientes)}</td>
-            <td style="${estiloCelda}text-align:right;">${soles(f.interes)}</td>
-            <td style="${estiloCelda}text-align:right;">${soles(f.mora)}</td>
-            <td style="${estiloCelda}text-align:right;font-weight:700;">${soles(f.subtotal)}</td>
-            <td style="${estiloCelda}text-align:right;color:#B42318;">${soles(f.gastos)}</td>
-            <td style="${estiloCelda}text-align:right;font-weight:800;color:${f.rentabilidad >= 0 ? "#07834F" : "#B42318"};">${soles(f.rentabilidad)}</td>
-            <td style="${estiloCelda}text-align:right;font-weight:800;color:#B42318;">${soles(f.saldoVencido)}</td>
-        </tr>`;
+        const colorRent = f.rentabilidad >= 0 ? "#00A85A" : "#E00000";
+        html += `
+          <tr>
+            <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;text-align:left;">${f.mes}</td>
+            <td style="padding:7px 8px;background:#062B68;color:#fff;font-weight:bold;">${soles(f.desembolsos)}</td>
+            <td style="padding:7px 8px;background:#062B68;color:#fff;">${porcentaje(part)}</td>
+            <td style="padding:7px 8px;">${entero(f.operaciones)}</td>
+            <td style="padding:7px 8px;">${soles(ticket)}</td>
+       <td style="padding:7px 8px;">${entero(totalClientes)}</td>
+            <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.interes)}</td>
+            <td style="padding:7px 8px;">${soles(f.mora)}</td>
+            <td style="padding:7px 8px;background:#00A85A;color:#fff;font-weight:bold;">${soles(f.subtotal)}</td>
+            <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(f.gastos)}</td>
+            <td style="padding:7px 8px;background:${colorRent};color:#fff;font-weight:bold;">${soles(f.rentabilidad)}</td>
+            <td style="padding:7px 8px;background:#E00000;color:#fff;font-weight:bold;">${soles(totalSaldoVencido)}</td>
+          </tr>`;
     });
 
-    const metricCard = (label, value, note="", color="#123B63", extra="") => `
-        <div class="rm-cg-metric" style="${extra}">
-            <div class="rm-cg-label">${label}</div>
-            <div class="rm-cg-value" style="color:${color};">${value}</div>
-            ${note ? `<div class="rm-cg-note">${note}</div>` : ""}
-        </div>`;
-
-    contenedor.innerHTML = `
-    <style>
-      #tablaCuadroGerencialMensual{width:100%;min-width:0;font-family:Arial,sans-serif;color:#17324D;}
-      #tablaCuadroGerencialMensual *{box-sizing:border-box;}
-      #tablaCuadroGerencialMensual .rm-cg-shell{width:100%;background:#fff;border:1px solid #DCE5EF;border-radius:15px;overflow:hidden;box-shadow:0 4px 16px rgba(18,59,99,.07);}
-      #tablaCuadroGerencialMensual .rm-cg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 17px;background:linear-gradient(110deg,#103B63,#174F78);color:#fff;}
-      #tablaCuadroGerencialMensual .rm-cg-title{font-size:15px;font-weight:800;letter-spacing:.35px;}
-      #tablaCuadroGerencialMensual .rm-cg-subtitle{font-size:11px;color:#D8E7F3;margin-top:3px;}
-      #tablaCuadroGerencialMensual .rm-cg-period{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:20px;padding:6px 10px;font-size:10px;font-weight:800;white-space:nowrap;}
-      #tablaCuadroGerencialMensual .rm-cg-body{padding:13px;}
-      #tablaCuadroGerencialMensual .rm-cg-table-wrap{width:100%;overflow-x:auto;border:1px solid #E2E8F0;border-radius:10px;}
-      #tablaCuadroGerencialMensual table{width:100%;min-width:1180px;border-collapse:collapse;font-size:11px;text-align:left;}
-      #tablaCuadroGerencialMensual thead th{padding:11px 9px;background:#EDF3F8;color:#294A67;font-size:10px;letter-spacing:.25px;white-space:nowrap;border-bottom:1px solid #DCE5EF;}
-      #tablaCuadroGerencialMensual tbody tr:nth-child(even){background:#F8FAFC;}
-      #tablaCuadroGerencialMensual .rm-cg-total td{background:#EAF5EF;font-weight:800;color:#145A3A;border-top:2px solid #B8DDC8;}
-      #tablaCuadroGerencialMensual .rm-cg-danger{color:#B42318!important;}
-      #tablaCuadroGerencialMensual .rm-cg-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:11px;}
-      #tablaCuadroGerencialMensual .rm-cg-metric{min-width:0;padding:11px 12px;border:1px solid #E1E8F0;border-radius:11px;background:#F8FAFC;}
-      #tablaCuadroGerencialMensual .rm-cg-label{font-size:10px;line-height:1.25;color:#64748B;font-weight:700;text-transform:uppercase;letter-spacing:.25px;}
-      #tablaCuadroGerencialMensual .rm-cg-value{font-size:17px;line-height:1.25;font-weight:800;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
-      #tablaCuadroGerencialMensual .rm-cg-note{font-size:10px;color:#718096;margin-top:3px;}
-      #tablaCuadroGerencialMensual .rm-cg-alert{margin-top:10px;padding:12px 14px;border:1px solid #F1C7C4;background:#FFF5F4;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:10px;}
-      #tablaCuadroGerencialMensual .rm-cg-alert .rm-cg-value{font-size:19px;color:#B42318;}
-      #tablaCuadroGerencialMensual .rm-cg-year{margin-top:12px;padding:12px 14px;border-radius:11px;background:#EAF5EF;border:1px solid #CBE6D5;}
-      #tablaCuadroGerencialMensual .rm-cg-year-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:9px;}
-      #tablaCuadroGerencialMensual .rm-cg-year-item{min-width:0;}
-      #tablaCuadroGerencialMensual .rm-cg-year-item span{display:block;font-size:9px;color:#557365;text-transform:uppercase;font-weight:700;}
-      #tablaCuadroGerencialMensual .rm-cg-year-item b{display:block;font-size:12px;color:#145A3A;margin-top:3px;overflow-wrap:anywhere;}
-      #tablaCuadroGerencialMensual .rm-cg-mobile{display:none;}
-      #tablaCuadroGerencialMensual .rm-cg-foot{font-size:10px;line-height:1.4;color:#718096;margin-top:9px;}
-      @media(max-width:700px){
-        #tablaCuadroGerencialMensual .rm-cg-head{padding:10px 11px;gap:7px;}
-        #tablaCuadroGerencialMensual .rm-cg-title{font-size:12px;}
-        #tablaCuadroGerencialMensual .rm-cg-subtitle{font-size:9px;}
-        #tablaCuadroGerencialMensual .rm-cg-period{font-size:9px;padding:5px 7px;}
-        #tablaCuadroGerencialMensual .rm-cg-body{padding:8px;}
-        #tablaCuadroGerencialMensual .rm-cg-desktop{display:none;}
-        #tablaCuadroGerencialMensual .rm-cg-mobile{display:block;}
-        #tablaCuadroGerencialMensual .rm-cg-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:8px;}
-        #tablaCuadroGerencialMensual .rm-cg-metric{padding:8px 9px;border-radius:9px;}
-        #tablaCuadroGerencialMensual .rm-cg-label{font-size:9px;}
-        #tablaCuadroGerencialMensual .rm-cg-value{font-size:14px;margin-top:4px;}
-        #tablaCuadroGerencialMensual .rm-cg-note{font-size:9px;}
-        #tablaCuadroGerencialMensual .rm-cg-alert{margin-top:7px;padding:9px 10px;border-radius:9px;}
-        #tablaCuadroGerencialMensual .rm-cg-alert .rm-cg-value{font-size:16px;}
-        #tablaCuadroGerencialMensual .rm-cg-year{margin-top:8px;padding:9px 10px;border-radius:9px;}
-        #tablaCuadroGerencialMensual .rm-cg-year-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-        #tablaCuadroGerencialMensual .rm-cg-year-item b{font-size:11px;}
-        #tablaCuadroGerencialMensual .rm-cg-foot{font-size:9px;margin-top:7px;}
-      }
-      @media(max-width:360px){
-        #tablaCuadroGerencialMensual .rm-cg-value{font-size:12px;}
-        #tablaCuadroGerencialMensual .rm-cg-title{font-size:11px;}
-      }
-    </style>
-    <div class="rm-cg-shell">
-      <div class="rm-cg-head">
-        <div><div class="rm-cg-title">📊 CUADRO GERENCIAL</div><div class="rm-cg-subtitle">Desembolsos · Ingresos · Gastos · Rentabilidad</div></div>
-        <div class="rm-cg-period">${escapar(filaPrincipal.mes)} ${anio}</div>
-      </div>
-      <div class="rm-cg-body">
-        <div class="rm-cg-mobile">
-          <div class="rm-cg-summary">
-            ${metricCard("Desembolsos",soles(filaPrincipal.desembolsos),porcentaje(participacionPrincipal)+" del total")}
-            ${metricCard("Operaciones",entero(filaPrincipal.operaciones),"Ticket: "+soles(ticketPrincipal))}
-            ${metricCard("Clientes",entero(filaPrincipal.clientes),"Clientes del mes")}
-            ${metricCard("Ingresos por interés",soles(filaPrincipal.interes),"Interés del mes","#1769AA")}
-            ${metricCard("Mora real",soles(filaPrincipal.mora),"Interés moratorio","#1769AA")}
-            ${metricCard("Subtotal ingresos",soles(filaPrincipal.subtotal),"Interés + mora","#07834F")}
-            ${metricCard("Gastos",soles(filaPrincipal.gastos),"Egresos del mes","#B42318")}
-            ${metricCard("Rentabilidad",soles(filaPrincipal.rentabilidad),"Resultado del mes",filaPrincipal.rentabilidad >= 0 ? "#07834F" : "#B42318")}
-          </div>
-          <div class="rm-cg-alert"><div><div class="rm-cg-label" style="color:#9F302A;">Saldo vencido · 31 días a más</div><div class="rm-cg-note">Saldo capital actual, incluidos castigados</div></div><div class="rm-cg-value">${soles(totalSaldoVencido)}</div></div>
-          <div class="rm-cg-year">
-            <div style="font-size:11px;font-weight:800;color:#145A3A;">CONSOLIDADO ${anio}</div>
-            <div class="rm-cg-year-grid">
-              <div class="rm-cg-year-item"><span>Desembolsos</span><b>${soles(totalDesembolsos)}</b></div>
-              <div class="rm-cg-year-item"><span>Operaciones</span><b>${entero(totalOperaciones)}</b></div>
-              <div class="rm-cg-year-item"><span>Ingresos</span><b>${soles(totalSubtotal)}</b></div>
-              <div class="rm-cg-year-item"><span>Gastos</span><b>${soles(totalGastos)}</b></div>
-              <div class="rm-cg-year-item"><span>Rentabilidad</span><b>${soles(totalRentabilidad)}</b></div>
-              <div class="rm-cg-year-item"><span>Clientes únicos</span><b>${entero(totalClientes)}</b></div>
-              <div class="rm-cg-year-item"><span>Interés</span><b>${soles(totalInteres)}</b></div>
-              <div class="rm-cg-year-item"><span>Mora real</span><b>${soles(totalMora)}</b></div>
-            </div>
-          </div>
-        </div>
-        <div class="rm-cg-desktop">
-          <div class="rm-cg-table-wrap">
-            <table>
-              <thead><tr>
-                <th>MES</th><th>DESEMBOLSOS</th><th>PART. %</th><th>OPER.</th><th>TICKET PROM.</th><th>CLIENTES</th><th>INGRESOS INTERÉS</th><th>MORA REAL</th><th>SUBTOTAL</th><th>GASTOS</th><th>RENTABILIDAD</th><th>SALDO VENCIDO 31+</th>
-              </tr></thead>
-              <tbody>
-                ${filasTabla || `<tr><td colspan="12" style="padding:20px;text-align:center;color:#718096;">No hay datos mensuales para mostrar.</td></tr>`}
-                <tr class="rm-cg-total">
-                  <td style="padding:11px 9px;">${anio}</td><td style="padding:11px 9px;text-align:right;">${soles(totalDesembolsos)}</td><td style="padding:11px 9px;text-align:center;">${porcentaje(totalDesembolsos > 0 ? 100 : 0)}</td><td style="padding:11px 9px;text-align:center;">${entero(totalOperaciones)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalOperaciones ? totalDesembolsos/totalOperaciones : 0)}</td><td style="padding:11px 9px;text-align:center;">${entero(totalClientes)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalInteres)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalMora)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalSubtotal)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalGastos)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalRentabilidad)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalSaldoVencido)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="rm-cg-foot">Clientes: cada persona se cuenta una sola vez por mes, aunque tenga varios créditos. En el consolidado anual también se cuenta una sola vez aunque haya obtenido créditos en distintos meses. El saldo vencido 31+ representa el saldo capital actual de los créditos con 31 días o más de retraso, incluidos los castigados; no representa el saldo histórico al cierre de cada mes.</div>
-      </div>
+    html += `
+          <tr style="background:#00A85A;color:#fff;font-weight:bold;">
+            <td style="padding:9px 8px;">${anio}</td>
+            <td style="padding:9px 8px;">${soles(totalDesembolsos)}</td>
+            <td style="padding:9px 8px;">${porcentaje(totalDesembolsos > 0 ? 100 : 0)}</td>
+            <td style="padding:9px 8px;">${entero(totalOperaciones)}</td>
+            <td style="padding:9px 8px;">${soles(totalOperaciones > 0 ? totalDesembolsos/totalOperaciones : 0)}</td>
+            <td style="padding:9px 8px;">${entero(totalClientes)}</td>
+            <td style="padding:9px 8px;">${soles(totalInteres)}</td>
+            <td style="padding:9px 8px;">${soles(totalMora)}</td>
+            <td style="padding:9px 8px;">${soles(totalSubtotal)}</td>
+            <td style="padding:9px 8px;">${soles(totalGastos)}</td>
+            <td style="padding:9px 8px;">${soles(totalRentabilidad)}</td>
+            <td style="padding:9px 8px;">${soles(totalSaldoVencido)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="font-size:11px;color:#64748B;margin-top:7px;">
+      Año ${anio}. El saldo vencido 31+ corresponde al saldo capital ACTUAL de los créditos con 31 días o más de retraso, incluidos los CASTIGADOS, agrupado por mes de desembolso; no representa el saldo histórico al cierre de cada mes.
     </div>`;
+
+    contenedor.innerHTML = html;
 }

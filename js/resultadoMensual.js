@@ -616,80 +616,163 @@ actualizarResultadoMensual();
 
 function cargarHistoricoResultado(){
 
-firebase.database()
-.ref("resultadoMensual/historico")
-.once("value")
-.then((snapshot)=>{
+    // Estilos adaptables del Histórico Mensual (se insertan una sola vez).
+    if (!document.getElementById("estilosHistoricoResultado")) {
+        const estilos = document.createElement("style");
+        estilos.id = "estilosHistoricoResultado";
+        estilos.textContent = `
+            .historico-resultado-wrap {
+                width: 100%;
+                overflow: hidden;
+                border: 1px solid #e5eaf0;
+                border-radius: 12px;
+                background: #fff;
+            }
+            .historico-resultado-tabla {
+                width: 100%;
+                border-collapse: separate;
+                border-spacing: 0;
+                table-layout: fixed;
+                font-size: 12px;
+            }
+            .historico-resultado-tabla thead th {
+                padding: 11px 14px !important;
+                background: #16466b !important;
+                color: #fff !important;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: .2px;
+                text-align: right;
+                white-space: nowrap;
+            }
+            .historico-resultado-tabla thead th:first-child { text-align: left; }
+            .historico-resultado-tabla tbody tr:nth-child(even) { background: #f5f8fb; }
+            .historico-resultado-tabla tbody tr:hover { background: #edf4fa; }
+            .historico-resultado-tabla tbody td {
+                padding: 11px 14px !important;
+                border-bottom: 1px solid #e9eef3;
+                color: #263746;
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+            .historico-resultado-tabla tbody tr:last-child td { border-bottom: 0; }
+            .historico-resultado-tabla tbody td:first-child {
+                text-align: left !important;
+                font-weight: 700;
+                color: #16466b;
+            }
+            @media (max-width: 600px) {
+                .historico-resultado-wrap {
+                    border: 0;
+                    border-radius: 0;
+                    background: transparent;
+                    overflow: visible;
+                }
+                .historico-resultado-tabla,
+                .historico-resultado-tabla tbody { display: block; width: 100%; }
+                .historico-resultado-tabla thead { display: none; }
+                .historico-resultado-tabla tbody tr {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 0 12px;
+                    margin: 0 0 11px;
+                    padding: 11px 12px 4px;
+                    border: 1px solid #e1e8ef;
+                    border-radius: 12px;
+                    background: #fff !important;
+                    box-shadow: 0 2px 7px rgba(20, 55, 80, .06);
+                }
+                .historico-resultado-tabla tbody td {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 8px;
+                    min-width: 0;
+                    padding: 8px 0 !important;
+                    border-bottom: 1px solid #edf1f5;
+                    font-size: 11px;
+                    white-space: normal;
+                    text-align: right !important;
+                }
+                .historico-resultado-tabla tbody td::before {
+                    content: attr(data-label);
+                    color: #718096;
+                    font-size: 10px;
+                    font-weight: 600;
+                    text-align: left;
+                }
+                .historico-resultado-tabla tbody td:first-child {
+                    grid-column: 1 / -1;
+                    justify-content: flex-start;
+                    margin-bottom: 3px;
+                    padding: 2px 0 9px !important;
+                    border-bottom: 1px solid #e5ebf1;
+                    font-size: 13px;
+                }
+                .historico-resultado-tabla tbody td:first-child::before { content: "PERIODO"; margin-right: 8px; }
+                .historico-resultado-tabla tbody td:last-child {
+                    grid-column: 1 / -1;
+                    padding-top: 10px !important;
+                    border-bottom: 0;
+                    font-size: 12px;
+                    font-weight: 800;
+                }
+            }
+        `;
+        document.head.appendChild(estilos);
+    }
 
-let tabla =
-document.getElementById("tablaHistoricoResultado");
+    firebase.database()
+    .ref("resultadoMensual/historico")
+    .once("value")
+    .then((snapshot) => {
+        const tabla = document.getElementById("tablaHistoricoResultado");
+        if (!tabla) return;
 
-if(!tabla) return;
+        const tablaHTML = tabla.closest("table");
+        if (tablaHTML) {
+            tablaHTML.classList.add("historico-resultado-tabla");
+            const contenedor = tablaHTML.parentElement;
+            if (contenedor && !contenedor.classList.contains("historico-resultado-wrap")) {
+                contenedor.classList.add("historico-resultado-wrap");
+            }
+        }
 
-tabla.innerHTML = "";
+        tabla.innerHTML = "";
 
-if(!snapshot.exists()){
+        if (!snapshot.exists()) {
+            tabla.innerHTML = `
+                <tr><td colspan="4" style="padding:20px;text-align:center;">
+                    No existen registros
+                </td></tr>`;
+            return;
+        }
 
-tabla.innerHTML = `
-<tr>
-<td colspan="4" style="padding:20px;text-align:center;">
-No existen registros
-</td>
-</tr>
-`;
+        const datos = snapshot.val();
+        Object.keys(datos).sort().reverse().forEach((periodo) => {
+            const r = datos[periodo] || {};
+            const ingresos = Number(r.ingresos) || 0;
+            const gastos = Number(r.gastos) || 0;
+            const utilidad = Number(r.utilidad) || 0;
+            const formato = valor => valor.toLocaleString("es-PE", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
 
-return;
-
-}
-
-let datos = snapshot.val();
-
-Object.keys(datos)
-.sort()
-.reverse()
-.forEach(periodo=>{
-
-let r = datos[periodo];
-
-tabla.innerHTML += `
-
-<tr>
-
-<td style="padding:8px 10px;vertical-align:middle;">
-${periodo}
-</td>
-
-<td style="padding:8px 10px;text-align:right;vertical-align:middle;">
-S/ ${(r.ingresos || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
-})}
-</td>
-
-<td style="padding:8px 10px;text-align:right;vertical-align:middle;">
-S/ ${(r.gastos || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
-})}
-</td>
-
-<td style="
-padding:8px 10px;
-text-align:right;
-vertical-align:middle;
-font-weight:bold;
-color:${(r.utilidad || 0) >= 0 ? "#16a34a" : "#dc2626"};
-">
-S/ ${(r.utilidad || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
-})}
-</td>
-
-</tr>
-
-`;
-
-});
-
-});
+            tabla.innerHTML += `
+                <tr>
+                    <td data-label="Periodo">${periodo}</td>
+                    <td data-label="Ingresos">S/ ${formato(ingresos)}</td>
+                    <td data-label="Gastos">S/ ${formato(gastos)}</td>
+                    <td data-label="Utilidad" style="font-weight:800;color:${utilidad >= 0 ? "#16a34a" : "#dc2626"};">
+                        S/ ${formato(utilidad)}
+                    </td>
+                </tr>`;
+        });
+    })
+    .catch(error => {
+        console.error("Error cargando Histórico Mensual:", error);
+    });
 
 }
 // =====================================

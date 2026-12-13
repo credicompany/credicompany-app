@@ -8472,11 +8472,31 @@ if(diaSemana !== 6 && diaSemana !== 0){
         String(hoy.getDate()).padStart(2,"0")
     ].join("-");
 
-    const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
-    if(ultimoCierre === fechaClave){
-        alert("La Data General de este sábado ya fue cerrada. No se volverá a registrar para evitar duplicar o alterar la comparación.");
+   
+const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
+
+if(ultimoCierre){
+    const partes = ultimoCierre.split("-").map(Number);
+    const fechaAnterior = new Date(
+        partes[0], partes[1] - 1, partes[2]
+    );
+
+    const diferenciaDias = Math.floor(
+        (new Date(
+            hoy.getFullYear(),
+            hoy.getMonth(),
+            hoy.getDate()
+        ) - fechaAnterior) / 86400000
+    );
+
+    // Impedir un segundo cierre el mismo día
+    // o el domingo después de cerrar el sábado.
+    if(diferenciaDias === 0 || diferenciaDias === 1){
+        alert("Esta semana ya tiene un cierre registrado. No se permite duplicar el cierre del sábado o domingo.");
         return;
     }
+}
+
 
     const asesores = ["TLEON","PCASTILLO","BHUERTA"];
     const resultados = {};

@@ -8456,12 +8456,15 @@ function cerrarSemanaBonosMora(){
         alert("No se puede cerrar la semana: falta la línea base o la mora actual. Verifica que la Data General esté cargada.");
         return;
     }
+const hoy = new Date();
+const diaSemana = hoy.getDay();
 
-    const hoy = new Date();
-    if(hoy.getDay() !== 6){
-        alert("El cierre oficial de mora debe realizarse el sábado, después de cargar la Data General final del día.");
-        return;
-    }
+// Permitir cierre oficial sábado o domingo.
+if(diaSemana !== 6 && diaSemana !== 0){
+    alert("El cierre oficial de mora puede realizarse el sábado o domingo, después de cargar la Data General final.");
+    return;
+}
+
 
     const fechaClave = [
         hoy.getFullYear(),

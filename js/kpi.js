@@ -1028,7 +1028,7 @@ resumen += generarTarjetasAsesores(json);
 .kpi-asesor-titulo {
     margin: 0 0 10px;
     color: #123F63;
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 800;
     letter-spacing: .3px;
     text-align: center;
@@ -1057,7 +1057,7 @@ resumen += generarTarjetasAsesores(json);
     background: #123F63;
     color: #FFFFFF;
     padding: 7px 5px;
-    font-size: 10px;
+    font-size: 8px;
     line-height: 1.15;
     font-weight: 750;
     letter-spacing: .12px;
@@ -1113,7 +1113,7 @@ resumen += generarTarjetasAsesores(json);
 
 @media (max-width: 768px) {
     .kpi-asesor-card {
-        padding: 8px;
+        padding: 6px;
     }
 
     .kpi-asesor-table {
@@ -1122,7 +1122,7 @@ resumen += generarTarjetasAsesores(json);
 
     .kpi-asesor-table th {
         font-size: 9.5px;
-        padding: 6px 4px;
+        padding: 5px 3px;
     }
 
     .kpi-asesor-table td {
@@ -2676,204 +2676,369 @@ guardarGerencialFirebase(
 }
 
 // ======================================================
-// ======================================================
 // ACTUALIZACIÓN AUTOMÁTICA DE MORA KPI
-// FUENTE ÚNICA: DATA GENERAL / localStorage.financiero
-// CAMPOS: Asesor(a), Dias de retraso, Saldo Capital,
-//         Estado Cartera
+// FUENTE: DATA GENERAL / FINANCIERO
 // ======================================================
 
 window.addEventListener("carteraActualizadaKPI", function(){
 
-    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL...");
+    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL");
 
-    let dataGeneral = [];
+    // ==================================================
+    // LEER DATA
+    // ==================================================
 
-    try {
-        dataGeneral = JSON.parse(localStorage.getItem("financiero") || "[]");
-    } catch(error) {
-        console.error("❌ No se pudo leer localStorage.financiero:", error);
-        return;
-    }
+    let cartera = [];
 
-    if(!Array.isArray(dataGeneral) || dataGeneral.length === 0) {
-        console.warn("⚠️ DATA GENERAL vacía. No se actualizará el KPI.");
-        return;
-    }
+    try{
 
-    // Normaliza encabezados: ignora tildes, espacios y signos.
-    const normalizarClaveMora = valor => String(valor ?? "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
-
-    const normalizarAsesorMora = valor => normalizarClaveMora(valor).toUpperCase();
-
-    function obtenerCampoMora(fila, nombres) {
-        if(!fila || typeof fila !== "object") return "";
-
-        const claves = Object.keys(fila);
-        for(const nombre of nombres) {
-            const buscado = normalizarClaveMora(nombre);
-            const encontrada = claves.find(clave => normalizarClaveMora(clave) === buscado);
-            if(encontrada !== undefined) return fila[encontrada];
-        }
-        return "";
-    }
-
-    function numeroMora(valor) {
-        if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
-
-        let texto = String(valor ?? "").trim();
-        if(!texto) return 0;
-
-        texto = texto.replace(/S\/?/gi, "").replace(/\s/g, "").replace(/[^\d,.-]/g, "");
-        if(!texto) return 0;
-
-        const coma = texto.lastIndexOf(",");
-        const punto = texto.lastIndexOf(".");
-
-        if(coma !== -1 && punto !== -1) {
-            texto = coma > punto
-                ? texto.replace(/\./g, "").replace(",", ".")
-                : texto.replace(/,/g, "");
-        } else if(coma !== -1) {
-            const decimales = texto.length - coma - 1;
-            texto = decimales === 3
-                ? texto.replace(/,/g, "")
-                : texto.replace(",", ".");
-        } else if(punto !== -1) {
-            const decimales = texto.length - punto - 1;
-            if(decimales === 3) texto = texto.replace(/\./g, "");
-        }
-
-        const resultado = Number(texto);
-        return Number.isFinite(resultado) ? resultado : 0;
-    }
-
-    const moraPorAsesor = Object.create(null);
-    let total31Mas = 0;
-    let total9Mas = 0;
-    let total1a8 = 0;
-    let registrosProcesados = 0;
-    let registrosSinAsesor = 0;
-    let registrosSinSaldo = 0;
-
-    dataGeneral.forEach(fila => {
-
-        const asesor = normalizarAsesorMora(
-            obtenerCampoMora(fila, ["Asesor(a)", "Asesor"])
+        cartera = JSON.parse(
+            localStorage.getItem("financiero") || "[]"
         );
 
-        const atraso = numeroMora(
-            obtenerCampoMora(fila, [
+    }catch(error){
+
+        console.error("❌ ERROR LEYENDO DATA FINANCIERA:", error);
+
+        return;
+
+    }
+
+    if(!Array.isArray(cartera) || cartera.length === 0){
+
+        console.warn("⚠️ DATA GENERAL VACÍA");
+
+        return;
+
+    }
+
+    // ==================================================
+    // NORMALIZAR TEXTOS
+    // ==================================================
+
+    function normalizarTextoMora(valor){
+
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g,"")
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g,"")
+            .trim();
+
+    }
+
+    // ==================================================
+    // NORMALIZAR ASESOR
+    // ==================================================
+
+    function normalizarAsesorMora(valor){
+        // Coincidencia exacta tras quitar tildes, espacios y signos.
+        // Evita que nombres que solo contienen "LEON" se asignen a TLEON.
+        return normalizarTextoMora(valor).toUpperCase();
+    }
+
+    // ==================================================
+    // BUSCAR CAMPO SIN IMPORTAR VARIACIONES DEL ENCABEZADO
+    // ==================================================
+
+    function obtenerCampoMora(fila, posiblesNombres){
+
+        const claves = Object.keys(fila || {});
+
+        for(const nombre of posiblesNombres){
+
+            const buscado = normalizarTextoMora(nombre);
+
+            const encontrada = claves.find(clave =>
+                normalizarTextoMora(clave) === buscado
+            );
+
+            if(encontrada !== undefined){
+
+                return fila[encontrada];
+
+            }
+
+        }
+
+        return 0;
+
+    }
+
+    
+function convertirSaldoMora(valor){
+
+    if(typeof valor === "number"){
+        return Number.isFinite(valor) ? valor : 0;
+    }
+
+    let s = String(valor ?? "")
+        .replace(/S\/?/gi, "")
+        .replace(/\s/g, "")
+        .replace(/[^\d,.-]/g, "");
+
+    if(!s) return 0;
+
+    const coma = s.lastIndexOf(",");
+    const punto = s.lastIndexOf(".");
+
+    if(coma !== -1 && punto !== -1){
+
+        if(coma > punto){
+            s = s.replace(/\./g, "").replace(",", ".");
+        }else{
+            s = s.replace(/,/g, "");
+        }
+
+    }else if(coma !== -1){
+
+        const decimales = s.length - coma - 1;
+
+        s = decimales === 3
+            ? s.replace(/,/g, "")
+            : s.replace(",", ".");
+
+    }else if(punto !== -1){
+
+        const decimales = s.length - punto - 1;
+
+        if(decimales === 3){
+            s = s.replace(/\./g, "");
+        }
+    }
+
+    const numero = Number(s);
+
+    return Number.isFinite(numero) ? numero : 0;
+}
+
+
+    // ==================================================
+    // CONVERTIR DÍAS DE ATRASO
+    // ==================================================
+
+    function convertirDiasMora(valor){
+
+        if(typeof valor === "number"){
+
+            return valor;
+
+        }
+
+        return Number(
+            String(valor || "0")
+                .replace(/[^\d.-]/g,"")
+                .trim()
+        ) || 0;
+
+    }
+
+    // ==================================================
+    // INICIALIZAR TOTALES
+    // ==================================================
+
+    const moraPorAsesor = {};
+
+    let total31Mas = 0;
+     let total9Mas = 0;
+    let total1a8 = 0;
+
+    let registrosProcesados = 0;
+
+    // ==================================================
+    // RECORRER TODA LA DATA GENERAL
+    // ==================================================
+
+    cartera.forEach(c => {
+
+        // ASESOR
+        // La cartera asignada se determina por la columna Asesor(a).
+        // "Asesor" queda solo como compatibilidad con archivos antiguos.
+        const asesor = normalizarAsesorMora(
+            obtenerCampoMora(c, ["Asesor(a)", "Asesor"])
+        );
+
+        // DÍAS DE MORA
+        const atraso = convertirDiasMora(
+            obtenerCampoMora(c,[
                 "Dias de retraso",
                 "Días de retraso",
                 "Dias atraso",
                 "Días atraso",
                 "Dias de mora",
                 "Días de mora",
-                "Atraso",
-                "retraso"
+                "Atraso"
             ])
         );
 
-        const estado = normalizarClaveMora(
-            obtenerCampoMora(fila, [
-                "Estado Cartera",
-                "Estado de Cartera",
-                "Estado"
-            ])
-        );
+        // ESTADO DE CARTERA: los créditos CASTIGADOS también integran la mora severa.
+        const estado = String(obtenerCampoMora(c,[
+            "Estado Cartera", "Estado de Cartera", "Estado",
+            "Estado del Crédito", "Estado Crédito", "Situación", "Condición"
+        ]) || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().trim();
 
-        const esCastigado = estado.includes("castig");
+        const esCastigado = estado.includes("CASTIG");
 
-        const saldo = numeroMora(
-            obtenerCampoMora(fila, [
-                "Saldo Capital",
-                "Saldo Capital Vencido",
-                "Saldo Capital Castigado",
-                "Saldo Capital Castigo"
-            ])
-        );
+        // SALDO CAPITAL: probar encabezados alternativos de cartera vigente, vencida y castigada.
+        const camposSaldo = [
+            "Saldo Capital", "Saldo Capital Vencido", "Saldo Capital Castigado",
+            "Saldo Capital Castigo", "MN Deuda Directa Vigente",
+            "MN Deuda Directa Vencida", "MN Deuda Directa Castigada",
+            "Deuda Directa Vigente", "Deuda Directa Vencida",
+            "Saldo Capital Vigente", "Deuda Castigada"
+        ];
 
-        if(!asesor) {
-            registrosSinAsesor++;
-            return;
+        let saldo = 0;
+        for(const campo of camposSaldo){
+            const valor = convertirSaldoMora(obtenerCampoMora(c,[campo]));
+            if(valor > 0){
+                saldo = valor;
+                break;
+            }
         }
 
-        if(saldo <= 0) {
-            registrosSinSaldo++;
+        if(!asesor || saldo <= 0){
+
             return;
+
         }
 
         registrosProcesados++;
 
-        if(!moraPorAsesor[asesor]) {
+        // INICIALIZAR ASESOR
+        if(!moraPorAsesor[asesor]){
+
             moraPorAsesor[asesor] = {
+
                 "31+": 0,
-                "9+": 0,
+               "9+": 0,
                 "1-8": 0
+
             };
+
         }
 
-        // 31 días a más: incluye créditos castigados.
-        if(atraso >= 31 || esCastigado) {
+        // ==================================================
+        // MORA 31 DÍAS A MÁS
+        // ==================================================
+
+        if(atraso >= 31 || esCastigado){
+
             moraPorAsesor[asesor]["31+"] += saldo;
+
             total31Mas += saldo;
+
         }
 
-        // 9 días a más: tramo acumulativo, incluye 31+ y castigados.
-        if(atraso >= 9 || esCastigado) {
-            moraPorAsesor[asesor]["9+"] += saldo;
-            total9Mas += saldo;
-        }
+        // MORA DE 9 DÍAS A MÁS
+if(atraso >= 9 || esCastigado){
 
-        // De 1 a 8 días: excluye castigados.
-        if(!esCastigado && atraso >= 1 && atraso <= 8) {
+    moraPorAsesor[asesor]["9+"] += saldo;
+
+    total9Mas += saldo;
+
+}
+
+        // ==================================================
+        // MORA DE 1 A 8 DÍAS
+        // ==================================================
+
+        if(!esCastigado && atraso >= 1 && atraso <= 8){
+
             moraPorAsesor[asesor]["1-8"] += saldo;
+
             total1a8 += saldo;
+
         }
+
     });
 
-    const formatoMoraKPI = valor => "S/" + Math.round(valor).toLocaleString("es-PE");
+    // ==================================================
+    // FORMATO DE MONEDA
+    // ==================================================
 
-    // Actualizar importes por asesor.
-    document.querySelectorAll("[data-mora-kpi]").forEach(elemento => {
-        const tramo = elemento.dataset.moraKpi;
-        const asesor = normalizarAsesorMora(elemento.dataset.asesorKpi);
-        const monto = moraPorAsesor[asesor]?.[tramo] || 0;
-        elemento.textContent = formatoMoraKPI(monto);
+    function formatoMoraKPI(valor){
+
+        return "S/" +
+            Math.round(valor).toLocaleString("es-PE");
+
+    }
+
+    // ==================================================
+    // ACTUALIZAR MORA POR ASESOR
+    // ==================================================
+
+    document.querySelectorAll("[data-mora-kpi]").forEach(td => {
+
+        const tramo = td.dataset.moraKpi;
+
+        const asesor = normalizarAsesorMora(
+            td.dataset.asesorKpi
+        );
+
+        const monto =
+            moraPorAsesor[asesor]?.[tramo] || 0;
+
+        td.textContent = formatoMoraKPI(monto);
+
     });
 
-    // Actualizar totales generales.
-    document.querySelectorAll("[data-mora-total-kpi]").forEach(elemento => {
-        const tramo = elemento.dataset.moraTotalKpi;
+    // ==================================================
+    // ACTUALIZAR TOTAL EMPRESA
+    // ==================================================
+
+    document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
+
+        const tramo = td.dataset.moraTotalKpi;
+
         let monto = 0;
 
-        if(tramo === "31+") monto = total31Mas;
-        if(tramo === "9+") monto = total9Mas;
-        if(tramo === "1-8") monto = total1a8;
+        if(tramo === "31+"){
 
-        elemento.textContent = formatoMoraKPI(monto);
+            monto = total31Mas;
+
+        }
+
+       if(tramo === "9+"){
+
+    monto = total9Mas;
+
+}
+        if(tramo === "1-8"){
+
+            monto = total1a8;
+
+        }
+
+        td.textContent = formatoMoraKPI(monto);
+
     });
 
+    // ==================================================
+    // VERIFICACIÓN EN CONSOLA
+    // ==================================================
+
     console.log("======================================");
-    console.log("✅ KPI DE MORA ACTUALIZADO DESDE DATA GENERAL");
-    console.log("📂 Registros leídos:", dataGeneral.length);
-    console.log("📊 Registros procesados:", registrosProcesados);
-    console.log("⚠️ Registros sin asesor:", registrosSinAsesor);
-    console.log("⚠️ Registros sin saldo positivo:", registrosSinSaldo);
-    console.log("👥 Asesores detectados:", Object.keys(moraPorAsesor));
-    console.log("🔴 MORA 31+:", total31Mas);
-    console.log("🟠 MORA 9+:", total9Mas);
-    console.log("🟡 MORA 1-8:", total1a8);
-    console.log("📊 DETALLE POR ASESOR:", moraPorAsesor);
+
+    console.log("✅ MORA KPI ACTUALIZADA");
+
+    console.log("📂 Registros procesados:", registrosProcesados);
+
+    console.log("👥 Asesores:", Object.keys(moraPorAsesor));
+
+    console.log("🔴 MORA 31+: S/", total31Mas);
+
+   console.log("🟠 MORA 9+: S/", total9Mas);
+
+    console.log("🟡 MORA 1-8: S/", total1a8);
+
+    console.log("📊 MORA POR ASESOR:", moraPorAsesor);
+
     console.log("======================================");
 
 });
 
+// ======================================================
 // MODAL CLIENTES MOROSOS KPI - VERSION CONSOLIDADA
 // CRITERIO UNICO: ASESOR + DIAS DE ATRASO + SALDO POSITIVO
 // INCLUYE ACTIVOS Y CASTIGADOS, MOSTRANDO SU ESTADO
@@ -3049,29 +3214,12 @@ window.addEventListener("carteraActualizadaKPI", function(){
                 estado
             };
 
-        
         }).filter(op => {
-
-            // VALIDAR ASESOR Y SALDO
-            if(op.asesor !== asesorBuscado) return false;
-            if(op.saldo <= 0) return false;
-
-            // EXCLUIR SIEMPRE LOS CREDITOS SIN ATRASO
-            if(!Number.isFinite(op.dias) || op.dias <= 0) return false;
-
-            // MORA DE 1 A 8 DIAS
-            if(st.rango === "1-8"){
-                return op.dias >= 1 && op.dias <= 8;
-            }
-
-            // MORA DE 9 DIAS A MAS
-            if(st.rango === "9+"){
-                return op.dias >= 9;
-            }
-
+            if(op.asesor !== asesorBuscado || op.saldo <= 0) return false;
+            if(st.rango === "9+") return op.dias >= 9 || op.estado.includes("CASTIG");
+            if(st.rango === "1-8") return !op.estado.includes("CASTIG") && op.dias >= 1 && op.dias <= 8;
             return false;
         });
-
 
         // Mantener cada crédito como operación independiente.
         operaciones.sort((a,b) => b.dias - a.dias || a.cliente.localeCompare(b.cliente, "es"));
@@ -3605,8 +3753,8 @@ function generarKpiCobranza(){
 
         @media(max-width:600px){
             #kpiCobranzaCompacto{
-                margin:5px 0;
-                padding:6px;
+                margin:4px 0;
+                padding:5px;
                 border-radius:8px;
             }
 
@@ -3617,12 +3765,12 @@ function generarKpiCobranza(){
 
             #kpiCobranzaCompacto .cob-grid{
                 grid-template-columns:repeat(2,minmax(0,1fr));
-                gap:5px;
+                gap:4px;
             }
 
-            #kpiCobranzaCompacto .cob-card{padding:6px 5px;}
+            #kpiCobranzaCompacto .cob-card{padding:5px 4px;border-radius:6px;min-height:54px;}
             #kpiCobranzaCompacto .cob-label{font-size:8px;}
-            #kpiCobranzaCompacto .cob-value{font-size:12px;}
+            #kpiCobranzaCompacto .cob-value{font-size:11px;line-height:1.15;}
             #kpiCobranzaCompacto .cob-progreso-titulo{font-size:8px;}
         }
     </style>
@@ -7780,7 +7928,7 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
 
         #cuadroDesembolsosAsesor {
 
-            margin-top: 9px;
+            margin-top: 6px;
 
             padding: 8px;
 
@@ -7840,7 +7988,7 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
 
             width: 100%;
 
-            min-width: 790px;
+            min-width: 850px;
 
             border-collapse: collapse;
 
@@ -7872,7 +8020,7 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
 
             border: 1px solid #d6dee7;
 
-            padding: 5px 4px;
+            padding: 4px 3px;
 
             line-height: 1.15;
 
@@ -7937,51 +8085,17 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
         }
 
         @media screen and (max-width: 600px) {
-
-            #cuadroDesembolsosAsesor {
-
-                margin-top: 6px;
-
-                padding: 5px;
-
-                border-radius: 8px;
-
+            #cuadroDesembolsosAsesor { margin:5px 0; padding:5px; border-radius:8px; }
+            #cuadroDesembolsosAsesor h3 { font-size:11px; line-height:1.2; margin:1px 0 4px; }
+            #cuadroDesembolsosAsesor .meta { font-size:8px; margin-bottom:5px; }
+            #cuadroDesembolsosAsesor .scroll {
+                overflow-x:auto; overscroll-behavior-x:contain;
+                -webkit-overflow-scrolling:touch; border-radius:5px;
             }
-
-            #cuadroDesembolsosAsesor h3 {
-
-                font-size: 12px;
-
-            }
-
-            #cuadroDesembolsosAsesor .meta {
-
-                font-size: 9px;
-
-            }
-
-            #cuadroDesembolsosAsesor table {
-
-                min-width: 740px;
-
-                font-size: 9px;
-
-            }
-
-            #cuadroDesembolsosAsesor th {
-
-                padding: 5px 3px;
-
-                font-size: 8px;
-
-            }
-
-            #cuadroDesembolsosAsesor td {
-
-                padding: 4px 3px;
-
-            }
-
+            #cuadroDesembolsosAsesor table { min-width:850px; font-size:8px; }
+            #cuadroDesembolsosAsesor th { padding:4px 2px; font-size:7px; line-height:1.15; }
+            #cuadroDesembolsosAsesor td { padding:3px 2px; font-size:7.5px; line-height:1.1; }
+            #cuadroDesembolsosAsesor .bono-avatar { width:42px; height:42px; }
         }
 
     </style>
@@ -8334,12 +8448,29 @@ html = html.replace(
 // HISTORIAL VISIBLE DE CIERRES SEMANALES DE MORA
 // ======================================================
 
+// Estilos compactos para el historial semanal; conserva todas las columnas.
+if(!document.getElementById("estilosHistorialMoraSemanal")){
+    const estiloHistorial = document.createElement("style");
+    estiloHistorial.id = "estilosHistorialMoraSemanal";
+    estiloHistorial.textContent = `
+        @media(max-width:600px){
+            .historial-mora-semanal table { min-width:850px !important; font-size:8px !important; }
+            .historial-mora-semanal th,.historial-mora-semanal td {
+                padding:3px 2px !important; font-size:7.5px !important; white-space:nowrap;
+            }
+        }
+    `;
+    document.head.appendChild(estiloHistorial);
+}
+
 function generarHTMLHistorialBonosMora(){
 
     let historial = [];
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
+        // Mantener únicamente el cierre semanal más reciente.
+        historial = historial.slice(-1);
     }catch(error){
         historial = [];
     }
@@ -8396,35 +8527,35 @@ function generarHTMLHistorialBonosMora(){
     }).join("");
 
     return `
-    <div style="border:1px solid #dbe4ee;border-radius:10px;padding:10px;background:#fff">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+    <div class="historial-mora-semanal" style="border:1px solid #dbe4ee;border-radius:9px;padding:8px;background:#fff">
+        <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
             <strong style="color:#123F63">📚 HISTORIAL DE MORA SEMANAL</strong>
             <span style="font-size:11px;color:#64748b">${cierres.length} cierre(s) registrado(s)</span>
         </div>
-        <div style="width:100%;overflow-x:auto">
-            <table style="width:100%;min-width:1050px;border-collapse:collapse;font-size:11px">
+        <div style="width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch">
+            <table style="width:100%;min-width:850px;border-collapse:collapse;font-size:9px">
                 <thead>
                     <tr style="background:#24547b;color:#fff">
-                        <th style="padding:7px">ASESOR</th>
-                        <th style="padding:7px" colspan="3">MORA 1–8 DÍAS</th>
-                        <th style="padding:7px" colspan="3">MORA 9+ DÍAS</th>
-                        <th style="padding:7px">ELEGIBILIDAD</th>
+                        <th style="padding:5px 3px">ASESOR</th>
+                        <th style="padding:5px 3px" colspan="3">MORA 1–8 DÍAS</th>
+                        <th style="padding:5px 3px" colspan="3">MORA 9+ DÍAS</th>
+                        <th style="padding:5px 3px">ELEGIBILIDAD</th>
                     </tr>
                     <tr style="background:#eaf0f6;color:#123F63">
-                        <th style="padding:6px">Cierre ${fecha(cierres[0].fechaCierre)}</th>
+                        <th style="padding:4px 3px">Cierre ${fecha(cierres[0].fechaCierre)}</th>
+                        <th style="padding:4px 3px">Anterior</th>
+                        <th style="padding:4px 3px">Cierre</th>
+                        <th style="padding:4px 3px">Variación</th>
                         <th style="padding:6px">Anterior</th>
                         <th style="padding:6px">Cierre</th>
                         <th style="padding:6px">Variación</th>
-                        <th style="padding:6px">Anterior</th>
-                        <th style="padding:6px">Cierre</th>
-                        <th style="padding:6px">Variación</th>
-                        <th style="padding:6px">Resultado</th>
+                        <th style="padding:4px 3px">Resultado</th>
                     </tr>
                 </thead>
                 <tbody>${filas}</tbody>
             </table>
         </div>
-        <p style="margin:7px 0 0;color:#64748b;font-size:10px">
+        <p style="margin:7px 0 0;color:#64748b;font-size:9px;line-height:1.25">
             Variación positiva = aumentó la mora; negativa = disminuyó; cero = se mantuvo. Un aumento en cualquiera de los dos tramos bloquea ambos bonos.
         </p>
     </div>`;
@@ -8456,15 +8587,12 @@ function cerrarSemanaBonosMora(){
         alert("No se puede cerrar la semana: falta la línea base o la mora actual. Verifica que la Data General esté cargada.");
         return;
     }
-const hoy = new Date();
-const diaSemana = hoy.getDay();
 
-// Permitir cierre oficial sábado o domingo.
-if(diaSemana !== 6 && diaSemana !== 0){
-    alert("El cierre oficial de mora puede realizarse el sábado o domingo, después de cargar la Data General final.");
-    return;
-}
-
+    const hoy = new Date();
+    if(hoy.getDay() !== 6){
+        alert("El cierre oficial de mora debe realizarse el sábado, después de cargar la Data General final del día.");
+        return;
+    }
 
     const fechaClave = [
         hoy.getFullYear(),
@@ -8472,31 +8600,11 @@ if(diaSemana !== 6 && diaSemana !== 0){
         String(hoy.getDate()).padStart(2,"0")
     ].join("-");
 
-   
-const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
-
-if(ultimoCierre){
-    const partes = ultimoCierre.split("-").map(Number);
-    const fechaAnterior = new Date(
-        partes[0], partes[1] - 1, partes[2]
-    );
-
-    const diferenciaDias = Math.floor(
-        (new Date(
-            hoy.getFullYear(),
-            hoy.getMonth(),
-            hoy.getDate()
-        ) - fechaAnterior) / 86400000
-    );
-
-    // Impedir un segundo cierre el mismo día
-    // o el domingo después de cerrar el sábado.
-    if(diferenciaDias === 0 || diferenciaDias === 1){
-        alert("Esta semana ya tiene un cierre registrado. No se permite duplicar el cierre del sábado o domingo.");
+    const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
+    if(ultimoCierre === fechaClave){
+        alert("La Data General de este sábado ya fue cerrada. No se volverá a registrar para evitar duplicar o alterar la comparación.");
         return;
     }
-}
-
 
     const asesores = ["TLEON","PCASTILLO","BHUERTA"];
     const resultados = {};
@@ -8534,12 +8642,15 @@ if(ultimoCierre){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
+        // Mantener únicamente el cierre semanal más reciente.
+        historial = historial.slice(-1);
     }catch(error){
         historial = [];
     }
 
-    historial.push(resumen);
-    localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial.slice(-104)));
+    // Reemplazar el cierre anterior: conservar solo una semana de historial.
+    historial = [resumen];
+    localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
 
     // La Data General recién cerrada pasa a ser la base de la próxima semana.
     const nuevaBase = {

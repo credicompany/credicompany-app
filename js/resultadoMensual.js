@@ -1557,7 +1557,7 @@ function actualizarCuadroGerencialMensual(){
     const participacionPrincipal = totalDesembolsos > 0 ? filaPrincipal.desembolsos / totalDesembolsos * 100 : 0;
     const ticketPrincipal = filaPrincipal.operaciones > 0 ? filaPrincipal.desembolsos / filaPrincipal.operaciones : 0;
 
-    const estiloCelda = "padding:10px 9px;border-bottom:1px solid #E8EEF5;white-space:nowrap;";
+    const estiloCelda = "vertical-align:middle;font-variant-numeric:tabular-nums;";
     let filasTabla = "";
     filasConDatos.forEach(f => {
         const part = totalDesembolsos > 0 ? f.desembolsos / totalDesembolsos * 100 : 0;
@@ -1596,8 +1596,23 @@ function actualizarCuadroGerencialMensual(){
       #tablaCuadroGerencialMensual .rm-cg-period{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:20px;padding:6px 10px;font-size:10px;font-weight:800;white-space:nowrap;}
       #tablaCuadroGerencialMensual .rm-cg-body{padding:13px;}
       #tablaCuadroGerencialMensual .rm-cg-table-wrap{width:100%;overflow-x:auto;border:1px solid #E2E8F0;border-radius:10px;}
-      #tablaCuadroGerencialMensual table{width:100%;min-width:1180px;border-collapse:collapse;font-size:11px;text-align:left;}
-      #tablaCuadroGerencialMensual thead th{padding:11px 9px;background:#EDF3F8;color:#294A67;font-size:10px;letter-spacing:.25px;white-space:nowrap;border-bottom:1px solid #DCE5EF;}
+      #tablaCuadroGerencialMensual table{width:100%;min-width:1420px;table-layout:fixed;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums;}
+      #tablaCuadroGerencialMensual thead th{padding:11px 8px;background:#EDF3F8;color:#294A67;font-size:10px;letter-spacing:.15px;white-space:normal;line-height:1.25;border-bottom:1px solid #DCE5EF;text-align:right;vertical-align:middle;}
+      #tablaCuadroGerencialMensual thead th:first-child,
+      #tablaCuadroGerencialMensual tbody td:first-child{text-align:left;width:8%;}
+      #tablaCuadroGerencialMensual thead th:nth-child(2),
+      #tablaCuadroGerencialMensual tbody td:nth-child(2){width:10%;text-align:right;}
+      #tablaCuadroGerencialMensual thead th:nth-child(3),
+      #tablaCuadroGerencialMensual tbody td:nth-child(3){width:7%;text-align:center;}
+      #tablaCuadroGerencialMensual thead th:nth-child(4),
+      #tablaCuadroGerencialMensual tbody td:nth-child(4){width:6%;text-align:center;}
+      #tablaCuadroGerencialMensual thead th:nth-child(5),
+      #tablaCuadroGerencialMensual tbody td:nth-child(5){width:10%;text-align:right;}
+      #tablaCuadroGerencialMensual thead th:nth-child(6),
+      #tablaCuadroGerencialMensual tbody td:nth-child(6){width:7%;text-align:center;}
+      #tablaCuadroGerencialMensual thead th:nth-child(n+7),
+      #tablaCuadroGerencialMensual tbody td:nth-child(n+7){width:8%;text-align:right;}
+      #tablaCuadroGerencialMensual tbody td{padding:10px 8px;border-bottom:1px solid #E8EEF5;white-space:nowrap;vertical-align:middle;text-align:right;}
       #tablaCuadroGerencialMensual tbody tr:nth-child(even){background:#F8FAFC;}
       #tablaCuadroGerencialMensual .rm-cg-total td{background:#EAF5EF;font-weight:800;color:#145A3A;border-top:2px solid #B8DDC8;}
       #tablaCuadroGerencialMensual .rm-cg-danger{color:#B42318!important;}

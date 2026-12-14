@@ -618,6 +618,23 @@ document.getElementById("tablaHistoricoResultado");
 
 if(!tabla) return;
 
+// Alinear encabezados y valores del Histórico Mensual en las mismas columnas.
+const tablaHistorico = tabla.closest("table");
+if(tablaHistorico){
+    tablaHistorico.style.width = "100%";
+    tablaHistorico.style.tableLayout = "fixed";
+    tablaHistorico.style.borderCollapse = "collapse";
+
+    const encabezados = tablaHistorico.querySelectorAll("thead th");
+    encabezados.forEach((th, indice) => {
+        th.style.textAlign = indice === 0 ? "center" : "right";
+        th.style.verticalAlign = "middle";
+        th.style.padding = "9px 12px";
+        th.style.whiteSpace = "nowrap";
+        th.style.width = "25%";
+    });
+}
+
 tabla.innerHTML = "";
 
 if(!snapshot.exists()){
@@ -647,17 +664,17 @@ tabla.innerHTML += `
 
 <tr>
 
-<td style="padding:8px 10px;vertical-align:middle;">
+<td style="padding:8px 12px;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">
 ${periodo}
 </td>
 
-<td style="padding:8px 10px;text-align:right;vertical-align:middle;">
+<td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
 S/ ${(r.ingresos || 0).toLocaleString("es-PE",{
 minimumFractionDigits:2
 })}
 </td>
 
-<td style="padding:8px 10px;text-align:right;vertical-align:middle;">
+<td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
 S/ ${(r.gastos || 0).toLocaleString("es-PE",{
 minimumFractionDigits:2
 })}

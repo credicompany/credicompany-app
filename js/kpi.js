@@ -8469,8 +8469,19 @@ function generarHTMLHistorialBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-        // Mantener únicamente el cierre semanal más reciente.
-        historial = historial.slice(-1);
+
+        // CONSERVAR UN SOLO CIERRE SEMANAL:
+        // 1) ordenar por fecha de cierre;
+        // 2) conservar el más reciente;
+        // 3) depurar también localStorage para no acumular semanas.
+        historial.sort((a, b) => {
+            const fechaA = new Date(a?.fechaCierre || a?.fechaClave || 0).getTime() || 0;
+            const fechaB = new Date(b?.fechaCierre || b?.fechaClave || 0).getTime() || 0;
+            return fechaA - fechaB;
+        });
+
+        historial = historial.length ? [historial[historial.length - 1]] : [];
+        localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
     }catch(error){
         historial = [];
     }
@@ -8493,7 +8504,12 @@ function generarHTMLHistorialBonosMora(){
         return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
     };
 
-    const cierres = historial.slice().reverse();
+    // La vista nunca debe renderizar más de un cierre, aunque exista
+    // información antigua o duplicada en el almacenamiento del navegador.
+    const ultimoCierreVisible = historial.length
+        ? historial[historial.length - 1]
+        : null;
+    const cierres = ultimoCierreVisible ? [ultimoCierreVisible] : [];
 
     if(!cierres.length){
         return `
@@ -8642,8 +8658,19 @@ function cerrarSemanaBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-        // Mantener únicamente el cierre semanal más reciente.
-        historial = historial.slice(-1);
+
+        // CONSERVAR UN SOLO CIERRE SEMANAL:
+        // 1) ordenar por fecha de cierre;
+        // 2) conservar el más reciente;
+        // 3) depurar también localStorage para no acumular semanas.
+        historial.sort((a, b) => {
+            const fechaA = new Date(a?.fechaCierre || a?.fechaClave || 0).getTime() || 0;
+            const fechaB = new Date(b?.fechaCierre || b?.fechaClave || 0).getTime() || 0;
+            return fechaA - fechaB;
+        });
+
+        historial = historial.length ? [historial[historial.length - 1]] : [];
+        localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
     }catch(error){
         historial = [];
     }

@@ -1512,14 +1512,19 @@ function actualizarCuadroGerencialMensual(){
         const subtotal = interes + mora;
         const totalGastosMes = rmNumeroCuadro(g.gastos);
         const rentabilidad = subtotal - totalGastosMes;
-        const saldoVencido = rmNumeroCuadro(d.saldoVencido31Mas);
+        // DICIEMBRE muestra el saldo vencido ACTUAL de toda la cartera 31+,
+        // calculado desde DATA GENERAL (incluye activos y castigados).
+        // Los demás meses conservan su agrupación histórica por desembolso.
+        const saldoVencido = indice === 11
+            ? rmNumeroCuadro(resumenDG.saldoVencido31MasTotal)
+            : rmNumeroCuadro(d.saldoVencido31Mas);
         return {periodo, mes, desembolsos, operaciones, clientes, interes, mora, subtotal, gastos:totalGastosMes, rentabilidad, saldoVencido};
     });
 
     const filasConDatos = filas.filter(f =>
-        f.desembolsos || f.operaciones || f.clientes || f.interes || f.mora || f.gastos || f.saldoVencido
+        f.periodo === anio + "-12"
     );
-    const totalDesembolsos = filas.reduce((s,f)=>s+f.desembolsos,0);
+    const totalDesembolsos = filasConDatos.reduce((s,f)=>s+f.desembolsos,0);
     const totalOperaciones = filas.reduce((s,f)=>s+f.operaciones,0);
     const totalInteres = filas.reduce((s,f)=>s+f.interes,0);
     const totalMora = filas.reduce((s,f)=>s+f.mora,0);
@@ -1653,19 +1658,7 @@ function actualizarCuadroGerencialMensual(){
             ${metricCard("Rentabilidad",soles(filaPrincipal.rentabilidad),"Resultado del mes",filaPrincipal.rentabilidad >= 0 ? "#07834F" : "#B42318")}
           </div>
           <div class="rm-cg-alert"><div><div class="rm-cg-label" style="color:#9F302A;">Saldo vencido · 31 días a más</div><div class="rm-cg-note">Saldo capital actual, incluidos castigados</div></div><div class="rm-cg-value">${soles(totalSaldoVencido)}</div></div>
-          <div class="rm-cg-year">
-            <div style="font-size:11px;font-weight:800;color:#145A3A;">CONSOLIDADO ${anio}</div>
-            <div class="rm-cg-year-grid">
-              <div class="rm-cg-year-item"><span>Desembolsos</span><b>${soles(totalDesembolsos)}</b></div>
-              <div class="rm-cg-year-item"><span>Operaciones</span><b>${entero(totalOperaciones)}</b></div>
-              <div class="rm-cg-year-item"><span>Ingresos</span><b>${soles(totalSubtotal)}</b></div>
-              <div class="rm-cg-year-item"><span>Gastos</span><b>${soles(totalGastos)}</b></div>
-              <div class="rm-cg-year-item"><span>Rentabilidad</span><b>${soles(totalRentabilidad)}</b></div>
-              <div class="rm-cg-year-item"><span>Clientes únicos</span><b>${entero(totalClientes)}</b></div>
-              <div class="rm-cg-year-item"><span>Interés</span><b>${soles(totalInteres)}</b></div>
-              <div class="rm-cg-year-item"><span>Mora real</span><b>${soles(totalMora)}</b></div>
-            </div>
-          </div>
+
         </div>
         <div class="rm-cg-desktop">
           <div class="rm-cg-table-wrap">
@@ -1675,14 +1668,12 @@ function actualizarCuadroGerencialMensual(){
               </tr></thead>
               <tbody>
                 ${filasTabla || `<tr><td colspan="12" style="padding:20px;text-align:center;color:#718096;">No hay datos mensuales para mostrar.</td></tr>`}
-                <tr class="rm-cg-total">
-                  <td style="padding:11px 9px;">${anio}</td><td style="padding:11px 9px;text-align:right;">${soles(totalDesembolsos)}</td><td style="padding:11px 9px;text-align:center;">${porcentaje(totalDesembolsos > 0 ? 100 : 0)}</td><td style="padding:11px 9px;text-align:center;">${entero(totalOperaciones)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalOperaciones ? totalDesembolsos/totalOperaciones : 0)}</td><td style="padding:11px 9px;text-align:center;">${entero(totalClientes)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalInteres)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalMora)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalSubtotal)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalGastos)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalRentabilidad)}</td><td style="padding:11px 9px;text-align:right;">${soles(totalSaldoVencido)}</td>
-                </tr>
+
               </tbody>
             </table>
           </div>
         </div>
-        <div class="rm-cg-foot">Clientes: cada persona se cuenta una sola vez por mes, aunque tenga varios créditos. En el consolidado anual también se cuenta una sola vez aunque haya obtenido créditos en distintos meses. El saldo vencido 31+ representa el saldo capital actual de los créditos con 31 días o más de retraso, incluidos los castigados; no representa el saldo histórico al cierre de cada mes.</div>
+        <div class="rm-cg-foot">Se muestra únicamente DICIEMBRE ${anio}. Los clientes se cuentan una sola vez por persona dentro del mes. El saldo vencido 31+ corresponde al saldo capital ACTUAL de todos los créditos con 31 días o más de retraso, incluidos los castigados; no es un saldo histórico al cierre de diciembre.</div>
       </div>
     </div>`;
 }

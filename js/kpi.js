@@ -1028,7 +1028,7 @@ resumen += generarTarjetasAsesores(json);
 .kpi-asesor-titulo {
     margin: 0 0 10px;
     color: #123F63;
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 800;
     letter-spacing: .3px;
     text-align: center;
@@ -1057,7 +1057,7 @@ resumen += generarTarjetasAsesores(json);
     background: #123F63;
     color: #FFFFFF;
     padding: 7px 5px;
-    font-size: 10px;
+    font-size: 8px;
     line-height: 1.15;
     font-weight: 750;
     letter-spacing: .12px;
@@ -1113,7 +1113,7 @@ resumen += generarTarjetasAsesores(json);
 
 @media (max-width: 768px) {
     .kpi-asesor-card {
-        padding: 8px;
+        padding: 6px;
     }
 
     .kpi-asesor-table {
@@ -1122,7 +1122,7 @@ resumen += generarTarjetasAsesores(json);
 
     .kpi-asesor-table th {
         font-size: 9.5px;
-        padding: 6px 4px;
+        padding: 5px 3px;
     }
 
     .kpi-asesor-table td {
@@ -2676,204 +2676,369 @@ guardarGerencialFirebase(
 }
 
 // ======================================================
-// ======================================================
 // ACTUALIZACIÓN AUTOMÁTICA DE MORA KPI
-// FUENTE ÚNICA: DATA GENERAL / localStorage.financiero
-// CAMPOS: Asesor(a), Dias de retraso, Saldo Capital,
-//         Estado Cartera
+// FUENTE: DATA GENERAL / FINANCIERO
 // ======================================================
 
 window.addEventListener("carteraActualizadaKPI", function(){
 
-    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL...");
+    console.log("🔄 RECALCULANDO MORA DESDE DATA GENERAL");
 
-    let dataGeneral = [];
+    // ==================================================
+    // LEER DATA
+    // ==================================================
 
-    try {
-        dataGeneral = JSON.parse(localStorage.getItem("financiero") || "[]");
-    } catch(error) {
-        console.error("❌ No se pudo leer localStorage.financiero:", error);
-        return;
-    }
+    let cartera = [];
 
-    if(!Array.isArray(dataGeneral) || dataGeneral.length === 0) {
-        console.warn("⚠️ DATA GENERAL vacía. No se actualizará el KPI.");
-        return;
-    }
+    try{
 
-    // Normaliza encabezados: ignora tildes, espacios y signos.
-    const normalizarClaveMora = valor => String(valor ?? "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
-
-    const normalizarAsesorMora = valor => normalizarClaveMora(valor).toUpperCase();
-
-    function obtenerCampoMora(fila, nombres) {
-        if(!fila || typeof fila !== "object") return "";
-
-        const claves = Object.keys(fila);
-        for(const nombre of nombres) {
-            const buscado = normalizarClaveMora(nombre);
-            const encontrada = claves.find(clave => normalizarClaveMora(clave) === buscado);
-            if(encontrada !== undefined) return fila[encontrada];
-        }
-        return "";
-    }
-
-    function numeroMora(valor) {
-        if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
-
-        let texto = String(valor ?? "").trim();
-        if(!texto) return 0;
-
-        texto = texto.replace(/S\/?/gi, "").replace(/\s/g, "").replace(/[^\d,.-]/g, "");
-        if(!texto) return 0;
-
-        const coma = texto.lastIndexOf(",");
-        const punto = texto.lastIndexOf(".");
-
-        if(coma !== -1 && punto !== -1) {
-            texto = coma > punto
-                ? texto.replace(/\./g, "").replace(",", ".")
-                : texto.replace(/,/g, "");
-        } else if(coma !== -1) {
-            const decimales = texto.length - coma - 1;
-            texto = decimales === 3
-                ? texto.replace(/,/g, "")
-                : texto.replace(",", ".");
-        } else if(punto !== -1) {
-            const decimales = texto.length - punto - 1;
-            if(decimales === 3) texto = texto.replace(/\./g, "");
-        }
-
-        const resultado = Number(texto);
-        return Number.isFinite(resultado) ? resultado : 0;
-    }
-
-    const moraPorAsesor = Object.create(null);
-    let total31Mas = 0;
-    let total9Mas = 0;
-    let total1a8 = 0;
-    let registrosProcesados = 0;
-    let registrosSinAsesor = 0;
-    let registrosSinSaldo = 0;
-
-    dataGeneral.forEach(fila => {
-
-        const asesor = normalizarAsesorMora(
-            obtenerCampoMora(fila, ["Asesor(a)", "Asesor"])
+        cartera = JSON.parse(
+            localStorage.getItem("financiero") || "[]"
         );
 
-        const atraso = numeroMora(
-            obtenerCampoMora(fila, [
+    }catch(error){
+
+        console.error("❌ ERROR LEYENDO DATA FINANCIERA:", error);
+
+        return;
+
+    }
+
+    if(!Array.isArray(cartera) || cartera.length === 0){
+
+        console.warn("⚠️ DATA GENERAL VACÍA");
+
+        return;
+
+    }
+
+    // ==================================================
+    // NORMALIZAR TEXTOS
+    // ==================================================
+
+    function normalizarTextoMora(valor){
+
+        return String(valor || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g,"")
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g,"")
+            .trim();
+
+    }
+
+    // ==================================================
+    // NORMALIZAR ASESOR
+    // ==================================================
+
+    function normalizarAsesorMora(valor){
+        // Coincidencia exacta tras quitar tildes, espacios y signos.
+        // Evita que nombres que solo contienen "LEON" se asignen a TLEON.
+        return normalizarTextoMora(valor).toUpperCase();
+    }
+
+    // ==================================================
+    // BUSCAR CAMPO SIN IMPORTAR VARIACIONES DEL ENCABEZADO
+    // ==================================================
+
+    function obtenerCampoMora(fila, posiblesNombres){
+
+        const claves = Object.keys(fila || {});
+
+        for(const nombre of posiblesNombres){
+
+            const buscado = normalizarTextoMora(nombre);
+
+            const encontrada = claves.find(clave =>
+                normalizarTextoMora(clave) === buscado
+            );
+
+            if(encontrada !== undefined){
+
+                return fila[encontrada];
+
+            }
+
+        }
+
+        return 0;
+
+    }
+
+    
+function convertirSaldoMora(valor){
+
+    if(typeof valor === "number"){
+        return Number.isFinite(valor) ? valor : 0;
+    }
+
+    let s = String(valor ?? "")
+        .replace(/S\/?/gi, "")
+        .replace(/\s/g, "")
+        .replace(/[^\d,.-]/g, "");
+
+    if(!s) return 0;
+
+    const coma = s.lastIndexOf(",");
+    const punto = s.lastIndexOf(".");
+
+    if(coma !== -1 && punto !== -1){
+
+        if(coma > punto){
+            s = s.replace(/\./g, "").replace(",", ".");
+        }else{
+            s = s.replace(/,/g, "");
+        }
+
+    }else if(coma !== -1){
+
+        const decimales = s.length - coma - 1;
+
+        s = decimales === 3
+            ? s.replace(/,/g, "")
+            : s.replace(",", ".");
+
+    }else if(punto !== -1){
+
+        const decimales = s.length - punto - 1;
+
+        if(decimales === 3){
+            s = s.replace(/\./g, "");
+        }
+    }
+
+    const numero = Number(s);
+
+    return Number.isFinite(numero) ? numero : 0;
+}
+
+
+    // ==================================================
+    // CONVERTIR DÍAS DE ATRASO
+    // ==================================================
+
+    function convertirDiasMora(valor){
+
+        if(typeof valor === "number"){
+
+            return valor;
+
+        }
+
+        return Number(
+            String(valor || "0")
+                .replace(/[^\d.-]/g,"")
+                .trim()
+        ) || 0;
+
+    }
+
+    // ==================================================
+    // INICIALIZAR TOTALES
+    // ==================================================
+
+    const moraPorAsesor = {};
+
+    let total31Mas = 0;
+     let total9Mas = 0;
+    let total1a8 = 0;
+
+    let registrosProcesados = 0;
+
+    // ==================================================
+    // RECORRER TODA LA DATA GENERAL
+    // ==================================================
+
+    cartera.forEach(c => {
+
+        // ASESOR
+        // La cartera asignada se determina por la columna Asesor(a).
+        // "Asesor" queda solo como compatibilidad con archivos antiguos.
+        const asesor = normalizarAsesorMora(
+            obtenerCampoMora(c, ["Asesor(a)", "Asesor"])
+        );
+
+        // DÍAS DE MORA
+        const atraso = convertirDiasMora(
+            obtenerCampoMora(c,[
                 "Dias de retraso",
                 "Días de retraso",
                 "Dias atraso",
                 "Días atraso",
                 "Dias de mora",
                 "Días de mora",
-                "Atraso",
-                "retraso"
+                "Atraso"
             ])
         );
 
-        const estado = normalizarClaveMora(
-            obtenerCampoMora(fila, [
-                "Estado Cartera",
-                "Estado de Cartera",
-                "Estado"
-            ])
-        );
+        // ESTADO DE CARTERA: los créditos CASTIGADOS también integran la mora severa.
+        const estado = String(obtenerCampoMora(c,[
+            "Estado Cartera", "Estado de Cartera", "Estado",
+            "Estado del Crédito", "Estado Crédito", "Situación", "Condición"
+        ]) || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase().trim();
 
-        const esCastigado = estado.includes("castig");
+        const esCastigado = estado.includes("CASTIG");
 
-        const saldo = numeroMora(
-            obtenerCampoMora(fila, [
-                "Saldo Capital",
-                "Saldo Capital Vencido",
-                "Saldo Capital Castigado",
-                "Saldo Capital Castigo"
-            ])
-        );
+        // SALDO CAPITAL: probar encabezados alternativos de cartera vigente, vencida y castigada.
+        const camposSaldo = [
+            "Saldo Capital", "Saldo Capital Vencido", "Saldo Capital Castigado",
+            "Saldo Capital Castigo", "MN Deuda Directa Vigente",
+            "MN Deuda Directa Vencida", "MN Deuda Directa Castigada",
+            "Deuda Directa Vigente", "Deuda Directa Vencida",
+            "Saldo Capital Vigente", "Deuda Castigada"
+        ];
 
-        if(!asesor) {
-            registrosSinAsesor++;
-            return;
+        let saldo = 0;
+        for(const campo of camposSaldo){
+            const valor = convertirSaldoMora(obtenerCampoMora(c,[campo]));
+            if(valor > 0){
+                saldo = valor;
+                break;
+            }
         }
 
-        if(saldo <= 0) {
-            registrosSinSaldo++;
+        if(!asesor || saldo <= 0){
+
             return;
+
         }
 
         registrosProcesados++;
 
-        if(!moraPorAsesor[asesor]) {
+        // INICIALIZAR ASESOR
+        if(!moraPorAsesor[asesor]){
+
             moraPorAsesor[asesor] = {
+
                 "31+": 0,
-                "9+": 0,
+               "9+": 0,
                 "1-8": 0
+
             };
+
         }
 
-        // 31 días a más: incluye créditos castigados.
-        if(atraso >= 31 || esCastigado) {
+        // ==================================================
+        // MORA 31 DÍAS A MÁS
+        // ==================================================
+
+        if(atraso >= 31 || esCastigado){
+
             moraPorAsesor[asesor]["31+"] += saldo;
+
             total31Mas += saldo;
+
         }
 
-        // 9 días a más: tramo acumulativo, incluye 31+ y castigados.
-        if(atraso >= 9 || esCastigado) {
-            moraPorAsesor[asesor]["9+"] += saldo;
-            total9Mas += saldo;
-        }
+        // MORA DE 9 DÍAS A MÁS
+if(atraso >= 9 || esCastigado){
 
-        // De 1 a 8 días: excluye castigados.
-        if(!esCastigado && atraso >= 1 && atraso <= 8) {
+    moraPorAsesor[asesor]["9+"] += saldo;
+
+    total9Mas += saldo;
+
+}
+
+        // ==================================================
+        // MORA DE 1 A 8 DÍAS
+        // ==================================================
+
+        if(!esCastigado && atraso >= 1 && atraso <= 8){
+
             moraPorAsesor[asesor]["1-8"] += saldo;
+
             total1a8 += saldo;
+
         }
+
     });
 
-    const formatoMoraKPI = valor => "S/" + Math.round(valor).toLocaleString("es-PE");
+    // ==================================================
+    // FORMATO DE MONEDA
+    // ==================================================
 
-    // Actualizar importes por asesor.
-    document.querySelectorAll("[data-mora-kpi]").forEach(elemento => {
-        const tramo = elemento.dataset.moraKpi;
-        const asesor = normalizarAsesorMora(elemento.dataset.asesorKpi);
-        const monto = moraPorAsesor[asesor]?.[tramo] || 0;
-        elemento.textContent = formatoMoraKPI(monto);
+    function formatoMoraKPI(valor){
+
+        return "S/" +
+            Math.round(valor).toLocaleString("es-PE");
+
+    }
+
+    // ==================================================
+    // ACTUALIZAR MORA POR ASESOR
+    // ==================================================
+
+    document.querySelectorAll("[data-mora-kpi]").forEach(td => {
+
+        const tramo = td.dataset.moraKpi;
+
+        const asesor = normalizarAsesorMora(
+            td.dataset.asesorKpi
+        );
+
+        const monto =
+            moraPorAsesor[asesor]?.[tramo] || 0;
+
+        td.textContent = formatoMoraKPI(monto);
+
     });
 
-    // Actualizar totales generales.
-    document.querySelectorAll("[data-mora-total-kpi]").forEach(elemento => {
-        const tramo = elemento.dataset.moraTotalKpi;
+    // ==================================================
+    // ACTUALIZAR TOTAL EMPRESA
+    // ==================================================
+
+    document.querySelectorAll("[data-mora-total-kpi]").forEach(td => {
+
+        const tramo = td.dataset.moraTotalKpi;
+
         let monto = 0;
 
-        if(tramo === "31+") monto = total31Mas;
-        if(tramo === "9+") monto = total9Mas;
-        if(tramo === "1-8") monto = total1a8;
+        if(tramo === "31+"){
 
-        elemento.textContent = formatoMoraKPI(monto);
+            monto = total31Mas;
+
+        }
+
+       if(tramo === "9+"){
+
+    monto = total9Mas;
+
+}
+        if(tramo === "1-8"){
+
+            monto = total1a8;
+
+        }
+
+        td.textContent = formatoMoraKPI(monto);
+
     });
 
+    // ==================================================
+    // VERIFICACIÓN EN CONSOLA
+    // ==================================================
+
     console.log("======================================");
-    console.log("✅ KPI DE MORA ACTUALIZADO DESDE DATA GENERAL");
-    console.log("📂 Registros leídos:", dataGeneral.length);
-    console.log("📊 Registros procesados:", registrosProcesados);
-    console.log("⚠️ Registros sin asesor:", registrosSinAsesor);
-    console.log("⚠️ Registros sin saldo positivo:", registrosSinSaldo);
-    console.log("👥 Asesores detectados:", Object.keys(moraPorAsesor));
-    console.log("🔴 MORA 31+:", total31Mas);
-    console.log("🟠 MORA 9+:", total9Mas);
-    console.log("🟡 MORA 1-8:", total1a8);
-    console.log("📊 DETALLE POR ASESOR:", moraPorAsesor);
+
+    console.log("✅ MORA KPI ACTUALIZADA");
+
+    console.log("📂 Registros procesados:", registrosProcesados);
+
+    console.log("👥 Asesores:", Object.keys(moraPorAsesor));
+
+    console.log("🔴 MORA 31+: S/", total31Mas);
+
+   console.log("🟠 MORA 9+: S/", total9Mas);
+
+    console.log("🟡 MORA 1-8: S/", total1a8);
+
+    console.log("📊 MORA POR ASESOR:", moraPorAsesor);
+
     console.log("======================================");
 
 });
 
+// ======================================================
 // MODAL CLIENTES MOROSOS KPI - VERSION CONSOLIDADA
 // CRITERIO UNICO: ASESOR + DIAS DE ATRASO + SALDO POSITIVO
 // INCLUYE ACTIVOS Y CASTIGADOS, MOSTRANDO SU ESTADO
@@ -3049,29 +3214,12 @@ window.addEventListener("carteraActualizadaKPI", function(){
                 estado
             };
 
-        
         }).filter(op => {
-
-            // VALIDAR ASESOR Y SALDO
-            if(op.asesor !== asesorBuscado) return false;
-            if(op.saldo <= 0) return false;
-
-            // EXCLUIR SIEMPRE LOS CREDITOS SIN ATRASO
-            if(!Number.isFinite(op.dias) || op.dias <= 0) return false;
-
-            // MORA DE 1 A 8 DIAS
-            if(st.rango === "1-8"){
-                return op.dias >= 1 && op.dias <= 8;
-            }
-
-            // MORA DE 9 DIAS A MAS
-            if(st.rango === "9+"){
-                return op.dias >= 9;
-            }
-
+            if(op.asesor !== asesorBuscado || op.saldo <= 0) return false;
+            if(st.rango === "9+") return op.dias >= 9 || op.estado.includes("CASTIG");
+            if(st.rango === "1-8") return !op.estado.includes("CASTIG") && op.dias >= 1 && op.dias <= 8;
             return false;
         });
-
 
         // Mantener cada crédito como operación independiente.
         operaciones.sort((a,b) => b.dias - a.dias || a.cliente.localeCompare(b.cliente, "es"));
@@ -3605,8 +3753,8 @@ function generarKpiCobranza(){
 
         @media(max-width:600px){
             #kpiCobranzaCompacto{
-                margin:5px 0;
-                padding:6px;
+                margin:4px 0;
+                padding:5px;
                 border-radius:8px;
             }
 
@@ -3617,12 +3765,12 @@ function generarKpiCobranza(){
 
             #kpiCobranzaCompacto .cob-grid{
                 grid-template-columns:repeat(2,minmax(0,1fr));
-                gap:5px;
+                gap:4px;
             }
 
-            #kpiCobranzaCompacto .cob-card{padding:6px 5px;}
+            #kpiCobranzaCompacto .cob-card{padding:5px 4px;border-radius:6px;min-height:54px;}
             #kpiCobranzaCompacto .cob-label{font-size:8px;}
-            #kpiCobranzaCompacto .cob-value{font-size:12px;}
+            #kpiCobranzaCompacto .cob-value{font-size:11px;line-height:1.15;}
             #kpiCobranzaCompacto .cob-progreso-titulo{font-size:8px;}
         }
     </style>
@@ -4994,3598 +5142,4 @@ function cargarExcelFinanciero(){
                     {
                         header:1,
                         defval:""
-                    }
-                );
-
-            console.log(
-                "📊 FILAS LEÍDAS:",
-                filas.length
-            );
-
-            /*
-            ==================================================
-            BUSCAR AUTOMÁTICAMENTE LA FILA DE ENCABEZADOS
-            ==================================================
-            */
-
-            let filaEncabezado = -1;
-
-            for(
-                let i = 0;
-                i < filas.length;
-                i++
-            ){
-
-                const fila =
-                    filas[i];
-
-                const existeFecha =
-                    fila.some(
-                        celda =>
-                        String(celda)
-                        .trim()
-                        .toLowerCase()
-                        ===
-                        "fecha desembolso"
-                    );
-
-                if(existeFecha){
-
-                    filaEncabezado = i;
-
-                    break;
-                }
-
-            }
-
-            console.log(
-                "📌 FILA ENCABEZADOS:",
-                filaEncabezado + 1
-            );
-
-            /*
-            ==================================================
-            SI NO ENCUENTRA FECHA DE DESEMBOLSO
-            ==================================================
-            */
-
-            if(filaEncabezado === -1){
-
-                console.error(
-                    "❌ No se encontró 'Fecha Desembolso'."
-                );
-
-                console.log(
-                    "Primeras filas del Excel:",
-                    filas.slice(0,10)
-                );
-
-                alert(
-                    "❌ No se encontró la columna 'Fecha Desembolso' en el Excel."
-                );
-
-                return;
-            }
-
-            /*
-            ==================================================
-            CONVERTIR DESDE LA FILA CORRECTA
-            ==================================================
-            */
-
-            const json =
-                XLSX.utils.sheet_to_json(
-                    hoja,
-                    {
-                        range:filaEncabezado,
-                        defval:""
-                    }
-                );
-
-            console.log(
-                "📊 REGISTROS FINANCIEROS:",
-                json.length
-            );
-
-            console.log(
-                "📋 ENCABEZADOS ENCONTRADOS:",
-                Object.keys(
-                    json[0] || {}
-                )
-            );
-
-            /*
-            ==================================================
-            VALIDAR ENCABEZADOS NECESARIOS
-            ==================================================
-            */
-
-            if(!json.length){
-
-                alert(
-                    "❌ El Excel no contiene registros."
-                );
-
-                return;
-            }
-
-            const encabezados =
-                Object.keys(
-                    json[0]
-                );
-
-            const tieneFecha =
-                encabezados.some(
-                    x =>
-                    String(x)
-                    .trim()
-                    .toLowerCase()
-                    ===
-                    "fecha desembolso"
-                );
-
-            if(!tieneFecha){
-
-                console.error(
-                    "❌ ENCABEZADOS:",
-                    encabezados
-                );
-
-                alert(
-                    "❌ No se encontró la columna Fecha Desembolso."
-                );
-
-                return;
-            }
-
-            /*
-            ==================================================
-            NORMALIZAR NOMBRE DE COLUMNA
-            ==================================================
-            */
-
-            json.forEach(fila => {
-
-                const claveFecha =
-                    Object.keys(fila)
-                    .find(
-                        x =>
-                        String(x)
-                        .trim()
-                        .toLowerCase()
-                        ===
-                        "fecha desembolso"
-                    );
-
-                if(
-                    claveFecha &&
-                    claveFecha !== "Fecha Desembolso"
-                ){
-
-                    fila["Fecha Desembolso"] =
-                        fila[claveFecha];
-
-                    delete fila[claveFecha];
-
-                }
-
-            });
-
-            /*
-            ==================================================
-            VALIDAR FECHAS
-            ==================================================
-            */
-
-            let fechasValidas = 0;
-
-            json.forEach(c => {
-
-                const valor =
-                    c["Fecha Desembolso"];
-
-                if(
-                    valor !== undefined &&
-                    valor !== null &&
-                    valor !== ""
-                ){
-
-                    if(
-                        typeof valor === "number"
-                    ){
-
-                        if(!isNaN(valor)){
-                            fechasValidas++;
-                        }
-
-                    }
-                    else{
-
-                        const fecha =
-                            new Date(valor);
-
-                        if(
-                            !isNaN(
-                                fecha.getTime()
-                            )
-                        ){
-
-                            fechasValidas++;
-
-                        }
-
-                    }
-
-                }
-
-            });
-
-            console.log(
-                "📅 FECHAS VÁLIDAS:",
-                fechasValidas
-            );
-
-            if(!fechasValidas){
-
-                alert(
-                    "❌ El Excel tiene la columna Fecha Desembolso, pero no contiene fechas válidas."
-                );
-
-                return;
-            }
-
-            /*
-            ==================================================
-            GUARDAR LOCALMENTE
-            ==================================================
-            */
-
-            localStorage.setItem(
-                "financiero",
-                JSON.stringify(json)
-            );
-
-            localStorage.setItem(
-                "nombreFinanciero",
-                archivo.name
-            );
-
-            localStorage.setItem(
-                "fechaFinanciero",
-                new Date().toLocaleString()
-            );
-
-            /*
-            ==================================================
-            ACTUALIZAR ARCHIVO ACTIVO
-            ==================================================
-            */
-
-            const archivoActivo =
-                document.getElementById(
-                    "archivoFinancieroActivo"
-                );
-
-            if(archivoActivo){
-
-                archivoActivo.innerHTML =
-                    "📂 Archivo vigente: " +
-                    archivo.name;
-
-            }
-
-            /*
-            ==================================================
-            GENERAR KPI
-            ==================================================
-            */
-
-            mostrarResumenFinanciero();
-
-            // ==================================================
-
-// ======================================================
-// ACTUALIZACIÓN COMPLETA DESPUÉS DE CARGAR DATA GENERAL
-// ======================================================
-
-setTimeout(() => {
-
-    // 1. ACTUALIZAR KPI COBRANZA
-    const wrapperCobranza =
-        document.getElementById("kpiCobranzaWrapper");
-
-    if(wrapperCobranza){
-
-        wrapperCobranza.innerHTML =
-            generarKpiCobranza();
-
-    }
-
-    // 2. ACTUALIZAR KPI REDUCCIÓN MORA 31+
-    const wrapperMora31 =
-        document.getElementById("kpiReduccionMora31Wrapper");
-
-    if(wrapperMora31){
-
-        wrapperMora31.innerHTML =
-            generarKpiReduccionMora31();
-
-    }
-
-    // 3. DISPARAR RECÁLCULO DE MORA DEL KPI GERENCIAL
-    window.dispatchEvent(
-        new Event("carteraActualizadaKPI")
-    );
-
-    console.log("======================================");
-    console.log("✅ DATA GENERAL ACTUALIZADA");
-    console.log("✅ KPI COBRANZA ACTUALIZADO");
-    console.log("✅ KPI REDUCCIÓN MORA ACTUALIZADO");
-    console.log("✅ MORA POR ASESOR RECALCULADA");
-    console.log("======================================");
-
-}, 500);
-            /*
-            ==================================================
-            GUARDAR DATA COMPLETA EN FIREBASE
-            ==================================================
-            */
-
-            guardarDatosFinancieros(
-                json
-            );
-
-            /*
-            ==================================================
-            GUARDAR RESUMEN EN FIREBASE
-            ==================================================
-            */
-
-            setTimeout(
-                () => {
-
-                    guardarFinancieroFirebase();
-
-                },
-                1000
-            );
-
-            alert(
-                "✅ Excel financiero cargado y actualizado correctamente."
-            );
-
-        }
-        catch(error){
-
-            console.error(
-                "❌ ERROR CARGANDO EXCEL FINANCIERO:",
-                error
-            );
-
-            alert(
-                "❌ Error al cargar el Excel financiero. Revise la consola."
-            );
-
-        }
-
-    };
-
-    lector.readAsArrayBuffer(
-        archivo
-    );
-
-}
-function cargarFinancieroFirebase(){
-
-    db.ref("kpiFinanciero")
-    .once("value")
-    .then(snapshot => {
-
-        const datos =
-            snapshot.val();
-
-        const divFinanciero =
-            document.getElementById(
-                "resumenFinanciero"
-            );
-
-        if(!datos){
-            return;
-        }
-
-        /*
-        ============================================
-        VALIDAR DATOS DE FIREBASE
-        ============================================
-        */
-
-        if(
-            Array.isArray(datos.datos) &&
-            datos.datos.length > 0
-        ){
-
-            const primeraFila =
-                datos.datos[0];
-
-            /*
-            Solo procesar si la data tiene
-            la estructura correcta.
-            */
-
-            if(
-                primeraFila &&
-                Object.keys(
-                    primeraFila
-                ).some(
-                    clave =>
-                    String(clave)
-                    .trim()
-                    .toLowerCase()
-                    ===
-                    "fecha desembolso"
-                )
-            ){
-
-                localStorage.setItem(
-                    "financiero",
-                    JSON.stringify(
-                        datos.datos
-                    )
-                );
-
-                mostrarResumenFinanciero();
-
-                // Avisar al KPI gerencial que DATA GENERAL ya está disponible.
-                window.dispatchEvent(new Event("carteraActualizadaKPI"));
-
-                console.log(
-                    "✅ KPI FINANCIERO RESTAURADO DESDE FIREBASE"
-                );
-
-            }
-            else{
-
-                console.warn(
-                    "⚠️ Firebase contiene datos financieros antiguos. No se procesarán."
-                );
-
-            }
-
-        }
-        else if(
-            divFinanciero &&
-            datos.html
-        ){
-
-            divFinanciero.innerHTML =
-                datos.html;
-
-        }
-
-    })
-    .catch(error => {
-
-        console.error(
-            "❌ ERROR CARGANDO KPI FINANCIERO:",
-            error
-        );
-
-    });
-
-}
-
-function guardarDatosFinancieros(datos){
-
-    // ==========================================
-    // LIMPIAR COLUMNAS PARA FIREBASE
-    // ==========================================
-
-    const datosLimpios = datos.map(fila => {
-
-        const nuevaFila = {};
-
-        Object.keys(fila).forEach(clave => {
-
-            const claveLimpia =
-                String(clave)
-                .replace(/\./g, "")
-                .replace(/#/g, "")
-                .replace(/\$/g, "")
-                .replace(/\//g, "")
-                .replace(/\[/g, "")
-                .replace(/\]/g, "")
-                .trim();
-
-            nuevaFila[claveLimpia] = fila[clave];
-
-        });
-
-        return nuevaFila;
-
-    });
-
-    db.ref("kpiFinanciero/datos")
-    .set(datosLimpios)
-
-    .then(() => {
-
-        console.log(
-            "✅ Datos financieros guardados:",
-            datosLimpios.length
-        );
-
-    })
-
-    .catch(error => {
-
-        console.error(
-            "❌ Error guardando datos financieros:",
-            error
-        );
-
-    });
-
-}
-function mostrarResumenFinanciero(){
-let data =
-JSON.parse(
-localStorage.getItem(
-"financiero"
-)
-) || [];
-
-const esMovil = window.innerWidth <= 768;
-    
-let carteraTotal = 0;
-let capitalVencido = 0;
-let moraTotal = 0;
-let carteraSana = 0;
-let moraPorcentaje = 0;
-let clientesCriticos = 0;
-let rentabilidad = 0;
-let rankingCartera = {};
-let carteraProducto = {};
-let vencidoProducto = {};
-let clientesProducto = {};
-let costoDesembolsoTotal = 0;
-let registrosMes = 0;
-let rankingAsesores = {};
-let rentabilidadAsesor = {};
-let clientesAsesor = {};
-let moraAsesor = {};
-let vencidoAsesor = {};
-    let ultimaFecha = null;
-
-data.forEach(c=>{
-let fechaValor = c["Fecha Desembolso"];
-
-let fecha = null;
-
-if(typeof fechaValor === "number"){
-
-    fecha = new Date(
-        (fechaValor - 25569) * 86400 * 1000
-    );
-
-}else{
-
-    fecha = new Date(fechaValor);
-
-}
-
-if(!isNaN(fecha.getTime())){
-
-    if(!ultimaFecha || fecha > ultimaFecha){
-
-        ultimaFecha = fecha;
-
-    }
-
-}
-
-
-});
-if(!ultimaFecha){
-
-alert(
-"No se encontró ninguna fecha de desembolso válida"
-);
-
-return;
-
-}
-
-// ==========================================
-// GUARDAR PERIODO DE PRODUCCIÓN PARA HISTÓRICO
-// ==========================================
-
-localStorage.setItem(
-    "periodoProduccionKPI",
-    ultimaFecha.getUTCFullYear() + "-" +
-    String(ultimaFecha.getUTCMonth() + 1).padStart(2, "0")
-);
-    
-    let mesConsulta =
-ultimaFecha.getUTCMonth();
-
-let anioConsulta =
-ultimaFecha.getUTCFullYear();
-  console.log(
-"ULTIMA FECHA:",
-ultimaFecha
-);
-
-
-console.log(
-"MES DETECTADO:",
-mesConsulta + 1
-);
-
-console.log(
-"AÑO DETECTADO:",
-anioConsulta
-);
-data.forEach(c=>{
-
-let saldo =
-parseFloat(c["Saldo Capital"]) || 0;
-
-let atraso =
-parseFloat(c["Dias de retraso"]) || 0;
-
-if(atraso >= 1){
-
-    moraTotal += saldo;
-
-}
-let asesor =
-(c["Asesor(a)"] || "SIN ASESOR")
-.toString()
-.trim()
-.toUpperCase();
-if(!moraAsesor[asesor]){
-    moraAsesor[asesor] = 0;
-}
-
-if(!vencidoAsesor[asesor]){
-    vencidoAsesor[asesor] = 0;
-}
-
-if(atraso > 30){
-
-    moraAsesor[asesor] += saldo;
-
-}
-let producto =
-(c["Producto"] || "SIN PRODUCTO")
-.toString()
-.trim()
-.toUpperCase();
-let dni =
-(c["DNI"] || "")
-.toString()
-.trim();
-if(!clientesAsesor[asesor]){
-clientesAsesor[asesor] = new Set();
-}
-
-if(dni){
-clientesAsesor[asesor].add(dni);
-}
-if(!clientesProducto[producto]){
-clientesProducto[producto] = new Set();
-}
-
-if(dni){
-clientesProducto[producto].add(dni);
-}
-if(!carteraProducto[producto]){
-carteraProducto[producto] = 0;
-}
-
-carteraProducto[producto] += saldo;
-if(!rankingCartera[asesor]){
-rankingCartera[asesor] = 0;
-}
-
-rankingCartera[asesor] += saldo;
-if(!vencidoProducto[producto]){
-vencidoProducto[producto] = 0;
-}
-
-if(atraso > 0){
-vencidoProducto[producto] += saldo;
-}
-if(atraso > 30){
-
-vencidoAsesor[asesor] += saldo;
-
-}
-let interes =
-parseFloat(c["Interes Devengado"]) || 0;
-
-rentabilidad += interes;
-    if(!rentabilidadAsesor[asesor]){
-    rentabilidadAsesor[asesor] = 0;
-}
-
-rentabilidadAsesor[asesor] += interes;
-let costo =
-parseFloat(c["Costo por Desembolso"]) || 0;
-
-let fechaExcel =
-parseFloat(c["Fecha Desembolso"]);
-
-if(!isNaN(fechaExcel)){
-
-let fecha =
-new Date(
-Date.UTC(
-1899,
-11,
-30 + fechaExcel
-)
-);
-
-if(
-fecha.getUTCMonth() === mesConsulta
-&&
-fecha.getUTCFullYear() === anioConsulta
-){
-
-costoDesembolsoTotal += costo;
-registrosMes++;
-
-console.log(
-"SUMANDO:",
-fecha,
-"COSTO:",
-costo,
-"ACUMULADO:",
-costoDesembolsoTotal
-);
-
-}
-
-}
-
-carteraTotal += saldo;
-if(!rankingAsesores[asesor]){
-
-rankingAsesores[asesor] = 0;
-
-}
-
-rankingAsesores[asesor] += saldo;
-
-   if(atraso > 30){
-
-capitalVencido += saldo;
-
-}else{
-
-carteraSana += saldo;
-
-}
-if(atraso > 30){
-
-clientesCriticos++;
-
-}
-});
-console.log(
-Object.keys(rankingAsesores)
-);
-let rankingHTML = "";
-
-Object.entries(rankingAsesores)
-.filter(([asesor]) =>
-    asesor.toLowerCase() !== "admin"
-)
-
-.sort((a,b)=>b[1]-a[1])
-
-.slice(0,7)
-
-.forEach((r,index)=>{
-
-let medalla = "🥉";
-
-if(index===0) medalla="🥇";
-if(index===1) medalla="🥈";
-
-let cantidadClientes =
-clientesAsesor[r[0]]
-?
-clientesAsesor[r[0]].size
-:
-0;
-
-let ticket =
-cantidadClientes > 0
-?
-(r[1] / cantidadClientes)
-:
-0;
-
-rankingHTML += `
-
-<div style="
-background:white;
-padding:12px;
-margin:6px 0;
-border-radius:12px;
-border:1px solid #DEE4EA;
-font-size:14px;
-font-weight:500;
-box-shadow:0 2px 7px rgba(18,63,99,.06);
-display:flex;
-justify-content:space-between;
-align-items:center;
-flex-wrap:wrap;
-">
-
-<span>
-${medalla}
-<b>${r[0]}</b>
-</span>
-
-<span>
-👥 ${cantidadClientes}
-</span>
-
-<span>
-💰 ${Math.round(r[1]/1000)}K
-</span>
-
-<span>
-🎯 ${Math.round(ticket)}
-</span>
-
-</div>
-
-`;
-
-});
-    console.log(
-"TOTAL COSTO DESEMBOLSO:",
-costoDesembolsoTotal
-);
-    console.log(
-"REGISTROS FINANCIEROS:",
-data.length
-);
-    console.log(
-"REGISTROS MES:",
-registrosMes
-);
-moraPorcentaje =
-carteraTotal > 0
-?
-((capitalVencido / carteraTotal) * 100).toFixed(2)
-:
-0;
-let topCartera =
-Object.entries(rankingCartera)
-.sort((a,b)=>b[1]-a[1])
-.slice(0,5);
-let moraProductoHTML = "";
-let rankingProductoHTML = "";
-Object.entries(carteraProducto)
-.sort((a,b)=>b[1]-a[1])
-.forEach(r=>{
-
-let cantidadClientes =
-clientesProducto[r[0]]
-?
-clientesProducto[r[0]].size
-:
-0;
-let participacion =
-carteraTotal > 0
-?
-((r[1] / carteraTotal) * 100).toFixed(1)
-:
-0;
-rankingProductoHTML += `
-
-<div style="
-background:white;
-padding:12px;
-border-radius:12px;
-border:1px solid #E8EEF3;
-margin:6px 0;
-display:flex;
-justify-content:space-between;
-align-items:center;
-flex-wrap:wrap;
-font-size:14px;
-">
-
-<span>
-💰 <b>${r[0]}</b>
-</span>
-
-<span>
-👥 ${cantidadClientes}
-</span>
-
-<span>
-💵 ${Math.round(r[1]/1000)}K
-</span>
-
-<span>
-📈 ${participacion}%
-</span>
-
-</div>
-
-`;
-
-});
-Object.entries(carteraProducto)
-.sort((a,b)=>b[1]-a[1])
-.forEach(r=>{
-let cantidadClientes =
-clientesProducto[r[0]]
-?
-clientesProducto[r[0]].size
-:
-0;
-let cartera =
-r[1];
-
-let vencido =
-vencidoProducto[r[0]] || 0;
-
-let mora =
-cartera > 0
-?
-((vencido / cartera) * 100).toFixed(1)
-:
-0;
-
-let color =
-mora <= 5
-? "#159447"
-: mora <= 10
-? "#D99A1A"
-: "#D64545";
-
-let fondo =
-mora <= 5
-? "#F2FAF4"
-: mora <= 10
-? "#FFF9EF"
-: "#FFF3F3";
-
-let borde =
-mora <= 5
-? "#22C55E"
-: mora <= 10
-? "#D99A1A"
-: "#EF4444";
-moraProductoHTML += `
-<div
-onclick="mostrarDetalleProducto('${r[0]}')"
-style="
-background:${fondo};
-color:#243746;
-border-left:5px solid ${borde};
-padding:14px;
-margin:10px 0;
-border-radius:12px;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-cursor:pointer;
-transition:.25s;
-">
-<div style="
-font-size:18px;
-font-weight:700;
-margin-bottom:8px;
-">
-${r[0]}
-</div>
-
-👥 Clientes: <b>${cantidadClientes}</b><br>
-
-💰 Cartera: <b>S/${cartera.toLocaleString()}</b><br>
-
-📍 Vencido: <b>S/${vencido.toLocaleString()}</b><br>
-
-📉 Mora: <b>${mora}%</b>
-
-</div>
-`;
-});
-
-let topClientesHTML = "";
-
-let topClientes = [...data]
-
-.sort((a,b)=>
-
-(parseFloat(b["Saldo Capital"]) || 0)
-
--
-
-(parseFloat(a["Saldo Capital"]) || 0)
-
-)
-
-.slice(0,30);
-
-topClientes.forEach((c,index)=>{
-
-topClientesHTML += `
-
-<div style="
-background:white;
-padding:10px;
-margin:5px 0;
-border-radius:10px;
-border:1px solid #DEE4EA;
-display:flex;
-justify-content:space-between;
-font-size:13px;
-">
-
-<div style="
-display:flex;
-flex-direction:column;
-">
-
-<span style="
-font-weight:bold;
-">
-${index+1}. ${
-(
-(c["Apellido Paterno"] || "") + " " +
-(c["Apellido Materno"] || "") + " " +
-(c["Nombre"] || "")
-).trim()
-}
-</span>
-
-<span style="
-font-size:11px;
-color:#667783;
-">
-👤 ${c["Asesor(a)"] || "SIN ASESOR"}
-</span>
-
-<span style="
-font-size:11px;
-color:#667783;
-">
-📦 ${c["Producto"] || ""}
-</span>
-
-</div>
-
-<div style="
-text-align:right;
-font-weight:bold;
-color:#159447;
-">
-💰 S/${(parseFloat(c["Saldo Capital"]) || 0).toLocaleString()}
-</div>
-
-</div>
-
-`;
-
-});
-let moraAsesorHTML = "";
-
-Object.keys(moraAsesor)
-
-.forEach(asesor=>{
-
-let cartera =
-moraAsesor[asesor] || 0;
-
-let vencido =
-vencidoAsesor[asesor] || 0;
-
-let mora =
-cartera > 0
-?
-((vencido / cartera) * 100)
-.toFixed(1)
-:
-0;
-
-moraAsesorHTML += `
-
-<div style="
-background:white;
-padding:12px;
-margin:6px 0;
-border-radius:10px;
-border:1px solid #DEE4EA;
-display:flex;
-justify-content:space-between;
-font-size:14px;
-">
-
-<span>
-👨‍💼 ${asesor}
-</span>
-
-<span>
-📉 ${mora}%
-</span>
-
-</div>
-
-`;
-
-});
-    let rentabilidadHTML = "";
-
-Object.entries(rentabilidadAsesor)
-
-.sort((a,b)=>b[1]-a[1])
-
-.forEach((r,index)=>{
-
-let medalla = "🏅";
-
-if(index===0) medalla="🥇";
-if(index===1) medalla="🥈";
-if(index===2) medalla="🥉";
-
-rentabilidadHTML += `
-
-<div style="
-background:white;
-padding:12px;
-margin:6px 0;
-border-radius:10px;
-border:1px solid #DEE4EA;
-display:flex;
-justify-content:space-between;
-font-size:14px;
-">
-
-<span>
-${medalla} ${r[0]}
-</span>
-
-<span>
-💰 S/${Math.round(r[1]).toLocaleString()}
-</span>
-
-</div>
-
-`;
-
-});
-let rankingCarteraHTML = "";
-
-topCartera.forEach((r,index)=>{
-
-let medalla = "🥉";
-
-if(index===0) medalla="🥇";
-if(index===1) medalla="🥈";
-
-rankingCarteraHTML += `
-<div style="
-font-size:13px;
-margin:5px 0;
-">
-${medalla}
-${r[0]}
-→ S/${r[1].toLocaleString()}
-</div>
-`;
-
-});
-document.getElementById(
-"resumenFinanciero"
-).innerHTML =
-
-`
-
-<style>
-/* =========================================
-   KPI FINANCIERO - DISEÑO COMPACTO
-   ESCRITORIO Y CELULAR
-========================================= */
-
-#resumenFinanciero {
-    width: 100%;
-    box-sizing: border-box;
-}
-
-/* BOTONES DE NAVEGACIÓN */
-
-#resumenFinanciero .card-resumen {
-    min-height: 65px !important;
-    height: auto !important;
-    padding: 9px 5px !important;
-    margin: 0 !important;
-    border-radius: 11px !important;
-    font-size: 12px !important;
-    display: flex !important;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    box-shadow: 0 2px 6px rgba(18,63,99,.06) !important;
-}
-
-/* TARJETAS DE INDICADORES */
-
-#panelResumen > div:first-child {
-    gap: 7px !important;
-    margin-bottom: 8px !important;
-}
-
-#panelResumen > div:first-child > div {
-    min-height: 65px !important;
-    height: auto !important;
-    padding: 8px 5px !important;
-    border-radius: 10px !important;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-}
-
-/* ICONOS */
-
-#panelResumen > div:first-child > div > div:first-child {
-    font-size: 17px !important;
-    margin-bottom: 2px !important;
-}
-
-/* VALORES PRINCIPALES */
-
-#panelResumen > div:first-child > div > div:last-child {
-    font-size: 16px !important;
-    line-height: 1.15 !important;
-    font-weight: 800 !important;
-}
-
-/* TARJETAS CARTERA SANA Y VENCIDA */
-
-#panelResumen > div:nth-child(2) {
-    gap: 7px !important;
-    margin-top: 8px !important;
-}
-
-#panelResumen > div:nth-child(2) > div {
-    padding: 9px !important;
-    border-radius: 10px !important;
-}
-
-/* CONTENEDORES GENERALES */
-
-#panelResumen > div {
-    box-sizing: border-box;
-}
-
-/* AJUSTES PARA CELULARES */
-
-@media screen and (max-width: 768px) {
-
-    #resumenFinanciero {
-        padding: 0 !important;
-    }
-
-    #resumenFinanciero .card-resumen {
-        min-height: 58px !important;
-        padding: 7px 4px !important;
-        font-size: 11px !important;
-    }
-
-    #panelResumen > div:first-child {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 6px !important;
-    }
-
-    #panelResumen > div:first-child > div {
-        min-height: 62px !important;
-        padding: 6px 4px !important;
-    }
-
-    #panelResumen > div:first-child > div > div:first-child {
-        font-size: 15px !important;
-    }
-
-    #panelResumen > div:first-child > div > div:last-child {
-        font-size: 15px !important;
-    }
-
-    #panelResumen > div:nth-child(2) {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 6px !important;
-    }
-
-    #panelResumen > div:nth-child(2) > div {
-        padding: 8px 5px !important;
-    }
-}
-
-/* =====================================
-   TARJETAS COMPACTAS DE BONOS
-===================================== */
-
-#bonosTarjetasCompactas {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
-    margin: 7px 0 9px;
-}
-
-.bono-card-compacta {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 6px;
-    border: 1px solid #dbe4ee;
-    border-radius: 8px;
-    background: #f8fafc;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.bono-card-compacta.ganado {
-    background: #f0fdf4;
-    border-color: #bbf7d0;
-}
-
-.bono-avatar {
-    width: 46px;
-    height: 46px;
-    min-width: 46px;
-    border-radius: 50%;
-    overflow: hidden;
-    background: #24547b;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    font-weight: 800;
-}
-
-#cuadroDesembolsosAsesor .bono-avatar {
-    width: 50px !important;
-    height: 50px !important;
-    min-width: 50px !important;
-    max-width: 50px !important;
-    flex: 0 0 50px !important;
-    border-radius: 50% !important;
-    overflow: hidden !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-}
-
-#cuadroDesembolsosAsesor .bono-avatar img {
-    width: 50px !important;
-    height: 50px !important;
-    min-width: 50px !important;
-    max-width: 50px !important;
-    min-height: 50px !important;
-    max-height: 50px !important;
-    object-fit: cover !important;
-    object-position: center !important;
-    border-radius: 50% !important;
-    display: block !important;
-    flex: 0 0 50px !important;
-}
-
-#cuadroDesembolsosAsesor img {
-    max-width: 50px !important;
-    max-height: 50px !important;
-}
-
-.bono-info {
-    min-width: 0;
-    flex: 1;
-}
-
-.bono-nombre {
-    font-size: 8px;
-    font-weight: 800;
-    color: #123B63;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.bono-monto {
-    font-size: 12px;
-    font-weight: 900;
-    color: #64748b;
-    margin-top: 2px;
-    white-space: nowrap;
-}
-
-.bono-card-compacta.ganado .bono-monto {
-    color: #15803d;
-}
-
-.bono-etiqueta {
-    font-size: 7px;
-    color: #64748b;
-    margin-top: 1px;
-}
-
-/* CELULAR */
-@media screen and (max-width: 600px) {
-
-    #bonosTarjetasCompactas {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 5px;
-    }
-
-    .bono-card-compacta {
-        padding: 5px;
-        gap: 5px;
-    }
-
-    
-#cuadroDesembolsosAsesor .bono-avatar {
-    width: 44px !important;
-    height: 44px !important;
-    min-width: 44px !important;
-    max-width: 44px !important;
-    flex: 0 0 44px !important;
-}
-
-#cuadroDesembolsosAsesor .bono-avatar img {
-    width: 44px !important;
-    height: 44px !important;
-    min-width: 44px !important;
-    max-width: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
-}
-
-    .bono-nombre {
-        font-size: 7px;
-    }
-
-    .bono-monto {
-        font-size: 11px;
-    }
-
-    .bono-etiqueta {
-        font-size: 7px;
-    }
-}
-
-</style>
-
-<div style="
-display:grid;
-grid-template-columns:${esMovil ? "repeat(2,1fr)" : "repeat(3,1fr)"};
-gap:${esMovil ? "6px" : "8px"};
-margin-bottom:${esMovil ? "10px" : "15px"};
-">
-
-<div class="card-resumen"
-onclick="mostrarPanel('resumen')">
-📊<br>Resumen
-</div>
-
-<div class="card-resumen"
-onclick="mostrarPanel('asesores')">
-👨‍💼<br>Asesores
-</div>
-
-<div class="card-resumen"
-onclick="mostrarPanel('rentabilidad')">
-💰<br>Rentabilidad
-</div>
-
-<div class="card-resumen"
-onclick="mostrarPanel('resumen')">
-📦<br>Productos
-</div>
-
-<div class="card-resumen"
-onclick="mostrarPanel('resumen')">
-📉<br>Mora
-</div>
-
-<div class="card-resumen"
-onclick="mostrarPanel('clientes')">
-🏆<br>Clientes
-</div>
-
-</div>
-
-<div id="panelResumen"
-style="display:block;">
-
-<div style="
-display:grid;
-grid-template-columns:${esMovil ? "repeat(2,1fr)" : "repeat(2,1fr)"};
-gap:${esMovil ? "6px" : "10px"};
-">
-
-<div style="
-background:#FFFFFF;
-color:#243746;
-border:1px solid #DEE4EA;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-text-align:center;
-min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};
-">
-<div style="
-font-size:28px;
-margin-bottom:5px;
-">
-💰
-</div>
-<div>Cartera Total</div>
-<div style="font-size:${esMovil ? "16px" : "22px"};;font-weight:bold;">
-S/${carteraTotal.toLocaleString()}
-</div>
-</div>
-
-<div style="
-background:#FFFFFF;
-color:#243746;
-border:1px solid #DEE4EA;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-text-align:center;
-min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};
-">
-<div style="font-size:${esMovil ? "16px" : "22px"};">💵</div>
-<div>Capital Vencido</div>
-<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
-S/${capitalVencido.toLocaleString()}
-</div>
-</div>
-<div style="
-background:#FFFFFF;
-color:#243746;
-border:1px solid #DEE4EA;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-text-align:center;
-min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};
-">
-<div style="font-size:${esMovil ? "16px" : "22px"};">💸</div>
-<div>Costo Desembolso</div>
-<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
-S/${costoDesembolsoTotal.toLocaleString()}
-</div>
-</div>
-<div style="
-background:#FFFFFF;
-color:#243746;
-border:1px solid #DEE4EA;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-padding:10px;
-border-radius:12px;
-text-align:center;
-min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};
-">
-<div style="font-size:${esMovil ? "16px" : "22px"};">📉</div>
-<div>% Mora</div>
-<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
-${moraPorcentaje}%
-</div>
-</div>
-<div style="
-background:#FFFFFF;
-color:#243746;
-border:1px solid #DEE4EA;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-padding:10px;
-border-radius:12px;
-text-align:center;
-min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};
-">
-<div style="font-size:${esMovil ? "16px" : "22px"};">🚨</div>
-<div>Clientes +30</div>
-<div style="font-size:${esMovil ? "16px" : "22px"};font-weight:bold;">
-${clientesCriticos}
-</div>
-</div>
-
-<div style="
-background:#FFF7F7;
-color:#991B1B;
-border:1px solid #F1C1C1;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-padding:10px;
-border-radius:12px;
-text-align:center;
-min-height:80px;min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};">
-
-<div style="font-size:${esMovil ? "16px" : "22px"};">🔴</div>
-
-<div>Mora Total (+1)</div>
-
-<div style="
-font-size:20px;
-font-weight:bold;
-">
-
-S/${moraTotal.toLocaleString()}
-
-</div>
-
-</div>
-
-<div style="
-background:#FFFFFF;
-color:#243746;
-border:1px solid #DEE4EA;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
-text-align:center;
-min-height:${esMovil ? "62px" : "80px"};
-padding:${esMovil ? "6px" : "10px"};
-">
-<div style="font-size:${esMovil ? "16px" : "22px"};;">📈</div>
-<div>Rentabilidad</div>
-<div style="font-size:18px;font-weight:bold;">
-S/${rentabilidad.toLocaleString()}
-</div>
-</div>
-</div>
-<div style="
-display:grid;
-grid-template-columns:repeat(2,1fr);
-gap:10px;
-margin-top:15px;
-">
-
-<div style="
-background:#159447;
-color:white;
-padding:15px;
-border-radius:12px;
-text-align:center;
-">
-
-<div style="font-size:24px;">
-🟢
-</div>
-
-<div>
-Cartera Sana
-</div>
-
-<div style="
-font-size:${esMovil ? "16px" : "22px"};
-font-weight:bold;
-">
-S/${carteraSana.toLocaleString()}
-</div>
-
-</div>
-
-<div style="
-background:#D64545;
-color:white;
-padding:15px;
-border-radius:12px;
-text-align:center;
-">
-
-<div style="font-size:24px;">
-🔴
-</div>
-
-<div>
-Cartera Vencida
-</div>
-
-<div style="
-font-size:${esMovil ? "16px" : "22px"};
-font-weight:bold;
-">
-S/${capitalVencido.toLocaleString()}
-</div>
-
-</div>
-
-</div>
-
-<div style="
-background:#FFFFFF;
-border:1px solid #DEE4EA;
-padding:15px;
-border-radius:12px;
-margin-top:10px;
-text-align:center;
-font-weight:bold;
-">
-
-🟢 ${((carteraSana/carteraTotal)*100).toFixed(1)}%
-
-&nbsp;&nbsp;|&nbsp;&nbsp;
-
-🔴 ${((capitalVencido/carteraTotal)*100).toFixed(1)}%
-
-</div>
-<div style="
-background:#FFFFFF;
-padding:20px;
-border-radius:16px;
-box-shadow:0 3px 12px rgba(18,63,99,.07);
-margin-top:15px;
-">
-</div>
-
-</div>
-
-<div id="panelAsesores"
-style="display:none;">
-
-<h3 style="
-text-align:center;
-color:black;
-">
-👨‍💼 Ranking Asesores
-</h3>
-
-${rankingHTML}
-
-</div>
-
-<hr style="margin:15px 0;">
-<h3 style="
-text-align:center;
-color:black;
-">
-📊 Cartera por Producto
-</h3>
-
-${rankingProductoHTML}
-<hr style="margin:15px 0;">
-
-<h3 style="
-text-align:center;
-color:black;
-">
-📉 Mora por Producto
-</h3>
-
-<div id="listaProductos">
-
-${moraProductoHTML}
-
-</div>
-
-<div id="detalleProducto" style="display:none;"></div>
-
-<hr style="margin:15px 0;">
-
-<div id="panelRentabilidad"
-style="display:none;">
-
-<h3 style="
-text-align:center;
-color:black;
-">
-💰 RENTABILIDAD POR ASESOR
-</h3>
-
-${rentabilidadHTML}
-<hr style="margin:15px 0;">
-
-<h3 style="
-text-align:center;
-color:black;
-">
-📉 MORA POR ASESOR
-</h3>
-
-${moraAsesorHTML}
-</div>
-<hr style="margin:15px 0;">
-
-<div id="panelClientes"
-style="display:none;">
-
-<h3 style="
-text-align:center;
-color:black;
-">
-🏆 TOP 30 CLIENTES
-</h3>
-
-${topClientesHTML}
-
-</div>
-`;
-
-}
-function cargarMetasKPI(){
-
-    const archivo =
-    document.getElementById("excelMetas").files[0];
-
-    if(!archivo){
-        alert("Seleccione el archivo de metas.");
-        return;
-    }
-
-    const lector = new FileReader();
-
-    lector.onload = function(e){
-
-        try{
-
-            const data = new Uint8Array(e.target.result);
-            const wb = XLSX.read(data,{type:"array"});
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-
-            // Detectar automáticamente la fila real de encabezados.
-            const matriz = XLSX.utils.sheet_to_json(hoja,{
-                header:1,
-                defval:"",
-                raw:true
-            });
-
-            let filaEncabezado = -1;
-
-            for(let i=0; i<Math.min(matriz.length,30); i++){
-
-                const fila = matriz[i].map(v =>
-                    String(v || "").trim().toUpperCase()
-                );
-
-                const tieneAsesor = fila.some(v => v.includes("ASESOR"));
-                const tieneColocacion = fila.some(v =>
-                    v.includes("COLOCACION") || v.includes("COLOCACIÓN")
-                );
-                const tieneOperaciones = fila.some(v => v.includes("OPERACIONES"));
-
-                if(tieneAsesor && tieneColocacion && tieneOperaciones){
-                    filaEncabezado = i;
-                    break;
-                }
-            }
-
-            if(filaEncabezado === -1){
-                alert("❌ No se encontraron los encabezados ASESOR, COLOCACIÓN y OPERACIONES en el archivo de metas.");
-                console.error("ENCABEZADOS ENCONTRADOS:", matriz.slice(0,15));
-                return;
-            }
-
-            let json = XLSX.utils.sheet_to_json(hoja,{
-                range:filaEncabezado,
-                defval:"",
-                raw:true
-            });
-
-            const normalizarTexto = texto =>
-                String(texto || "")
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g,"")
-                .replace(/\s+/g," ")
-                .trim()
-                .toUpperCase();
-
-            json = json.map(fila => {
-
-                const claves = Object.keys(fila);
-
-                const buscarClave = patrones => claves.find(clave => {
-                    const n = normalizarTexto(clave);
-                    return patrones.some(p => n.includes(p));
-                });
-
-                const claveAsesor = buscarClave(["ASESOR"]);
-                const claveColocacion = buscarClave(["COLOCACION"]);
-                const claveOperaciones = buscarClave(["OPERACIONES"]);
-               const claveClientes = claves.find(clave =>
-    normalizarTexto(clave) === "CLIENTES"
-);
-
-const salida = {...fila};
-
-if (claveAsesor) {
-    salida["Asesor (A)"] = String(
-        fila[claveAsesor] || ""
-    ).trim();
-}
-
-if (claveColocacion) {
-    salida["COLOCACION"] = fila[claveColocacion];
-}
-
-if (claveOperaciones) {
-    salida["OPERACIONES"] = fila[claveOperaciones];
-}
-
-if (claveClientes) {
-    salida["META CLIENTES"] =
-        Number(fila[claveClientes]) || 0;
-}
-
-return salida;
-            }).filter(fila =>
-                String(fila["Asesor (A)"] || "").trim() !== ""
-            );
-
-            if(!json.length){
-                alert("❌ Se encontró la estructura del Excel, pero no se encontraron asesores con datos.");
-                return;
-            }
-
-            localStorage.setItem("metasKPI",JSON.stringify(json));
-            localStorage.setItem("nombreMetaKPI",archivo.name);
-            localStorage.setItem("fechaMetaKPI",new Date().toLocaleString());
-
-            // ACTUALIZAR LA TABLA KPI CON LAS METAS RECIÉN CARGADAS
-const produccionGuardada = JSON.parse(
-    localStorage.getItem("produccionKPI") || "[]"
-);
-
-if (
-    produccionGuardada.length > 0 &&
-    typeof generarKPI === "function"
-) {
-    generarKPI(produccionGuardada);
-}
-
-            const metaActiva = document.getElementById("metaActivaKPI");
-
-            if(metaActiva){
-                metaActiva.style.display = "block";
-                metaActiva.innerHTML =
-                    "🎯 Metas activas: " + archivo.name +
-                    " • " + json.length + " asesores";
-            }
-
-            console.log("✅ METAS CARGADAS:",json);
-            console.log("📌 FILA DE ENCABEZADOS DETECTADA:",filaEncabezado + 1);
-            console.log("📌 ASESORES CARGADOS:",json.map(m => m["Asesor (A)"]));
-
-            alert("✅ Metas cargadas correctamente. " + json.length + " asesores detectados.");
-
-        }catch(error){
-            console.error("❌ ERROR CARGANDO METAS:",error);
-            alert("❌ Error al leer el archivo de metas.");
-        }
-
-    };
-
-        lector.readAsArrayBuffer(archivo);
-
-}
-
-window.cargarExcelKPI = cargarExcelKPI;
-
-// EXPONER FUNCIÓN PARA EL HTML
-window.cargarExcelKPI = cargarExcelKPI;
-
-// ======================================================
-// DETALLE MORA POR PRODUCTO
-// ======================================================
-
-function cargarMetasCobranza(){
-
-    const input = document.getElementById("excelMetasCobranza");
-    const archivo = input.files[0];
-
-    if(!archivo){
-        alert("Seleccione el archivo de metas de cobranza.");
-        return;
-    }
-
-    const lector = new FileReader();
-
-    lector.onload = function(e){
-
-        try{
-
-            const data = new Uint8Array(e.target.result);
-
-            const wb = XLSX.read(data,{
-                type:"array"
-            });
-
-            const hoja = wb.Sheets[wb.SheetNames[0]];
-
-            const matriz = XLSX.utils.sheet_to_json(
-                hoja,
-                {
-                    header:1,
-                    defval:"",
-                    raw:true
-                }
-            );
-
-            
-const normalizar = texto => {
-
-    return String(texto || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        // Eliminar saltos de línea reales y literales
-        .replace(/\\[rn]/gi, " ")
-        .replace(/[\r\n\t]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toUpperCase();
-
-};
-
-
-            // ==========================================
-// DETECTAR ENCABEZADOS DEL EXCEL REAL
-// ==========================================
-
-let filaEncabezado = -1;
-
-let columnas = {};
-
-for(let i = 0; i < Math.min(matriz.length,30); i++){
-
-    const fila = matriz[i].map(normalizar);
-
-    const idxUsuario = fila.findIndex(v =>
-        v.includes("COBRADOR") ||
-        v === "USUARIO" ||
-        v === "ASESOR"
-    );
-
-    const idxMetaSaldo = fila.findIndex(v =>
-        v.includes("REDUCCION SALDO VENCIDO") ||
-        v.includes("META REDUCCION SALDO")
-    );
-
-    const idxMetaOperaciones = fila.findIndex(v =>
-        v.includes("REDUCCION OPERACIONES VENCIDAS") ||
-        v.includes("META REDUCCION OPERACIONES")
-    );
-
-    const idxSaldoInicial = fila.findIndex(v =>
-     v.includes("MORA") ||
-        v.includes("SALDO INICIAL")
-    );
-
-    const idxOperacionesIniciales = fila.findIndex(v =>
-        v.includes("CLIENTES") ||
-        v.includes("OPERACIONES INICIALES")
-    );
-
-    if(
-        idxUsuario !== -1 &&
-        idxMetaSaldo !== -1 &&
-        idxMetaOperaciones !== -1 &&
-        idxSaldoInicial !== -1 &&
-        idxOperacionesIniciales !== -1
-    ){
-
-        filaEncabezado = i;
-
-        columnas = {
-            usuario:idxUsuario,
-            metaSaldo:idxMetaSaldo,
-            metaOperaciones:idxMetaOperaciones,
-            saldoInicial:idxSaldoInicial,
-            operacionesIniciales:idxOperacionesIniciales
-        };
-
-        break;
-    }
-}
-
-if(filaEncabezado === -1){
-
-    alert(
-        "❌ No se reconocieron los encabezados del Excel de metas de cobranza."
-    );
-
-    console.error("ENCABEZADOS:",matriz);
-
-    return;
-}
-
-// ==========================================
-// LEER FILAS DIRECTAMENTE POR POSICIÓN
-// ==========================================
-
-const metas = [];
-
-for(let i = filaEncabezado + 1; i < matriz.length; i++){
-
-    const fila = matriz[i];
-
-    const usuario = String(
-        fila[columnas.usuario] || ""
-    ).trim().toUpperCase();
-
-    if(!usuario){
-        continue;
-    }
-
-    const numero = valor => {
-
-        if(valor == null || valor === ""){
-            return 0;
-        }
-
-        return Number(
-            String(valor)
-                .replace(/,/g,"")
-                .replace(/S\/?/gi,"")
-                .trim()
-        ) || 0;
-    };
-
-    metas.push({
-
-        "Usuario":usuario,
-
-        "Meta Reduccion Saldo":
-            numero(fila[columnas.metaSaldo]),
-
-        "Meta Reduccion Operaciones":
-            numero(fila[columnas.metaOperaciones]),
-
-        "Saldo Inicial":
-            numero(fila[columnas.saldoInicial]),
-
-        "Operaciones Iniciales":
-            numero(fila[columnas.operacionesIniciales])
-
-    });
-}
-
-            // ==========================================
-            // VALIDAR USUARIO SLOPEZ
-            // ==========================================
-
-            const metaSLOPEZ = metas.find(m =>
-                m["Usuario"] === "SLOPEZ"
-            );
-
-            if(!metaSLOPEZ){
-
-                alert(
-                    "❌ El archivo no contiene metas para SLOPEZ."
-                );
-
-                console.error("METAS LEÍDAS:",metas);
-
-                return;
-
-            }
-
-            // ==========================================
-            // GUARDAR METAS DE COBRANZA
-            // ==========================================
-
-            localStorage.setItem(
-                "metasCobranza",
-                JSON.stringify(metas)
-            );
-
-            localStorage.setItem(
-                "nombreMetaCobranza",
-                archivo.name
-            );
-
-            localStorage.setItem(
-                "fechaMetaCobranza",
-                new Date().toLocaleString("es-PE")
-            );
-
-            // ==========================================
-            // ACTUALIZAR SOLO KPI COBRANZA
-            // ==========================================
-
-            const contenedor =
-                document.getElementById("kpiCobranzaWrapper");
-
-            if(contenedor){
-
-                contenedor.innerHTML =
-                    generarKpiCobranza();
-
-            }else{
-
-                console.warn(
-                    "No se encontró kpiCobranzaWrapper. " +
-                    "Primero cargue o actualice el KPI."
-                );
-
-            }
-
-            // ==========================================
-            // CONFIRMAR
-            // ==========================================
-
-            alert(
-                "✅ METAS DE COBRANZA CARGADAS\n\n" +
-                "Usuario: " + metaSLOPEZ["Usuario"] +
-                "\nMeta reducción saldo: S/ " +
-                metaSLOPEZ["Meta Reduccion Saldo"].toLocaleString("es-PE") +
-                "\nMeta reducción operaciones: " +
-                metaSLOPEZ["Meta Reduccion Operaciones"] +
-                "\nSaldo inicial: S/ " +
-                metaSLOPEZ["Saldo Inicial"].toLocaleString("es-PE") +
-                "\nOperaciones iniciales: " +
-                metaSLOPEZ["Operaciones Iniciales"] +
-                "\n\n📉 Solo se actualizó el KPI de Cobranza."
-            );
-
-            console.log(
-                "✅ METAS DE COBRANZA:",
-                metas
-            );
-
-            input.value = "";
-
-        }catch(error){
-
-            console.error(
-                "❌ ERROR METAS COBRANZA:",
-                error
-            );
-
-            alert(
-                "❌ Error al procesar las metas de cobranza.\n\n" +
-                error.message
-            );
-
-        }
-
-    };
-
-    lector.readAsArrayBuffer(archivo);
-
-}
-// ==========================================
-// CARGAR PRODUCCIÓN KPI
-// ==========================================
-function cargarExcelKPI(){
-
-    const archivo =
-    document.getElementById("excelKPI").files[0];
-
-    if(!archivo){
-        alert("Seleccione el archivo de producción.");
-        return;
-    }
-
-    const lector = new FileReader();
-
-    lector.onload = function(e){
-        const data =
-        new Uint8Array(e.target.result);
-
-        const wb =
-        XLSX.read(data,{type:"array"});
-
-        const hoja =
-        wb.Sheets[wb.SheetNames[0]];
-
-        const json =
-XLSX.utils.sheet_to_json(
-    hoja,
-    {
-        range: 6,
-        defval: ""
-    }
-);
-
-        localStorage.setItem(
-            "produccionKPI",
-            JSON.stringify(json)
-        );
-
-        localStorage.setItem(
-            "nombreProduccionKPI",
-            archivo.name
-        );
-
-        localStorage.setItem(
-            "fechaProduccionKPI",
-            new Date().toLocaleString()
-        );
-
-        alert("✅ Producción cargada correctamente.");
-
-generarKPI(json);
-
-    };
-
-    lector.readAsArrayBuffer(archivo);
-
-}
-// ======================================================
-// DETALLE MORA POR PRODUCTO
-// ======================================================
-function mostrarDetalleProducto(producto){
-
-const data=JSON.parse(localStorage.getItem("financiero"))||[];
-
-const clientes=data.filter(c=>
-String(c["Producto"]||"").trim().toUpperCase()===producto.toUpperCase()
-).sort((a,b)=>
-(parseFloat(b["Dias de retraso"])||0)-
-(parseFloat(a["Dias de retraso"])||0)
-);
-
-let html=`
-<div style="margin-bottom:15px">
-<button onclick="volverProductos()" style="width:100%;padding:14px;border:none;border-radius:12px;background:#123F63;color:#fff;font-weight:bold;cursor:pointer">
-← Volver a Productos
-</button>
-</div>
-
-<div style="background:#fff;border-radius:16px;padding:16px;border:1px solid #DEE4EA">
-<h2 style="margin:0;text-align:center;color:#123F63">${producto}</h2>
-<p style="text-align:center">👥 ${clientes.length} Clientes</p>
-
-<div class="detallePC">
-<table style="width:100%;border-collapse:collapse">
-<thead>
-<tr>
-<th>#</th>
-<th>Nombre y Apellido</th>
-<th>Monto</th>
-<th>Días</th>
-<th>CP</th>
-<th>CC</th>
-</tr>
-</thead>
-<tbody>
-`;
-
-clientes.forEach((c,i)=>{
-const nombre=`${c["Apellido Paterno"]||""} ${c["Apellido Materno"]||""} ${c["Nombre"]||""}`.replace(/\s+/g," ").trim();
-html+=`
-<tr>
-<td>${i+1}</td>
-<td>${nombre}</td>
-<td>S/${(parseFloat(c["Monto Otorgado"])||0).toLocaleString()}</td>
-<td>${parseFloat(c["Dias de retraso"])||0}</td>
-<td>S/${(parseFloat(c["CP"])||0).toLocaleString()}</td>
-<td>S/${(parseFloat(c["CC"])||0).toLocaleString()}</td>
-</tr>`;
-});
-
-html+=`
-</tbody>
-</table>
-</div>
-
-<div class="detalleMobile">
-`;
-
-clientes.forEach(c=>{
-const nombre=`${c["Apellido Paterno"]||""} ${c["Apellido Materno"]||""} ${c["Nombre"]||""}`.replace(/\s+/g," ").trim();
-html+=`
-<div class="cardDetalle">
-<div class="nombre">👤 ${nombre}</div>
-<div class="fila"><span>💰 S/${(parseFloat(c["Monto Otorgado"])||0).toLocaleString()}</span><span>⏳ ${parseFloat(c["Dias de retraso"])||0} días</span></div>
-<div class="fila"><span>CP</span><b>S/${(parseFloat(c["CP"])||0).toLocaleString()}</b></div>
-<div class="fila"><span>CC</span><b>S/${(parseFloat(c["CC"])||0).toLocaleString()}</b></div>
-</div>`;
-});
-
-html+=`
-</div>
-</div>
-`;
-
-document.getElementById("listaProductos").style.display="none";
-document.getElementById("detalleProducto").style.display="block";
-document.getElementById("detalleProducto").innerHTML=html;
-document.getElementById("detalleProducto").scrollIntoView({behavior:"smooth",block:"start"});
-}
-function volverProductos(){
-
-document.getElementById("detalleProducto").style.display="none";
-
-document.getElementById("listaProductos").style.display="block";
-
-document.getElementById("listaProductos")
-.scrollIntoView({
-behavior:"smooth",
-block:"start"
-});
-
-}
-// ==========================================================
-
-// ==========================================================
-
-// CREDICOMPANY - DESEMBOLSOS POR ASESOR DE LUNES A SABADO
-
-// Agrupa por asesor y suma los desembolsos de cada dia.
-
-// Usa la semana (lunes-sabado) que contiene la fecha mas reciente
-
-// presente en los datos recibidos desde Cargar Produccion.
-
-// ==========================================================
-
- 
-
-function generarCuadroDesembolsosAsesor(produccion, esAdmin = false) {
-
-    const filas = Array.isArray(produccion) ? produccion : [];
-
- 
-
-    const normalizar = valor => String(valor ?? "")
-
-        .normalize("NFD")
-
-        .replace(/[\u0300-\u036f]/g, "")
-
-        .replace(/\s+/g, " ")
-
-        .trim()
-
-        .toUpperCase();
-
- 
-
-    const escapar = valor => String(valor ?? "").replace(/[&<>"']/g, c => ({
-
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-
-    }[c]));
-
- 
-
-    const buscarColumna = (fila, opciones) => {
-
-        const claves = Object.keys(fila || {});
-
-        for (const opcion of opciones) {
-
-            const exacta = claves.find(k => normalizar(k) === normalizar(opcion));
-
-            if (exacta) return exacta;
-
-        }
-
-        for (const opcion of opciones) {
-
-            const parcial = claves.find(k => normalizar(k).includes(normalizar(opcion)));
-
-            if (parcial) return parcial;
-
-        }
-
-        return null;
-
-    };
-
- 
-
-    const convertirFecha = valor => {
-
-        if (valor instanceof Date && !isNaN(valor.getTime())) {
-
-            return new Date(Date.UTC(valor.getFullYear(), valor.getMonth(), valor.getDate()));
-
-        }
-
- 
-
-        // Numero serial de fecha de Excel.
-
-        if (typeof valor === "number" && Number.isFinite(valor)) {
-
-            const fecha = new Date(Date.UTC(1899, 11, 30) + Math.floor(valor) * 86400000);
-
-            return isNaN(fecha.getTime()) ? null : fecha;
-
-        }
-
- 
-
-        if (valor == null || String(valor).trim() === "") return null;
-
-        const texto = String(valor).trim();
-
-        let m = texto.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-
-        let fecha;
-
- 
-
-        if (m) {
-
-            fecha = new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
-
-        } else {
-
-            // Maneja cadenas ISO y formatos que el navegador pueda interpretar.
-
-            fecha = new Date(texto);
-
-            if (!isNaN(fecha.getTime())) {
-
-                fecha = new Date(Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()));
-
-            }
-
-        }
-
-        return !fecha || isNaN(fecha.getTime()) ? null : fecha;
-
-    };
-
- 
-
-    const convertirNumero = valor => {
-
-        if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
-
-        let texto = String(valor ?? "").trim().replace(/[S\/\s]/g, "");
-
-        // Ejemplo: 1,805.00 -> 1805.00
-
-        texto = texto.replace(/,/g, "");
-
-        const n = Number(texto);
-
-        return Number.isFinite(n) ? n : 0;
-
-    };
-
- 
-
-    const formatoSoles = valor => Number(valor || 0).toLocaleString("es-PE", {
-
-        minimumFractionDigits: 2,
-
-        maximumFractionDigits: 2
-
-    });
-
- 
-
-    const mostrarAviso = mensaje => `
-
-        <section id="cuadroDesembolsosAsesor" class="desembolsos-panel">
-
-            <h3>DESEMBOLSOS POR ASESOR · LUNES A SÁBADO</h3>
-
-            <p>${escapar(mensaje)}</p>
-
-        </section>`;
-
- 
-
-    if (!filas.length) {
-
-        return mostrarAviso("No se recibieron registros. Verifica que Cargar Producción haya cargado la data.");
-
-    }
-
- 
-
-    const muestra = filas.find(f => f && typeof f === "object") || {};
-
- 
-
-    // Columnas esperadas en DATA GENERAL / Cargar Produccion.
-
-    const colFecha = buscarColumna(muestra, ["Fecha Desembolso", "Fecha de Desembolso"]);
-
-    const colMonto = buscarColumna(muestra, [
-
-        "Monto Otorgado", "Monto Desembolsado", "Total Desembolsado", "Monto"
-
-    ]);
-
-    const colAsesor = buscarColumna(muestra, ["Asesor(a)", "Asesor"]);
-
-    const colCliente = buscarColumna(muestra, ["Cliente", "Apellidos y Nombres", "Nombre Cliente"]);
-
-    const colCodigo = buscarColumna(muestra, [
-
-        "Cod Cliente", "Código Cliente", "Codigo Cliente", "DNI", "Documento"
-
-    ]);
-
- 
-
-    if (!colFecha || !colMonto || !colAsesor) {
-
-        return mostrarAviso(
-
-            "No se reconocieron las columnas de fecha de desembolso, monto y asesor. Revisa los encabezados del Excel."
-
-        );
-
-    }
-
- 
-
-    const registros = filas.map(f => {
-
-        const fecha = convertirFecha(f[colFecha]);
-
-        const asesor = String(f[colAsesor] ?? "").trim() || "SIN ASESOR";
-
-        const nombreCliente = colCliente ? String(f[colCliente] ?? "").trim() : "";
-
-        const codigoCliente = colCodigo ? String(f[colCodigo] ?? "").trim() : "";
-
-        const llaveCliente = normalizar(codigoCliente || nombreCliente);
-
- 
-
-        return {
-
-            fecha,
-
-            asesor,
-
-            llaveAsesor: normalizar(asesor),
-
-            llaveCliente,
-
-            monto: convertirNumero(f[colMonto])
-
-        };
-
-    }).filter(r => r.fecha && r.llaveAsesor && r.llaveCliente);
-
- 
-
-    if (!registros.length) {
-
-        return mostrarAviso("No se encontraron registros con fecha, asesor y cliente válidos.");
-
-    }
-   const ahora = new Date();
-
-const inicioSemana = new Date(Date.UTC(
-    ahora.getFullYear(),
-    ahora.getMonth(),
-    ahora.getDate()
-));
-
-const diaSemana = inicioSemana.getUTCDay();
-
-const retroceso = diaSemana === 0 ? 6 : diaSemana - 1;
-
-inicioSemana.setUTCDate(
-    inicioSemana.getUTCDate() - retroceso
-);
-
-inicioSemana.setUTCHours(0, 0, 0, 0);
- 
-
-    const dias = [];
-
-    for (let i = 0; i < 6; i++) {
-
-        const fecha = new Date(inicioSemana);
-
-        fecha.setUTCDate(inicioSemana.getUTCDate() + i);
-
-        dias.push(fecha);
-
-    }
-    const fechaFinSemana = dias[5];
-
-    const claveFecha = fecha => [
-
-        fecha.getUTCFullYear(),
-
-        String(fecha.getUTCMonth() + 1).padStart(2, "0"),
-
-        String(fecha.getUTCDate()).padStart(2, "0")
-
-    ].join("-");
-
- 
-
-    const fechaEnRango = registros.filter(r =>
-
-        claveFecha(r.fecha) >= claveFecha(inicioSemana) &&
-
-        claveFecha(r.fecha) <= claveFecha(fechaFinSemana)
-
-    );
-    const nombresDias = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
-
-    const fechaCorta = fecha => `${String(fecha.getUTCDate()).padStart(2, "0")}/${String(fecha.getUTCMonth() + 1).padStart(2, "0")}`;
-
-    const fechaCompleta = fecha => `${fechaCorta(fecha)}/${fecha.getUTCFullYear()}`;
-
- 
-
-    const grupos = new Map();
-
- 
-
-    fechaEnRango.forEach(r => {
-
-        if (!grupos.has(r.llaveAsesor)) {
-
-            grupos.set(r.llaveAsesor, {
-
-                asesor: r.asesor,
-
-                clientes: new Set(),
-
-                operaciones: 0,
-
-               dias: [0, 0, 0, 0, 0, 0],
-                operacionesDias: [0, 0, 0, 0, 0, 0]
-
-            });
-
-        }
-
- 
-
-        const grupo = grupos.get(r.llaveAsesor);
-
-        grupo.clientes.add(r.llaveCliente);
-
-        grupo.operaciones += 1;
-
- 
-
-        const indiceDia = Math.round((r.fecha - inicioSemana) / 86400000);
-
-       if (indiceDia >= 0 && indiceDia <= 5) {
-    grupo.dias[indiceDia] += r.monto;
-    grupo.operacionesDias[indiceDia] += 1;
-}
-
-    });
-
- 
-
-    const gruposOrdenados = [...grupos.values()].sort(
-
-        (a, b) => a.asesor.localeCompare(b.asesor, "es")
-
-    );
-
- 
-
-    let totalGeneralDias = [0, 0, 0, 0, 0, 0];
-
-    let totalClientes = 0;
-
-    let totalOperaciones = 0;
-
- 
-
-    const rangoTexto = `${fechaCorta(inicioSemana)} al ${fechaCorta(fechaFinSemana)}/${fechaFinSemana.getUTCFullYear()}`;
-
- 
-
-    let html = `
-
-    <style>
-
-        #cuadroDesembolsosAsesor {
-
-            margin-top: 9px;
-
-            padding: 8px;
-
-            width: 100%;
-
-            box-sizing: border-box;
-
-            background: #fff;
-
-            border: 1px solid #dbe4ee;
-
-            border-radius: 10px;
-
-            box-shadow: 0 2px 8px rgba(18,59,99,.06);
-
-            font-family: Arial, sans-serif;
-
-        }
-
-        #cuadroDesembolsosAsesor h3 {
-
-            text-align: center;
-
-            color: #123B63;
-
-            font-size: 15px;
-
-            font-weight: 800;
-
-            margin: 2px 0 5px;
-
-        }
-
-        #cuadroDesembolsosAsesor .meta {
-
-            text-align: right;
-
-            color: #526579;
-
-            font-size: 10px;
-
-            margin: 0 0 6px;
-
-        }
-
-        #cuadroDesembolsosAsesor .scroll {
-
-            width: 100%;
-
-            overflow-x: auto;
-
-            -webkit-overflow-scrolling: touch;
-
-        }
-
-        #cuadroDesembolsosAsesor table {
-
-            width: 100%;
-
-            min-width: 790px;
-
-            border-collapse: collapse;
-
-            font-size: 10px;
-
-            color: #17212b;
-
-        }
-
-        #cuadroDesembolsosAsesor th {
-
-            background: #24547b;
-
-            color: #fff;
-
-            border: 1px solid #d6dee7;
-
-            padding: 6px 4px;
-
-            text-align: center;
-
-            white-space: normal;
-
-            font-size: 9px;
-
-        }
-
-        #cuadroDesembolsosAsesor td {
-
-            border: 1px solid #d6dee7;
-
-            padding: 5px 4px;
-
-            line-height: 1.15;
-
-        }
-
-        #cuadroDesembolsosAsesor tbody tr:nth-child(even) {
-
-            background: #f7fafc;
-
-        }
-
-        #cuadroDesembolsosAsesor .asesor {
-
-            color: #123B63;
-
-            font-weight: 800;
-
-            white-space: nowrap;
-
-            text-align: center;
-
-        }
-
-        #cuadroDesembolsosAsesor .clientes,
-
-        #cuadroDesembolsosAsesor .operaciones {
-
-            text-align: center;
-
-            white-space: nowrap;
-
-            font-weight: 700;
-
-        }
-
-        #cuadroDesembolsosAsesor .monto {
-
-            text-align: right;
-
-            white-space: nowrap;
-
-            font-variant-numeric: tabular-nums;
-
-        }
-
-        #cuadroDesembolsosAsesor .total-semana {
-
-            background: #edf3fb;
-
-            font-weight: 800;
-
-        }
-
-        #cuadroDesembolsosAsesor tfoot td {
-
-            background: #dce6f7;
-
-            font-weight: 800;
-
-            border-top: 2px solid #123B63;
-
-        }
-
-        @media screen and (max-width: 600px) {
-
-            #cuadroDesembolsosAsesor {
-
-                margin-top: 6px;
-
-                padding: 5px;
-
-                border-radius: 8px;
-
-            }
-
-            #cuadroDesembolsosAsesor h3 {
-
-                font-size: 12px;
-
-            }
-
-            #cuadroDesembolsosAsesor .meta {
-
-                font-size: 9px;
-
-            }
-
-            #cuadroDesembolsosAsesor table {
-
-                min-width: 740px;
-
-                font-size: 9px;
-
-            }
-
-            #cuadroDesembolsosAsesor th {
-
-                padding: 5px 3px;
-
-                font-size: 8px;
-
-            }
-
-            #cuadroDesembolsosAsesor td {
-
-                padding: 4px 3px;
-
-            }
-
-        }
-
-    </style>
-
-    <section id="cuadroDesembolsosAsesor" class="desembolsos-panel">
-
-        <h3>CUADRO DE DESEMBOLSOS POR ASESOR · LUNES A SÁBADO</h3>
-
-        <p class="meta">Semana: <b>${rangoTexto}</b> · Asesores: ${gruposOrdenados.length}</p>
-
-<!-- TARJETAS COMPACTAS DE BONOS -->
-<div id="bonosTarjetasCompactas">
-    <!--BONOS_CARDS-->
-</div>
-
-<div class="scroll">
-
-            <table>
-
-                <thead>
-
-                    <tr>
-
-                        <th>ASESOR</th>
-
-                        <th>CLIENTES</th>
-
-                        ${dias.map((d, i) => `<th>${nombresDias[i]}<br>${fechaCorta(d)}</th>`).join("")}
-
-                        <th>TOTAL SEMANAL</th>
-                          <th>OPERACIONES</th>
-                            <th>DÍAS</th>
-                            <th>BONO CONSTANCIA</th>
-                            <th>BONO PRODUCCIÓN</th>
-                            <th>TOTAL BONO</th>
-                            <th>MENSAJE</th>
-
-                    </tr>
-
-                </thead>
-
-                <tbody>`;
-
- 
-let totalBonoConstancia = 0;
-let totalBonoProduccion = 0;
-let totalBonosSemana = 0;
-
-// DATOS PARA LAS TARJETAS COMPACTAS DE BONOS
-const tarjetasBonos = [];
-    
-    gruposOrdenados.forEach(g => {
-
-        const cantidadClientes = g.clientes.size;
-
-        totalClientes += cantidadClientes;
-
-        totalOperaciones += g.operaciones;
-
- 
-
-        const sumaSemanal = g.dias.reduce((s, n) => s + n, 0);
-
-        // ======================================
-// BONOS SEMANALES CREDICOMPANY
-// ======================================
-
-const diasCumplidos = g.operacionesDias.filter(n => n > 0).length;
-
-// BONO 1: CONSTANCIA Y BONO 2: PRODUCCION
-// Importes originales conservados.
-const bonoConstanciaCalculado = diasCumplidos === 6 ? 50 : 0;
-const tramosProduccion = Math.floor(sumaSemanal / 10000);
-const bonoProduccionCalculado = tramosProduccion * 30;
-
-// Validacion de mora solamente para los tres asesores seleccionados.
-const asesorClaveBono = normalizarAsesorBonoMora(g.asesor);
-const aplicaControlMora = ASESORES_CONTROL_BONOS_MORA.includes(asesorClaveBono);
-let moraBonoOK = true;
-let detalleControlMora = "NO APLICA";
-
-if(aplicaControlMora) {
-    const controlMoraCompartido = window.CREDI_BONOS_MORA || {};
-    const lineaBaseCompartida = controlMoraCompartido.lineaBase;
-    const moraActualCompartida = controlMoraCompartido.actual || {};
-    let baseAsesor = lineaBaseCompartida && lineaBaseCompartida.asesores
-        ? lineaBaseCompartida.asesores[asesorClaveBono]
-        : null;
-
-    // Si falta la linea base individual, no se autoriza el bono por seguridad.
-    if(!baseAsesor) {
-        moraBonoOK = false;
-        detalleControlMora = "SIN LINEA BASE";
-    } else {
-        const moraActualAsesor = moraActualCompartida[asesorClaveBono] || { mora1a8: 0, mora9mas: 0 };
-        const base1a8 = Number(baseAsesor.mora1a8 || 0);
-        const base9mas = Number(baseAsesor.mora9mas || 0);
-        const actual1a8 = Number(moraActualAsesor.mora1a8 || 0);
-        const actual9mas = Number(moraActualAsesor.mora9mas || 0);
-        const aumenta1a8 = actual1a8 > base1a8 + 0.009;
-        const aumenta9mas = actual9mas > base9mas + 0.009;
-        moraBonoOK = !aumenta1a8 && !aumenta9mas;
-        detalleControlMora = moraBonoOK
-            ? "MORA CONTROLADA"
-            : `BLOQUEADO: ${aumenta1a8 ? "AUMENTO MORA 1-8" : ""}${aumenta1a8 && aumenta9mas ? " Y " : ""}${aumenta9mas ? "AUMENTO MORA 9+" : ""}`;
-    }
-}
-
-const bonoConstancia = moraBonoOK ? bonoConstanciaCalculado : 0;
-const bonoProduccion = moraBonoOK ? bonoProduccionCalculado : 0;
-const bonoTotal = bonoConstancia + bonoProduccion;
-
-        // REGISTRAR BONOS PARA LAS TARJETAS VISUALES
-tarjetasBonos.push({
-    asesor: g.asesor,
-    bonoConstancia: bonoConstancia,
-    bonoProduccion: bonoProduccion,
-    bonoTotal: bonoTotal,
-    sumaSemanal: sumaSemanal,
-    diasCumplidos: diasCumplidos,
-    aplicaControlMora: aplicaControlMora,
-    moraBonoOK: moraBonoOK,
-    detalleControlMora: detalleControlMora
-});
-        
-        totalBonoConstancia += bonoConstancia;
-        totalBonoProduccion += bonoProduccion;
-        totalBonosSemana += bonoTotal;
-
-// ======================================
-// MENSAJE MOTIVACIONAL DINÁMICO
-// ======================================
-let mensajeBono = "";
-
-if (bonoTotal > 0) {
-
-    mensajeBono = `🏆 ¡GANASTE S/ ${bonoTotal}!`;
-
-} else if (diasCumplidos === 5) {
-
-    mensajeBono = "🔥 ¡A UN DÍA DE GANAR S/50!";
-
-} else if (diasCumplidos === 4) {
-
-    mensajeBono = "💪 ¡SOLO FALTAN 2 DÍAS!";
-
-} else if (diasCumplidos >= 3) {
-
-    mensajeBono = "🚀 ¡VAS POR BUEN CAMINO!";
-
-} else if (diasCumplidos >= 1) {
-
-    mensajeBono = "⚡ ¡CADA DÍA CUENTA!";
-
-} else {
-
-    mensajeBono = "📈 ¡EMPIEZA TU RACHA!";
-}
-
-        g.dias.forEach((n, i) => totalGeneralDias[i] += n);
-
-        html += `
-
-            <tr>
-
-                <td class="asesor">${escapar(g.asesor)}</td>
-
-                <td class="clientes">${String(cantidadClientes).padStart(2, "0")}</td>
-
-                ${g.dias.map(n => `<td class="monto">${formatoSoles(n)}</td>`).join("")}
-
-                <td class="monto total-semana">${formatoSoles(sumaSemanal)}</td>
-<td class="operaciones">${g.operaciones}</td>
-
-<td class="operaciones">
-${diasCumplidos}/6
-</td>
-
-<td class="monto">
-S/ ${formatoSoles(bonoConstancia)}
-</td>
-
-<td class="monto">
-S/ ${formatoSoles(bonoProduccion)}
-</td>
-
-<td class="monto total-semana">
-S/ ${formatoSoles(bonoTotal)}
-</td>
-
-<td style="
-    text-align:center;
-    font-weight:800;
-    color:#123B63;
-    white-space:nowrap;
-">
-${mensajeBono}
-</td>
-
-            </tr>`;
-
-    });
-
- 
-
-    const totalGeneral = totalGeneralDias.reduce((s, n) => s + n, 0);
-
- 
-
-    html += `
-
-                </tbody>
-
-                <tfoot>
-
-                    <tr>
-
-                        <td class="asesor">TOTAL GENERAL</td>
-
-                        <td class="clientes">${String(totalClientes).padStart(2, "0")}</td>
-
-                        ${totalGeneralDias.map(n => `<td class="monto">${formatoSoles(n)}</td>`).join("")}
-
-                        <td class="monto">${formatoSoles(totalGeneral)}</td>
-
-                       <td class="operaciones">${totalOperaciones}</td>
-
-<td class="operaciones">—</td>
-
-<td class="monto">
-S/ ${formatoSoles(totalBonoConstancia)}
-</td>
-
-<td class="monto">
-S/ ${formatoSoles(totalBonoProduccion)}
-</td>
-
-<td class="monto total-semana">
-S/ ${formatoSoles(totalBonosSemana)}
-</td>
-
-<td class="operaciones">
-🏆 BONOS
-</td>
-
-                    </tr>
-
-                </tfoot>
-
-            </table>
-
-        </div>
-
-        ${esAdmin ? `
-        <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;margin:10px 0 2px;flex-wrap:wrap">
-            <small style="color:#64748b">Cierre semanal: guardar esta Data General como nueva base de mora</small>
-            <button type="button"
-                onclick="cerrarSemanaBonosMora()"
-                style="background:#123F63;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:800;cursor:pointer">
-                🔒 CERRAR SEMANA Y GUARDAR BASE
-            </button>
-        </div>
-
-        <div id="panelHistorialBonosMora" style="margin-top:14px">
-            ${generarHTMLHistorialBonosMora()}
-        </div>
-        ` : ""}
-
-    </section>`;
-
- // ======================================
-// GENERAR TARJETAS COMPACTAS DE BONOS
-// ======================================
-// OBTENER USUARIOS Y SUS FOTOGRAFÍAS
-const usuariosBonos = JSON.parse(
-    localStorage.getItem("usuarios")
-) || [];
-const tarjetasBonosHTML = tarjetasBonos
-    .slice()
-    .sort((a, b) => b.bonoTotal - a.bonoTotal)
-    .map(item => {
-
-        const nombre = String(item.asesor || "").trim();
-
-// BUSCAR PERFIL DEL COLABORADOR
-const usuarioPerfil = usuariosBonos.find(u =>
-    String(u.user || u.usuario || u.nombre || "")
-        .trim()
-        .toUpperCase() === nombre.toUpperCase()
-);
-
-// OBTENER FOTO DEL PERFIL
-const foto = usuarioPerfil?.foto || "";
-
-// INICIALES SI NO TIENE FOTO
-const iniciales = nombre
-    .split(/\s+/)
-    .map(p => p.charAt(0))
-    .join("")
-    .substring(0, 2)
-    .toUpperCase();
-
-const tieneBono = item.bonoTotal > 0;
-
-        return `
-            <div class="bono-card-compacta ${tieneBono ? "ganado" : ""}">
-
-               <div class="bono-avatar">
-    ${
-        foto
-        ? `<img src="${foto}" alt="${nombre}"
-             onerror="this.style.display='none'">`
-        : iniciales
-    }
-</div>
-
-                <div class="bono-info">
-
-                    <div class="bono-nombre">
-                        ${escapar(nombre)}
-                    </div>
-
-                    <div class="bono-monto">
-                        S/ ${formatoSoles(item.bonoTotal)}
-                    </div>
-
-                    <div class="bono-etiqueta">
-                        ${tieneBono ? "🏆 BONO GANADO" : "BONO EN PROGRESO"}
-                    </div>
-
-                </div>
-
-            </div>
-        `;
-    })
-    .join("");
-
-// Insertar tarjetas en el espacio reservado
-
-html = html.replace(
-    "<!--BONOS_CARDS-->",
-    tarjetasBonosHTML
-);
-
-    return html;
-
-}
-
-// ======================================================
-// HISTORIAL VISIBLE DE CIERRES SEMANALES DE MORA
-// ======================================================
-
-function generarHTMLHistorialBonosMora(){
-
-    let historial = [];
-    try{
-        historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
-        if(!Array.isArray(historial)) historial = [];
-    }catch(error){
-        historial = [];
-    }
-
-    const moneda = valor => "S/ " + Number(valor || 0).toLocaleString("es-PE", {
-        minimumFractionDigits:2,
-        maximumFractionDigits:2
-    });
-
-    const fecha = valor => {
-        if(!valor) return "—";
-        const d = new Date(valor);
-        return isNaN(d.getTime()) ? String(valor) : d.toLocaleDateString("es-PE");
-    };
-
-    const variacion = valor => {
-        const n = Number(valor || 0);
-        const signo = n > 0.009 ? "+" : "";
-        const color = n > 0.009 ? "#b91c1c" : n < -0.009 ? "#15803d" : "#64748b";
-        return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
-    };
-
-    const cierres = historial.slice().reverse();
-
-    if(!cierres.length){
-        return `
-        <div style="border:1px solid #dbe4ee;border-radius:10px;padding:12px;background:#f8fafc">
-            <strong style="color:#123F63">📚 HISTORIAL DE MORA SEMANAL</strong>
-            <p style="margin:6px 0 0;color:#64748b;font-size:12px">
-                Todavía no hay cierres semanales posteriores a la línea base inicial del 05/12/2026.
-                El historial se completará cuando se registre el siguiente cierre oficial.
-            </p>
-        </div>`;
-    }
-
-    const filas = cierres.map(cierre => {
-        const asesores = ["TLEON","PCASTILLO","BHUERTA"];
-        return asesores.map(asesor => {
-            const r = cierre.resultados && cierre.resultados[asesor];
-            if(!r) return "";
-            const elegible = r.elegibleBonos === true;
-            return `
-            <tr>
-                <td style="font-weight:800;color:#123F63;white-space:nowrap">${asesor}</td>
-                <td>${moneda(r.anterior?.mora1a8)}</td>
-                <td>${moneda(r.cierre?.mora1a8)}</td>
-                <td>${variacion(r.variacion?.mora1a8)}</td>
-                <td>${moneda(r.anterior?.mora9mas)}</td>
-                <td>${moneda(r.cierre?.mora9mas)}</td>
-                <td>${variacion(r.variacion?.mora9mas)}</td>
-                <td style="font-weight:800;color:${elegible ? "#15803d" : "#b91c1c"}">${elegible ? "BONOS HABILITADOS" : "AMBOS BLOQUEADOS"}</td>
-            </tr>`;
-        }).join("");
-    }).join("");
-
-    return `
-    <div style="border:1px solid #dbe4ee;border-radius:10px;padding:10px;background:#fff">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-            <strong style="color:#123F63">📚 HISTORIAL DE MORA SEMANAL</strong>
-            <span style="font-size:11px;color:#64748b">${cierres.length} cierre(s) registrado(s)</span>
-        </div>
-        <div style="width:100%;overflow-x:auto">
-            <table style="width:100%;min-width:1050px;border-collapse:collapse;font-size:11px">
-                <thead>
-                    <tr style="background:#24547b;color:#fff">
-                        <th style="padding:7px">ASESOR</th>
-                        <th style="padding:7px" colspan="3">MORA 1–8 DÍAS</th>
-                        <th style="padding:7px" colspan="3">MORA 9+ DÍAS</th>
-                        <th style="padding:7px">ELEGIBILIDAD</th>
-                    </tr>
-                    <tr style="background:#eaf0f6;color:#123F63">
-                        <th style="padding:6px">Cierre ${fecha(cierres[0].fechaCierre)}</th>
-                        <th style="padding:6px">Anterior</th>
-                        <th style="padding:6px">Cierre</th>
-                        <th style="padding:6px">Variación</th>
-                        <th style="padding:6px">Anterior</th>
-                        <th style="padding:6px">Cierre</th>
-                        <th style="padding:6px">Variación</th>
-                        <th style="padding:6px">Resultado</th>
-                    </tr>
-                </thead>
-                <tbody>${filas}</tbody>
-            </table>
-        </div>
-        <p style="margin:7px 0 0;color:#64748b;font-size:10px">
-            Variación positiva = aumentó la mora; negativa = disminuyó; cero = se mantuvo. Un aumento en cualquiera de los dos tramos bloquea ambos bonos.
-        </p>
-    </div>`;
-}
-
-// ======================================================
-// CIERRE SEMANAL OFICIAL DE MORA PARA BONOS
-// - La Data General del 05/12/2026 queda como primera base.
-// - Cada sábado, después de cargar la Data General final,
-//   el usuario ejecuta el cierre para archivar comparación
-//   y convertir los saldos actuales en la base de la semana siguiente.
-// - No reemplaza la base automáticamente al cargar Excel.
-// ======================================================
-
-function cerrarSemanaBonosMora(){
-
-    // Protección de interfaz: solo la sesión ADMIN puede ejecutar el cierre.
-    if(window.esAdmin !== true){
-        console.warn("Acceso denegado: solo ADMIN puede cerrar la semana de mora.");
-        alert("No tienes permisos para ejecutar el cierre semanal de mora.");
-        return;
-    }
-
-    const control = window.CREDI_BONOS_MORA || {};
-    const baseAnterior = control.lineaBase;
-    const actual = control.actual;
-
-    if(!baseAnterior || !baseAnterior.asesores || !actual){
-        alert("No se puede cerrar la semana: falta la línea base o la mora actual. Verifica que la Data General esté cargada.");
-        return;
-    }
-const hoy = new Date();
-const diaSemana = hoy.getDay();
-
-// Permitir cierre oficial sábado o domingo.
-if(diaSemana !== 6 && diaSemana !== 0){
-    alert("El cierre oficial de mora puede realizarse el sábado o domingo, después de cargar la Data General final.");
-    return;
-}
-
-
-    const fechaClave = [
-        hoy.getFullYear(),
-        String(hoy.getMonth()+1).padStart(2,"0"),
-        String(hoy.getDate()).padStart(2,"0")
-    ].join("-");
-
-   
-const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
-
-if(ultimoCierre){
-    const partes = ultimoCierre.split("-").map(Number);
-    const fechaAnterior = new Date(
-        partes[0], partes[1] - 1, partes[2]
-    );
-
-    const diferenciaDias = Math.floor(
-        (new Date(
-            hoy.getFullYear(),
-            hoy.getMonth(),
-            hoy.getDate()
-        ) - fechaAnterior) / 86400000
-    );
-
-    // Impedir un segundo cierre el mismo día
-    // o el domingo después de cerrar el sábado.
-    if(diferenciaDias === 0 || diferenciaDias === 1){
-        alert("Esta semana ya tiene un cierre registrado. No se permite duplicar el cierre del sábado o domingo.");
-        return;
-    }
-}
-
-
-    const asesores = ["TLEON","PCASTILLO","BHUERTA"];
-    const resultados = {};
-
-    asesores.forEach(asesor => {
-        const anterior = baseAnterior.asesores[asesor] || {mora1a8:0,mora9mas:0};
-        const vigente = actual[asesor] || {mora1a8:0,mora9mas:0};
-
-        const base1a8 = Number(anterior.mora1a8 || 0);
-        const base9mas = Number(anterior.mora9mas || 0);
-        const actual1a8 = Number(vigente.mora1a8 || 0);
-        const actual9mas = Number(vigente.mora9mas || 0);
-
-        const sube1a8 = actual1a8 > base1a8 + 0.009;
-        const sube9mas = actual9mas > base9mas + 0.009;
-
-        resultados[asesor] = {
-            anterior: {mora1a8:base1a8,mora9mas:base9mas},
-            cierre: {mora1a8:actual1a8,mora9mas:actual9mas},
-            variacion: {mora1a8:actual1a8-base1a8,mora9mas:actual9mas-base9mas},
-            elegibleBonos: !sube1a8 && !sube9mas,
-            estado: (sube1a8 || sube9mas) ? "BLOQUEA AMBOS BONOS" : "MANTIENE/HABILITA BONOS"
-        };
-    });
-
-    const resumen = {
-        fechaCierre: hoy.toISOString(),
-        fechaClave: fechaClave,
-        archivoDataGeneral: localStorage.getItem("nombreFinanciero") || "DATA GENERAL",
-        comparacionContra: baseAnterior.fechaInicio || baseAnterior.fechaCierre || "BASE ANTERIOR",
-        resultados: resultados
-    };
-
-    let historial = [];
-    try{
-        historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
-        if(!Array.isArray(historial)) historial = [];
-    }catch(error){
-        historial = [];
-    }
-
-    historial.push(resumen);
-    localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial.slice(-104)));
-
-    // La Data General recién cerrada pasa a ser la base de la próxima semana.
-    const nuevaBase = {
-        fechaInicio: hoy.toISOString(),
-        fechaClave: fechaClave,
-        archivoBase: resumen.archivoDataGeneral,
-        asesores: JSON.parse(JSON.stringify(actual))
-    };
-
-    localStorage.setItem("bonosMoraLineaBase_v1", JSON.stringify(nuevaBase));
-    localStorage.setItem("bonosMoraUltimoCierre_v1", fechaClave);
-
-    const panelHistorial = document.getElementById("panelHistorialBonosMora");
-    if(panelHistorial){
-        panelHistorial.innerHTML = generarHTMLHistorialBonosMora();
-    }
-
-    window.CREDI_BONOS_MORA = {
-        actual: JSON.parse(JSON.stringify(actual)),
-        lineaBase: nuevaBase
-    };
-
-    console.log("CIERRE SEMANAL DE MORA GUARDADO:", resumen);
-    console.table(Object.entries(resultados).map(([asesor,r]) => ({
-        asesor,
-        variacion1a8: r.variacion.mora1a8,
-        variacion9mas: r.variacion.mora9mas,
-        resultado: r.estado
-    })));
-
-    alert("Cierre semanal guardado. La Data General de este sábado ya es la nueva línea base para la próxima semana. Se archivó la comparación de TLEON, PCASTILLO y BHUERTA.");
-}
-
-// Exponer la acción para el botón del cuadro semanal.
-window.cerrarSemanaBonosMora = cerrarSemanaBonosMora;
-
-// ==========================================
-// EXPONER FUNCIONES KPI AL HTML
-// ==========================================
-
-window.cargarMetasKPI = cargarMetasKPI;
-window.cargarExcelKPI = cargarExcelKPI;
-window.cargarMetasCobranza = cargarMetasCobranza;
-
-console.log("✅ FUNCIONES KPI EXPUESTAS:", {
-    cargarMetasKPI: typeof window.cargarMetasKPI,
-    cargarExcelKPI: typeof window.cargarExcelKPI,
-    cargarMetasCobranza: typeof window.cargarMetasCobranza
-});
+               

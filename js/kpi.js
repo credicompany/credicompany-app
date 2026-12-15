@@ -2624,7 +2624,7 @@ resumen += generarCuadroDesembolsosAsesor(
     window.esAdmin === true
 );
 // ======================================================
-// KPI DE COBRANZA EBENITES
+// KPI DE COBRANZA SLOPEZ
 // BLOQUE INDEPENDIENTE
 // ======================================================
 
@@ -3414,7 +3414,7 @@ if(atraso >= 9 || esCastigado){
 
 // ======================================================
 // KPI DE COBRANZA - REDUCCIÓN DE MORA 31+
-// SOLO SALDO CAPITAL DE EBENITES
+// SOLO SALDO CAPITAL DE SLOPEZ
 // FUENTE: METAS.COBRANZAS + DATA GENERAL
 // Reemplaza desde function generarKpiCobranza(){
 // hasta inmediatamente antes de:
@@ -3839,7 +3839,7 @@ function generarKpiCobranza(){
 // ======================================================
 // NUEVO KPI INDEPENDIENTE
 // REDUCCIÓN DE MORA 31+
-// SOLO CARTERA EBENITES
+// SOLO CARTERA SLOPEZ
 // ======================================================
 
 function generarKpiReduccionMora31(){
@@ -7125,7 +7125,7 @@ window.cargarExcelKPI = cargarExcelKPI;
 function cargarMetasCobranza(){
 
     const input = document.getElementById("excelMetasCobranza");
-    const archivo = input.files[0];
+    const archivo = input?.files?.[0];
 
     if(!archivo){
         alert("Seleccione el archivo de metas de cobranza.");
@@ -7135,268 +7135,115 @@ function cargarMetasCobranza(){
     const lector = new FileReader();
 
     lector.onload = function(e){
-
         try{
-
             const data = new Uint8Array(e.target.result);
-
-            const wb = XLSX.read(data,{
-                type:"array"
+            const wb = XLSX.read(data, { type:"array" });
+            const hoja = wb.Sheets[wb.SheetNames[0]];
+            const matriz = XLSX.utils.sheet_to_json(hoja, {
+                header:1, defval:"", raw:true
             });
 
-            const hoja = wb.Sheets[wb.SheetNames[0]];
+            // Compacta espacios, saltos de línea, tildes y signos.
+            // Ej.: "REDUCCION\nSALDO VENCIDO" -> "REDUCCIONSALDOVENCIDO".
+            const normalizar = valor => String(valor ?? "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, "");
 
-            const matriz = XLSX.utils.sheet_to_json(
-                hoja,
-                {
-                    header:1,
-                    defval:"",
-                    raw:true
+            const numero = valor => {
+                if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+                let s = String(valor ?? "").trim().replace(/S\/?/gi, "").replace(/\s/g, "");
+                if(s.includes(",") && s.includes(".")) s = s.replace(/,/g, "");
+                else if(s.includes(",")) s = s.replace(/\./g, "").replace(/,/g, ".");
+                const n = Number(s.replace(/[^0-9.-]/g, ""));
+                return Number.isFinite(n) ? n : 0;
+            };
+
+            let filaEncabezado = -1;
+            let columnas = {};
+
+            for(let i = 0; i < Math.min(matriz.length, 30); i++){
+                const fila = matriz[i].map(normalizar);
+                const buscar = (predicado) => fila.findIndex(predicado);
+
+                const usuario = buscar(v => v.includes("COBRADOR") || v === "USUARIO" || v === "ASESOR");
+                const metaSaldo = buscar(v => v.includes("REDUCCIONSALDOVENCIDO") || v.includes("METAREDUCCIONSALDO"));
+                const metaOperaciones = buscar(v => v.includes("REDUCCIONOPERACIONESVENCIDAS") || v.includes("METAREDUCCIONOPERACIONES"));
+                const saldoInicial = buscar(v => v.includes("MORANOVIEMBRE") || v.includes("MORAINICIAL") || v.includes("SALDOINICIAL"));
+                const clientesIniciales = buscar(v => v.includes("CLIENTESNOVIEMBRE") || v.includes("CLIENTESINICIALES") || v.includes("OPERACIONESINICIALES"));
+
+                if(usuario !== -1 && metaSaldo !== -1 && metaOperaciones !== -1 && saldoInicial !== -1 && clientesIniciales !== -1){
+                    filaEncabezado = i;
+                    columnas = { usuario, metaSaldo, metaOperaciones, saldoInicial, clientesIniciales };
+                    break;
                 }
-            );
+            }
 
-            
-const normalizar = texto => {
-
-    return String(texto || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        // Eliminar saltos de línea reales y literales
-        .replace(/\\[rn]/gi, " ")
-        .replace(/[\r\n\t]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toUpperCase();
-
-};
-
-
-            // ==========================================
-// DETECTAR ENCABEZADOS DEL EXCEL REAL
-// ==========================================
-
-let filaEncabezado = -1;
-
-let columnas = {};
-
-for(let i = 0; i < Math.min(matriz.length,30); i++){
-
-    const fila = matriz[i].map(normalizar);
-
-    const idxUsuario = fila.findIndex(v =>
-        v.includes("COBRADOR") ||
-        v === "USUARIO" ||
-        v === "ASESOR"
-    );
-
-    const idxMetaSaldo = fila.findIndex(v =>
-        v.includes("REDUCCION SALDO VENCIDO") ||
-        v.includes("META REDUCCION SALDO")
-    );
-
-    const idxMetaOperaciones = fila.findIndex(v =>
-        v.includes("REDUCCION OPERACIONES VENCIDAS") ||
-        v.includes("META REDUCCION OPERACIONES")
-    );
-
-    const idxSaldoInicial = fila.findIndex(v =>
-     v.includes("MORA") ||
-        v.includes("SALDO INICIAL")
-    );
-
-    const idxOperacionesIniciales = fila.findIndex(v =>
-        v.includes("CLIENTES") ||
-        v.includes("OPERACIONES INICIALES")
-    );
-
-    if(
-        idxUsuario !== -1 &&
-        idxMetaSaldo !== -1 &&
-        idxMetaOperaciones !== -1 &&
-        idxSaldoInicial !== -1 &&
-        idxOperacionesIniciales !== -1
-    ){
-
-        filaEncabezado = i;
-
-        columnas = {
-            usuario:idxUsuario,
-            metaSaldo:idxMetaSaldo,
-            metaOperaciones:idxMetaOperaciones,
-            saldoInicial:idxSaldoInicial,
-            operacionesIniciales:idxOperacionesIniciales
-        };
-
-        break;
-    }
-}
-
-if(filaEncabezado === -1){
-
-    alert(
-        "❌ No se reconocieron los encabezados del Excel de metas de cobranza."
-    );
-
-    console.error("ENCABEZADOS:",matriz);
-
-    return;
-}
-
-// ==========================================
-// LEER FILAS DIRECTAMENTE POR POSICIÓN
-// ==========================================
-
-const metas = [];
-
-for(let i = filaEncabezado + 1; i < matriz.length; i++){
-
-    const fila = matriz[i];
-
-    const usuario = String(
-        fila[columnas.usuario] || ""
-    ).trim().toUpperCase();
-
-    if(!usuario){
-        continue;
-    }
-
-    const numero = valor => {
-
-        if(valor == null || valor === ""){
-            return 0;
-        }
-
-        return Number(
-            String(valor)
-                .replace(/,/g,"")
-                .replace(/S\/?/gi,"")
-                .trim()
-        ) || 0;
-    };
-
-    metas.push({
-
-        "Usuario":usuario,
-
-        "Meta Reduccion Saldo":
-            numero(fila[columnas.metaSaldo]),
-
-        "Meta Reduccion Operaciones":
-            numero(fila[columnas.metaOperaciones]),
-
-        "Saldo Inicial":
-            numero(fila[columnas.saldoInicial]),
-
-        "Operaciones Iniciales":
-            numero(fila[columnas.operacionesIniciales])
-
-    });
-}
-
-            // ==========================================
-            // VALIDAR USUARIO EBENITES
-            // ==========================================
-
-            const metaEBENITES = metas.find(m =>
-                String(m["Usuario"] || "").trim().toUpperCase() === "EBENITES"
-            );
-
-            if(!metaEBENITES){
-
-                alert(
-                    "❌ El archivo no contiene metas para EBENITES."
-                );
-
-                console.error("METAS LEÍDAS:",metas);
-
+            if(filaEncabezado === -1){
+                console.error("ENCABEZADOS RECIBIDOS EN METAS.COBRANZAS:", matriz);
+                alert("No se reconocieron los encabezados. Se esperan: COBRADOR (A), REDUCCION SALDO VENCIDO, REDUCCION OPERACIONES VENCIDAS, MORA NOVIEMBRE y CLIENTES NOVIEMBRE.");
                 return;
-
             }
 
-            // ==========================================
-            // GUARDAR METAS DE COBRANZA
-            // ==========================================
-
-            localStorage.setItem(
-                "metasCobranza",
-                JSON.stringify(metas)
-            );
-
-            localStorage.setItem(
-                "nombreMetaCobranza",
-                archivo.name
-            );
-
-            localStorage.setItem(
-                "fechaMetaCobranza",
-                new Date().toLocaleString("es-PE")
-            );
-
-            // ==========================================
-            // ACTUALIZAR SOLO KPI COBRANZA
-            // ==========================================
-
-            const contenedor =
-                document.getElementById("kpiCobranzaWrapper");
-
-            if(contenedor){
-
-                contenedor.innerHTML =
-                    generarKpiCobranza();
-
-            }else{
-
-                console.warn(
-                    "No se encontró kpiCobranzaWrapper. " +
-                    "Primero cargue o actualice el KPI."
-                );
-
+            const metas = [];
+            for(let i = filaEncabezado + 1; i < matriz.length; i++){
+                const fila = matriz[i];
+                const usuario = String(fila[columnas.usuario] ?? "").trim().toUpperCase();
+                if(!usuario) continue;
+                metas.push({
+                    "Usuario": usuario,
+                    "Meta Reduccion Saldo": numero(fila[columnas.metaSaldo]),
+                    "Meta Reduccion Operaciones": numero(fila[columnas.metaOperaciones]),
+                    "Saldo Inicial": numero(fila[columnas.saldoInicial]),
+                    "Operaciones Iniciales": numero(fila[columnas.clientesIniciales])
+                });
             }
 
-            // ==========================================
-            // CONFIRMAR
-            // ==========================================
+            const metaEBENITES = metas.find(m => normalizar(m.Usuario) === "EBENITES");
+            if(!metaEBENITES || metaEBENITES["Meta Reduccion Saldo"] <= 0 || metaEBENITES["Saldo Inicial"] <= 0){
+                console.error("METAS LEÍDAS:", metas);
+                alert("El Excel se leyó, pero no contiene una meta y saldo inicial válidos para EBENITES.");
+                return;
+            }
+
+            // Persistir solo después de validar el registro completo.
+            localStorage.setItem("metasCobranza", JSON.stringify(metas));
+            localStorage.setItem("nombreMetaCobranza", archivo.name);
+            localStorage.setItem("fechaMetaCobranza", new Date().toLocaleString("es-PE"));
+
+            const wrapper = document.getElementById("kpiCobranzaWrapper");
+            if(wrapper && typeof generarKpiCobranza === "function"){
+                wrapper.innerHTML = generarKpiCobranza();
+            }
+
+            // Refrescar también el módulo de reducción semanal si existe su contenedor.
+            const reduccion = document.getElementById("kpiReduccionMora31Wrapper");
+            if(reduccion && typeof generarKpiReduccionMora31 === "function"){
+                reduccion.innerHTML = generarKpiReduccionMora31();
+            }
 
             alert(
-                "✅ METAS DE COBRANZA CARGADAS\n\n" +
-                "Usuario: " + metaEBENITES["Usuario"] +
-                "\nMeta reducción saldo: S/ " +
-                metaEBENITES["Meta Reduccion Saldo"].toLocaleString("es-PE") +
-                "\nMeta reducción operaciones: " +
-                metaEBENITES["Meta Reduccion Operaciones"] +
-                "\nSaldo inicial: S/ " +
-                metaEBENITES["Saldo Inicial"].toLocaleString("es-PE") +
-                "\nOperaciones iniciales: " +
-                metaEBENITES["Operaciones Iniciales"] +
-                "\n\n📉 Solo se actualizó el KPI de Cobranza."
+                "METAS DE COBRANZA CARGADAS CORRECTAMENTE\n\n" +
+                "Usuario: EBENITES\n" +
+                "Meta reducción: S/ " + metaEBENITES["Meta Reduccion Saldo"].toLocaleString("es-PE") + "\n" +
+                "Meta operaciones: " + metaEBENITES["Meta Reduccion Operaciones"] + "\n" +
+                "Mora noviembre: S/ " + metaEBENITES["Saldo Inicial"].toLocaleString("es-PE") + "\n" +
+                "Clientes noviembre: " + metaEBENITES["Operaciones Iniciales"]
             );
 
-            console.log(
-                "✅ METAS DE COBRANZA:",
-                metas
-            );
-
+            console.log("METAS COBRANZA VALIDADAS:", metas);
             input.value = "";
 
         }catch(error){
-
-            console.error(
-                "❌ ERROR METAS COBRANZA:",
-                error
-            );
-
-            alert(
-                "❌ Error al procesar las metas de cobranza.\n\n" +
-                error.message
-            );
-
+            console.error("ERROR AL IMPORTAR METAS COBRANZA:", error);
+            alert("Error al procesar el Excel de metas: " + error.message);
         }
-
     };
 
     lector.readAsArrayBuffer(archivo);
-
 }
+
 // ==========================================
 // CARGAR PRODUCCIÓN KPI
 // ==========================================
@@ -8700,3 +8547,4 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
+

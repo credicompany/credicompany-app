@@ -2624,7 +2624,7 @@ resumen += generarCuadroDesembolsosAsesor(
     window.esAdmin === true
 );
 // ======================================================
-// KPI DE COBRANZA SLOPEZ
+// KPI DE COBRANZA EBENITES
 // BLOQUE INDEPENDIENTE
 // ======================================================
 
@@ -3414,7 +3414,7 @@ if(atraso >= 9 || esCastigado){
 
 // ======================================================
 // KPI DE COBRANZA - REDUCCIÓN DE MORA 31+
-// SOLO SALDO CAPITAL DE SLOPEZ
+// SOLO SALDO CAPITAL DE EBENITES
 // FUENTE: METAS.COBRANZAS + DATA GENERAL
 // Reemplaza desde function generarKpiCobranza(){
 // hasta inmediatamente antes de:
@@ -3423,7 +3423,7 @@ if(atraso >= 9 || esCastigado){
 
 function generarKpiCobranza(){
 
-    const USUARIO_COBRANZA = "SLOPEZ";
+    const USUARIO_COBRANZA = "EBENITES";
 
     // ==========================================
     // LEER META Y BASE INICIAL DESDE EXCEL
@@ -3497,7 +3497,7 @@ function generarKpiCobranza(){
         ">
             <b>⚠️ KPI DE COBRANZA: FALTAN DATOS EN METAS.COBRANZAS</b>
             <div style="margin-top:5px;">
-                Verifique que el registro de SLOPEZ tenga las columnas
+                Verifique que el registro de EBENITES tenga las columnas
                 <b>Meta Reduccion Saldo</b> y <b>Saldo Inicial</b>,
                 con valores mayores a cero.
             </div>
@@ -3530,7 +3530,7 @@ function generarKpiCobranza(){
             color:#9A3412;
             font-size:12px;
         ">
-            <b>📉 KPI DE COBRANZA - SLOPEZ</b>
+            <b>📉 KPI DE COBRANZA - EBENITES</b>
             <div style="margin-top:5px;">
                 Cargue DATA GENERAL para actualizar la cartera de mora 31+.
             </div>
@@ -3559,7 +3559,7 @@ function generarKpiCobranza(){
     };
 
     // ==========================================
-    // CALCULAR SALDO ACTUAL DE SLOPEZ
+    // CALCULAR SALDO ACTUAL DE EBENITES
     // SOLO MORA DE 31 DÍAS A MÁS
     // ==========================================
 
@@ -3781,7 +3781,7 @@ function generarKpiCobranza(){
             <div>
                 <h2 class="cob-titulo">📉 KPI DE COBRANZA</h2>
                 <div class="cob-subtitulo">
-                    Usuario: <b>SLOPEZ</b> · Cartera de 31 días a más
+                    Usuario: <b>EBENITES</b> · Cartera de 31 días a más
                 </div>
             </div>
             <div class="cob-badge">🔴 COBRANZA PESADA</div>
@@ -3830,7 +3830,7 @@ function generarKpiCobranza(){
             &nbsp;·&nbsp;
             <b>Fuente:</b> DATA GENERAL
             &nbsp;·&nbsp;
-            <b>Filtro:</b> SLOPEZ / 31 días a más
+            <b>Filtro:</b> EBENITES / 31 días a más
         </div>
 
     </div>`;
@@ -3839,12 +3839,12 @@ function generarKpiCobranza(){
 // ======================================================
 // NUEVO KPI INDEPENDIENTE
 // REDUCCIÓN DE MORA 31+
-// SOLO CARTERA SLOPEZ
+// SOLO CARTERA EBENITES
 // ======================================================
 
 function generarKpiReduccionMora31(){
 
-    const USUARIO = "SLOPEZ";
+    const USUARIO = "EBENITES";
 const BONO_SEMANAL = 250;
 const BONO_MENSUAL = 1500;
 
@@ -3922,14 +3922,14 @@ const BONO_MENSUAL = 1500;
                 border-radius:8px;
             ">
                 No se encontraron la meta mensual y el saldo
-                inicial de SLOPEZ en el Excel de Metas.
+                inicial de EBENITES en el Excel de Metas.
                 Carga nuevamente el archivo.
             </div>
         `;
     }
 
     // ==========================================
-    // FILTRAR EXCLUSIVAMENTE SLOPEZ
+    // FILTRAR EXCLUSIVAMENTE EBENITES
     // MORA DE 31 DÍAS A MÁS
     // ==========================================
 
@@ -4347,7 +4347,7 @@ style="
             font-size:9px;
             color:#64748B;
         ">
-            SLOPEZ · CARTERA ASIGNADA
+            EBENITES · CARTERA ASIGNADA
         </div>
 
     </div>
@@ -4419,7 +4419,7 @@ style="
                         font-weight:800;
                         border:1px solid #D6E1EC;
                     ">
-                        SLOPEZ
+                        EBENITES
                     </td>
 
                     <td style="
@@ -7294,17 +7294,17 @@ for(let i = filaEncabezado + 1; i < matriz.length; i++){
 }
 
             // ==========================================
-            // VALIDAR USUARIO SLOPEZ
+            // VALIDAR USUARIO EBENITES
             // ==========================================
 
-            const metaSLOPEZ = metas.find(m =>
-                m["Usuario"] === "SLOPEZ"
+            const metaEBENITES = metas.find(m =>
+                String(m["Usuario"] || "").trim().toUpperCase() === "EBENITES"
             );
 
-            if(!metaSLOPEZ){
+            if(!metaEBENITES){
 
                 alert(
-                    "❌ El archivo no contiene metas para SLOPEZ."
+                    "❌ El archivo no contiene metas para EBENITES."
                 );
 
                 console.error("METAS LEÍDAS:",metas);
@@ -7359,15 +7359,15 @@ for(let i = filaEncabezado + 1; i < matriz.length; i++){
 
             alert(
                 "✅ METAS DE COBRANZA CARGADAS\n\n" +
-                "Usuario: " + metaSLOPEZ["Usuario"] +
+                "Usuario: " + metaEBENITES["Usuario"] +
                 "\nMeta reducción saldo: S/ " +
-                metaSLOPEZ["Meta Reduccion Saldo"].toLocaleString("es-PE") +
+                metaEBENITES["Meta Reduccion Saldo"].toLocaleString("es-PE") +
                 "\nMeta reducción operaciones: " +
-                metaSLOPEZ["Meta Reduccion Operaciones"] +
+                metaEBENITES["Meta Reduccion Operaciones"] +
                 "\nSaldo inicial: S/ " +
-                metaSLOPEZ["Saldo Inicial"].toLocaleString("es-PE") +
+                metaEBENITES["Saldo Inicial"].toLocaleString("es-PE") +
                 "\nOperaciones iniciales: " +
-                metaSLOPEZ["Operaciones Iniciales"] +
+                metaEBENITES["Operaciones Iniciales"] +
                 "\n\n📉 Solo se actualizó el KPI de Cobranza."
             );
 
@@ -8469,19 +8469,8 @@ function generarHTMLHistorialBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-
-        // CONSERVAR UN SOLO CIERRE SEMANAL:
-        // 1) ordenar por fecha de cierre;
-        // 2) conservar el más reciente;
-        // 3) depurar también localStorage para no acumular semanas.
-        historial.sort((a, b) => {
-            const fechaA = new Date(a?.fechaCierre || a?.fechaClave || 0).getTime() || 0;
-            const fechaB = new Date(b?.fechaCierre || b?.fechaClave || 0).getTime() || 0;
-            return fechaA - fechaB;
-        });
-
-        historial = historial.length ? [historial[historial.length - 1]] : [];
-        localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
+        // Mantener únicamente el cierre semanal más reciente.
+        historial = historial.slice(-1);
     }catch(error){
         historial = [];
     }
@@ -8504,12 +8493,7 @@ function generarHTMLHistorialBonosMora(){
         return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
     };
 
-    // La vista nunca debe renderizar más de un cierre, aunque exista
-    // información antigua o duplicada en el almacenamiento del navegador.
-    const ultimoCierreVisible = historial.length
-        ? historial[historial.length - 1]
-        : null;
-    const cierres = ultimoCierreVisible ? [ultimoCierreVisible] : [];
+    const cierres = historial.slice().reverse();
 
     if(!cierres.length){
         return `
@@ -8658,19 +8642,8 @@ function cerrarSemanaBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-
-        // CONSERVAR UN SOLO CIERRE SEMANAL:
-        // 1) ordenar por fecha de cierre;
-        // 2) conservar el más reciente;
-        // 3) depurar también localStorage para no acumular semanas.
-        historial.sort((a, b) => {
-            const fechaA = new Date(a?.fechaCierre || a?.fechaClave || 0).getTime() || 0;
-            const fechaB = new Date(b?.fechaCierre || b?.fechaClave || 0).getTime() || 0;
-            return fechaA - fechaB;
-        });
-
-        historial = historial.length ? [historial[historial.length - 1]] : [];
-        localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
+        // Mantener únicamente el cierre semanal más reciente.
+        historial = historial.slice(-1);
     }catch(error){
         historial = [];
     }

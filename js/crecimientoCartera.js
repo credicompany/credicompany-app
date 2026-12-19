@@ -265,13 +265,26 @@ document.getElementById("excelCarteraCrecimiento")
         // La clasificación es opcional en la búsqueda inicial para admitir
         // encabezados equivalentes: Clasificacion, Calificacion, Categoria, etc.
         const encabezadosCC = filas[estructura.fila].map(normalizarCC);
+        // DATA GENERAL contiene dos campos distintos:
+        // "Clasificacion SBS" = NORMAL / CPP / DEFICIENTE / DUDOSO / PÉRDIDA.
+        // "Clasificacion" = Vigente / Crítico / Riesgoso / Atrasado.
+        // Para el análisis de riesgo SIEMPRE priorizamos Clasificacion SBS.
         const posiblesClasificacionCC = [
-            "CLASIFICACION", "CALIFICACION", "CLASIFICACION DE RIESGO",
-            "CATEGORIA DE RIESGO", "CATEGORIA", "RIESGO"
+            "CLASIFICACION SBS",
+            "CALIFICACION SBS",
+            "CLASIFICACION DE RIESGO",
+            "CALIFICACION DE RIESGO",
+            "CLASIFICACION",
+            "CALIFICACION",
+            "CATEGORIA DE RIESGO",
+            "CATEGORIA",
+            "RIESGO"
         ];
-        const indiceClasificacionCC = encabezadosCC.findIndex(h =>
-            posiblesClasificacionCC.includes(h)
-        );
+        let indiceClasificacionCC = -1;
+        for (const encabezado of posiblesClasificacionCC) {
+            indiceClasificacionCC = encabezadosCC.indexOf(encabezado);
+            if (indiceClasificacionCC >= 0) break;
+        }
         if (indiceClasificacionCC < 0) {
             alert("DATA GENERAL no contiene una columna de Clasificación/Calificación. Agrega esa columna para calcular NORMAL, CPP, DEFICIENTE, DUDOSO y PÉRDIDA.");
             return;
@@ -576,32 +589,6 @@ resultadoCierreCrecimiento = {
     <div>${par30.toFixed(2)}%</div>
     <small>Saldo: ${soles(saldoMora30)}</small>
 </div>
-        </div>
-
-        <h3 style="margin-top:25px;">📊 Saldo de capital por clasificación de riesgo</h3>
-        <p style="margin:4px 0 12px;color:#64748B;font-size:12px;">
-            Distribución calculada directamente desde la columna de clasificación de DATA GENERAL.
-        </p>
-        <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                <thead><tr style="background:#123B63;color:white;">
-                    <th style="padding:9px;text-align:left;">CLASIFICACIÓN</th>
-                    <th style="padding:9px;text-align:right;">SALDO CAPITAL</th>
-                    <th style="padding:9px;text-align:right;">PARTICIPACIÓN</th>
-                </tr></thead><tbody>
-                    ${["NORMAL","CPP","DEFICIENTE","DUDOSO","PERDIDA","SIN CLASIFICAR"].map(cat => `
-                        <tr style="border-bottom:1px solid #E2E8F0;">
-                            <td style="padding:9px;font-weight:700;">${cat === "PERDIDA" ? "PÉRDIDA" : cat}</td>
-                            <td style="padding:9px;text-align:right;">${soles(saldoPorClasificacion[cat])}</td>
-                            <td style="padding:9px;text-align:right;">${carteraActual > 0 ? (saldoPorClasificacion[cat] / carteraActual * 100).toFixed(2) : "0.00"}%</td>
-                        </tr>`).join("")}
-                    <tr style="background:#E8F0F7;font-weight:800;">
-                        <td style="padding:9px;">TOTAL CARTERA</td>
-                        <td style="padding:9px;text-align:right;">${soles(saldoPorClasificacion.total)}</td>
-                        <td style="padding:9px;text-align:right;">${carteraActual > 0 ? (saldoPorClasificacion.total / carteraActual * 100).toFixed(2) : "0.00"}%</td>
-                    </tr>
-                </tbody>
-            </table>
         </div>
 
         <h3 style="margin-top:25px;">
@@ -1212,12 +1199,13 @@ function mostrarComparativoCrecimiento(actual, anterior) {
 
         </div>
 
-        <h3 style="margin-top:24px;">📊 Comparativo mensual por clasificación</h3>
+        <h3 style="margin-top:24px;">📊 Saldo de capital por clasificación de riesgo · comparativo mensual</h3>
         <div style="overflow-x:auto;">
             <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:560px;">
                 <thead><tr style="background:#123B63;color:white;">
-                    <th style="padding:9px;text-align:left;">CLASIFICACIÓN</th>
-                    <th style="padding:9px;text-align:right;">MES ACTUAL</th>
+                    <th style="padding:9px;text-align:left;">CLASIFICACIÓN SBS</th>
+                    <th style="padding:9px;text-align:right;">SALDO ACTUAL</th>
+                    <th style="padding:9px;text-align:right;">PARTICIPACIÓN</th>
                     <th style="padding:9px;text-align:right;">MES ANTERIOR</th>
                     <th style="padding:9px;text-align:right;">VARIACIÓN</th>
                 </tr></thead>
@@ -1227,17 +1215,27 @@ function mostrarComparativoCrecimiento(actual, anterior) {
                     const anteriorValor = anterior && anterior.saldoPorClasificacion
                         ? Number(anterior.saldoPorClasificacion[cat] || 0) : null;
                     const diferencia = anteriorValor === null ? null : actualValor - anteriorValor;
+                    const participacion = Number(actual.carteraActual || 0) > 0
+                        ? (actualValor / Number(actual.carteraActual)) * 100 : 0;
                     return `<tr style="border-bottom:1px solid #E2E8F0;">
                         <td style="padding:9px;font-weight:700;">${cat === "PERDIDA" ? "PÉRDIDA" : cat}</td>
                         <td style="padding:9px;text-align:right;">${formatoSoles(actualValor)}</td>
+                        <td style="padding:9px;text-align:right;">${participacion.toFixed(2)}%</td>
                         <td style="padding:9px;text-align:right;">${anteriorValor === null ? "Sin histórico" : formatoSoles(anteriorValor)}</td>
                         <td style="padding:9px;text-align:right;font-weight:700;color:${diferencia === null ? "#64748B" : diferencia > 0 ? "#DC2626" : diferencia < 0 ? "#15803D" : "#64748B"};">${diferencia === null ? "Sin histórico" : (diferencia > 0 ? "+" : "") + formatoSoles(diferencia)}</td>
                     </tr>`;
                 }).join("")}
+                <tr style="background:#E8F0F7;font-weight:800;">
+                    <td style="padding:10px;">TOTAL CARTERA</td>
+                    <td style="padding:10px;text-align:right;">${formatoSoles(actual.carteraActual)}</td>
+                    <td style="padding:10px;text-align:right;">100.00%</td>
+                    <td style="padding:10px;text-align:right;">${anterior ? formatoSoles(anterior.carteraActual) : "Sin histórico"}</td>
+                    <td style="padding:10px;text-align:right;">${anterior ? (Number(actual.carteraActual || 0) - Number(anterior.carteraActual || 0) >= 0 ? "+" : "") + formatoSoles(Number(actual.carteraActual || 0) - Number(anterior.carteraActual || 0)) : "Sin histórico"}</td>
+                </tr>
                 </tbody>
             </table>
         </div>
-        <p style="font-size:11px;color:#64748B;margin-top:7px;">El comparativo utiliza el cierre mensual guardado en Firebase. Para meses anteriores al registro de esta mejora aparecerá “Sin histórico” en el desglose por clasificación.</p>
+        <p style="font-size:11px;color:#64748B;margin-top:7px;">La clasificación se toma de la columna “Clasificacion SBS” de DATA GENERAL (NORMAL, CPP, DEFICIENTE, DUDOSO y PÉRDIDA). La participación se calcula sobre el saldo total actual. Para cierres anteriores sin desglose guardado aparecerá “Sin histórico”.</p>
 
     `;
 }
@@ -1587,10 +1585,6 @@ function cargarHistoricoCrecimientoCartera() {
                     <span>cierres mensuales registrados</span>
                 </div>
 
-                ${graficoCartera()}
-
-                ${graficoMovimientos()}
-
                 <h4 class="cc-historico-subtitulo">
                     📅 Detalle de cierres mensuales
                 </h4>
@@ -1715,4 +1709,3 @@ function restaurarEstadoCrecimientoCartera() {
             console.error("Error restaurando trabajo:", error);
         });
 }
-

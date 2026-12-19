@@ -1,111 +1,138 @@
-// LOGIN
-function login(){
-let user=usuario.value.trim();
-let pass=clave.value.trim();
+// =========================================================
+// CREDICOMPANY V3.0 - LOGIN CORREGIDO
+// Mantiene la validacion local existente y los permisos actuales.
+// =========================================================
 
-if(
-(user==="admin" && pass==="1234") ||
-(user==="operaciones" && pass==="1234")
-){
-window.usuarioAutenticado = user.toLowerCase().trim();
-window.esAdmin = window.usuarioAutenticado === "admin";
-asesor = user.toLowerCase().trim();
+function login() {
+    const campoUsuario = document.getElementById("usuario");
+    const campoClave = document.getElementById("clave");
 
-windwindow.esAdmin = (user === "admin");ow.esAdmin = true;
+    const user = (campoUsuario?.value || "").trim().toLowerCase();
+    const pass = (campoClave?.value || "").trim();
 
-cargarPerfilAsesor(asesor);
+    const loginDiv = document.getElementById("loginDiv");
+    const dashboard = document.getElementById("dashboard");
 
-loginDiv.style.display="none";
-dashboard.style.display="block";
-
-document.getElementById("boxAdmin").style.display="flex";
-document.getElementById("panelExcel").style.display="block";
-document.getElementById("panelAsesores").style.display="grid";
-document.getElementById("boxKpiFinanciero").style.display="flex";
-document.getElementById("boxResultadoMensual").style.display="flex";
-const boxCrecimiento = document.getElementById("boxCrecimientoCartera");
-
-if(boxCrecimiento){
-    boxCrecimiento.style.display =
-        user === "admin" ? "flex" : "none";
-}
-actualizarResumen();
-    if (!bienvenidaReproducida) {
-    bienvenidaReproducida = true;
-    hablarBienvenida(asesor);
-}
-
-return;
-}
-
-let usuarios=JSON.parse(localStorage.getItem("usuarios"))||[];
-
-let encontrado = usuarios.find(
-    u =>
-    (u.user || "").toLowerCase().trim() === user.toLowerCase().trim() &&
-    (u.pass || "").trim() === pass.trim()
-);
-
-if(encontrado){
-window.usuarioAutenticado = user.toLowerCase().trim();
-window.esAdmin = false;
-
-    asesor = user.toLowerCase().trim();
-    window.esAdmin = false;
-    document.getElementById("boxCrecimientoCartera").style.display="none";
-if(asesor==="ebenites"){
-
-document.getElementById("boxKpiFinanciero").style.display="flex";
-
-document.getElementById("boxResultadoMensual").style.display="flex";
-
-document.getElementById("boxInteligencia").style.display="flex";
-
-}else{
-
-document.getElementById("boxKpiFinanciero").style.display="none";
-
-document.getElementById("boxResultadoMensual").style.display="none";
-
-document.getElementById("boxInteligencia").style.display="none";
-
-}
-    nombreAsesor.innerText = asesor;
-
-    cargarPerfilAsesor(asesor);
-
-    loginDiv.style.display="none";
-    dashboard.style.display="block";
-
-    document.getElementById("boxAdmin").style.display="none";
-
-    if(asesor === "slopez"){
-        document.getElementById("panelAsesores").style.display="grid";
-    }else{
-        document.getElementById("panelAsesores").style.display="none";
+    if (!user || !pass) {
+        alert("Ingrese su usuario y contraseña.");
+        return;
     }
-// Solo Administrador y Operaciones pueden ver Cargar Excel
-if(asesor === "admin" || asesor === "operaciones"){
 
-    document.getElementById("panelExcel").style.display="block";
+    // Accesos internos de Administrador y Operaciones.
+    if (
+        (user === "admin" && pass === "1234") ||
+        (user === "operaciones" && pass === "1234")
+    ) {
+        window.usuarioAutenticado = user;
+        window.esAdmin = (user === "admin");
+        asesor = user;
 
+        if (typeof window.cargarPerfilAsesor === "function") {
+            window.cargarPerfilAsesor(asesor);
+        }
 
-}else{
+        if (loginDiv) loginDiv.style.display = "none";
+        if (dashboard) dashboard.style.display = "block";
 
-    document.getElementById("panelExcel").style.display="none";
+        const header = document.querySelector(".headerNuevo");
+        const resumen = document.querySelector(".resumen");
+        if (header) header.style.display = "block";
+        if (resumen) resumen.style.display = "grid";
 
+        const mostrar = (id, visible, display = "block") => {
+            const elemento = document.getElementById(id);
+            if (elemento) elemento.style.display = visible ? display : "none";
+        };
+
+        mostrar("boxAdmin", user === "admin", "flex");
+        mostrar("panelExcel", true);
+        mostrar("panelAsesores", true, "grid");
+        mostrar("boxKpiFinanciero", true, "flex");
+        mostrar("boxResultadoMensual", true, "flex");
+        mostrar("boxInteligencia", true, "flex");
+        mostrar("boxCrecimientoCartera", user === "admin", "flex");
+
+        if (typeof window.renderBotonesAsesores === "function" && user === "admin") {
+            window.renderBotonesAsesores();
+        }
+
+        if (typeof window.actualizarResumen === "function") {
+            window.actualizarResumen();
+        }
+
+        reproducirBienvenidaLogin(asesor);
+        return;
+    }
+
+    // Acceso de asesores registrados en localStorage.
+    let usuarios = [];
+    try {
+        usuarios = JSON.parse(localStorage.getItem("usuarios") || "[]");
+        if (!Array.isArray(usuarios)) usuarios = [];
+    } catch (error) {
+        console.error("No se pudo leer la lista de usuarios:", error);
+        usuarios = [];
+    }
+
+    const encontrado = usuarios.find(u =>
+        (u.user || "").toLowerCase().trim() === user &&
+        (u.pass || "").trim() === pass
+    );
+
+    if (!encontrado) {
+        alert("❌ Usuario o clave incorrectos");
+        return;
+    }
+
+    window.usuarioAutenticado = user;
+    window.esAdmin = false;
+    asesor = user;
+
+    if (typeof window.cargarPerfilAsesor === "function") {
+        window.cargarPerfilAsesor(asesor);
+    }
+
+    if (loginDiv) loginDiv.style.display = "none";
+    if (dashboard) dashboard.style.display = "block";
+
+    const nombreAsesor = document.getElementById("nombreAsesor");
+    if (nombreAsesor) nombreAsesor.innerText = asesor;
+
+    const mostrar = (id, visible, display = "block") => {
+        const elemento = document.getElementById(id);
+        if (elemento) elemento.style.display = visible ? display : "none";
+    };
+
+    mostrar("boxAdmin", false);
+    mostrar("boxCrecimientoCartera", false);
+    mostrar("panelAsesores", asesor === "slopez", "grid");
+    mostrar("panelExcel", false);
+
+    const accesoIndicadores = (asesor === "ebenites");
+    mostrar("boxKpiFinanciero", accesoIndicadores, "flex");
+    mostrar("boxResultadoMensual", accesoIndicadores, "flex");
+    mostrar("boxInteligencia", accesoIndicadores, "flex");
+
+    if (typeof window.actualizarResumen === "function") {
+        window.actualizarResumen();
+    }
+
+    reproducirBienvenidaLogin(asesor);
 }
 
-    actualizarResumen();
+// Evita que un saludo no definido o un error de voz bloquee el acceso.
+function reproducirBienvenidaLogin(usuarioActual) {
+    if (window.bienvenidaReproducida) return;
+    window.bienvenidaReproducida = true;
 
-    if (!bienvenidaReproducida) {
-    bienvenidaReproducida = true;
-    hablarBienvenida(asesor);
+    if (typeof window.hablarBienvenida === "function") {
+        try {
+            window.hablarBienvenida(usuarioActual);
+        } catch (error) {
+            console.warn("No se pudo reproducir el saludo:", error);
+        }
+    }
 }
 
-}else{
-
-    alert("❌ Usuario o clave incorrectos");
-
-}
-}
+// Garantiza que el onclick="login()" del HTML encuentre la función.
+window.login = login;

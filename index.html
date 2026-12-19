@@ -5555,45 +5555,135 @@ No existen datos
     </p>
 </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:15px;margin-top:20px;">
+        <style>
+            /* Diseño compacto: análisis de crecimiento de cartera */
+            #contenidoCrecimientoCartera .cc-archivos-grid {
+                display:grid;
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:10px;
+                margin-top:12px;
+            }
+            #contenidoCrecimientoCartera .cc-archivo-card {
+                min-width:0;
+                padding:10px 12px !important;
+                margin:0 !important;
+                border:1px solid #DCE4EC;
+                border-radius:10px;
+                box-shadow:0 1px 4px rgba(15,45,70,.06);
+            }
+            #contenidoCrecimientoCartera .cc-archivo-card h4 {
+                margin:0 0 5px !important;
+                font-size:13px;
+                line-height:1.3;
+                color:#123B63;
+            }
+            #contenidoCrecimientoCartera .cc-archivo-card p {
+                margin:4px 0 6px !important;
+                font-size:11px;
+                line-height:1.3;
+            }
+            #contenidoCrecimientoCartera .cc-archivo-card input[type="file"] {
+                display:block;
+                width:100%;
+                max-width:100%;
+                box-sizing:border-box;
+                padding:5px;
+                font-size:11px;
+                border:1px solid #D8E0E8;
+                border-radius:7px;
+                background:#F8FAFC;
+            }
+            #contenidoCrecimientoCartera .cc-estado-archivo {
+                margin:6px 0 0 !important;
+                color:#64748B;
+                font-size:10px !important;
+            }
+            #contenidoCrecimientoCartera .cc-acciones {
+                display:grid;
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:10px;
+                margin-top:12px;
+            }
+            #contenidoCrecimientoCartera .cc-btn-accion {
+                display:flex;
+                align-items:center;
+                justify-content:center;
+                width:100%;
+                min-height:40px;
+                margin:0 !important;
+                padding:9px 12px;
+                border:0;
+                border-radius:9px;
+                color:#fff !important;
+                font-size:12px;
+                font-weight:700;
+                line-height:1.25;
+                text-align:center;
+                cursor:pointer;
+                box-shadow:0 2px 5px rgba(15,45,70,.14);
+            }
+            #contenidoCrecimientoCartera .cc-btn-procesar {
+                background:#123B63 !important;
+            }
+            #contenidoCrecimientoCartera .cc-btn-guardar {
+                background:#159653 !important;
+            }
+            #contenidoCrecimientoCartera .cc-btn-accion:disabled {
+                background:#94A3B8 !important;
+                color:#fff !important;
+                opacity:1 !important;
+                cursor:not-allowed;
+                box-shadow:none;
+            }
+            @media (max-width:600px) {
+                #contenidoCrecimientoCartera .cc-archivos-grid {
+                    grid-template-columns:1fr;
+                    gap:8px;
+                    margin-top:9px;
+                }
+                #contenidoCrecimientoCartera .cc-archivo-card {
+                    padding:9px 10px !important;
+                }
+                #contenidoCrecimientoCartera .cc-acciones {
+                    grid-template-columns:1fr;
+                    gap:8px;
+                    margin-top:9px;
+                }
+                #contenidoCrecimientoCartera .cc-btn-accion {
+                    min-height:42px;
+                    font-size:12px;
+                }
+            }
+        </style>
 
-            <div class="card" style="padding:18px;border:1px solid #DCE4EC;">
+        <div class="cc-archivos-grid">
+            <div class="card cc-archivo-card">
                 <h4>📊 1. Cartera y desembolsos</h4>
                 <p>Archivo DATA GENERAL</p>
-
-                <input type="file"
-                       id="excelCarteraCrecimiento"
-                       accept=".xlsx,.xls">
-
-                <p id="estadoExcelCartera">Pendiente de carga</p>
+                <input type="file" id="excelCarteraCrecimiento" accept=".xlsx,.xls">
+                <p id="estadoExcelCartera" class="cc-estado-archivo">Pendiente de carga</p>
             </div>
 
-            <div class="card" style="padding:18px;border:1px solid #DCE4EC;">
+            <div class="card cc-archivo-card">
                 <h4>💰 2. Amortizaciones de capital</h4>
                 <p>Archivo INGRESO</p>
-
-                <input type="file"
-                       id="excelAmortizaciones"
-                       accept=".xlsx,.xls">
-
-                <p id="estadoExcelAmortizaciones">Pendiente de carga</p>
+                <input type="file" id="excelAmortizaciones" accept=".xlsx,.xls">
+                <p id="estadoExcelAmortizaciones" class="cc-estado-archivo">Pendiente de carga</p>
             </div>
-
         </div>
 
-        <div style="margin-top:20px;">
-            <button onclick="procesarCrecimientoCartera()">
+        <div class="cc-acciones">
+            <button type="button" class="cc-btn-accion cc-btn-procesar"
+                    onclick="procesarCrecimientoCartera()">
                 📈 Procesar análisis
             </button>
 
-          <button
-    id="btnGuardarCierreCartera"
-    onclick="guardarCierreCrecimientoCartera()"
-    disabled
-    style="margin-top:10px;"
->
-    💾 Guardar cierre mensual
-</button>
+            <button type="button" id="btnGuardarCierreCartera"
+                    class="cc-btn-accion cc-btn-guardar"
+                    onclick="guardarCierreCrecimientoCartera()"
+                    disabled>
+                💾 Guardar cierre mensual
+            </button>
         </div>
 
         <div id="resultadoCrecimientoCartera" style="margin-top:20px;"></div>

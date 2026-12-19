@@ -1,5 +1,11 @@
-self.addEventListener("install", e => self.skipWaiting());
-self.addEventListener("activate", e => self.clients.claim());
+// CREDICOMPANY - Service Worker de actualización
+// No almacena archivos en caché: deja que el navegador solicite los recursos al servidor.
+self.addEventListener("install", event => {
+  self.skipWaiting();
+});
 
-// SIN CACHE (evita errores)
-self.addEventListener("fetch", () => {});
+self.addEventListener("activate", event => {
+  event.waitUntil(self.clients.claim());
+});
+
+// Sin listener fetch: no interceptar solicitudes ni servir archivos antiguos.

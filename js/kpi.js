@@ -8435,11 +8435,15 @@ function cerrarSemanaBonosMora(){
         return;
     }
 
-    const hoy = new Date();
-    if(hoy.getDay() !== 6){
-        alert("El cierre oficial de mora debe realizarse el sábado, después de cargar la Data General final del día.");
-        return;
-    }
+   const hoy = new Date();
+
+// PERMITIR CIERRE OFICIAL SÁBADO Y DOMINGO
+if(hoy.getDay() !== 6 && hoy.getDay() !== 0){
+
+    alert("El cierre oficial de mora puede realizarse únicamente el sábado o domingo, después de cargar la Data General final.");
+
+    return;
+}
 
     const fechaClave = [
         hoy.getFullYear(),

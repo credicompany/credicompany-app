@@ -1,6 +1,7 @@
 // =========================================================
-// CREDICOMPANY V3.0 - LOGIN CORREGIDO
-// Mantiene la validacion local existente y los permisos actuales.
+// CREDICOMPANY V3.0 - LOGIN
+// Centro Único de Carga: visible exclusivamente para ADMIN.
+// Mantiene la validación local y los permisos existentes.
 // =========================================================
 
 function login() {
@@ -45,7 +46,11 @@ function login() {
         };
 
         mostrar("boxAdmin", user === "admin", "flex");
-        mostrar("panelExcel", true);
+
+        // CENTRO ÚNICO DE CARGA:
+        // Solo el administrador puede verlo. Operaciones no lo verá.
+        mostrar("panelExcel", user === "admin");
+
         mostrar("panelAsesores", true, "grid");
         mostrar("boxKpiFinanciero", true, "flex");
         mostrar("boxResultadoMensual", true, "flex");
@@ -106,6 +111,8 @@ function login() {
     mostrar("boxAdmin", false);
     mostrar("boxCrecimientoCartera", false);
     mostrar("panelAsesores", asesor === "slopez", "grid");
+
+    // El Centro Único de Carga permanece oculto para todos los asesores.
     mostrar("panelExcel", false);
 
     const accesoIndicadores = (asesor === "ebenites");

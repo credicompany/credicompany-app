@@ -6480,80 +6480,33 @@ document.getElementById(
     min-width:0;
 }
 @media(max-width:768px){
-    /* Aprovechar el ancho disponible del contenedor sin desbordar el móvil */
-    #resumenFinanciero{
-        display:block!important;
-        width:100%!important;
-        max-width:none!important;
-        min-width:0!important;
-        margin:0!important;
-        padding:0!important;
-        box-sizing:border-box!important;
-    }
+    #resumenFinanciero{padding:0!important;}
     #resumenFinanciero .kf-navegacion{
-        width:100%!important;
         grid-template-columns:repeat(2,minmax(0,1fr))!important;
-        gap:4px!important;
-        margin:0 0 6px!important;
+        gap:6px!important;
+        margin-bottom:9px!important;
     }
     #resumenFinanciero .card-resumen{
-        min-width:0!important;
-        min-height:40px!important;
-        padding:4px 3px!important;
-        gap:1px!important;
-        font-size:10px!important;
-        line-height:1.1!important;
-        border-radius:7px!important;
-    }
-    #resumenFinanciero #panelResumen{
-        width:100%!important;
-        min-width:0!important;
-        margin:0!important;
-        padding:0!important;
+        min-height:48px!important;
+        padding:6px 4px!important;
+        font-size:11px!important;
+        border-radius:9px!important;
     }
     #resumenFinanciero #panelResumen > .kf-indicadores{
-        width:100%!important;
         grid-template-columns:repeat(2,minmax(0,1fr))!important;
-        gap:4px!important;
-        margin:0!important;
+        gap:6px!important;
     }
     #resumenFinanciero .kf-metrica{
-        min-width:0!important;
-        min-height:56px!important;
-        padding:4px 3px!important;
-        gap:1px!important;
-        border-radius:7px!important;
-        box-shadow:0 1px 3px rgba(18,63,99,.05)!important;
+        min-height:66px!important;
+        padding:7px 5px!important;
+        border-radius:9px!important;
     }
-    #resumenFinanciero .kf-metrica > div:first-child{
-        font-size:13px!important;
-        line-height:1!important;
-        margin:0!important;
-    }
-    #resumenFinanciero .kf-metrica > div:nth-child(2){
-        font-size:9px!important;
-        line-height:1.1!important;
-        white-space:normal!important;
-    }
-    #resumenFinanciero .kf-metrica > div:last-child{
-        font-size:14px!important;
-        line-height:1.1!important;
-        overflow-wrap:anywhere!important;
-    }
-    #resumenFinanciero #panelResumen > div:nth-child(2){
-        grid-template-columns:repeat(2,minmax(0,1fr))!important;
-        gap:4px!important;
-        margin-top:5px!important;
-    }
-    #resumenFinanciero #panelResumen > div:nth-child(2) > div{
-        min-width:0!important;
-        padding:5px 4px!important;
-        border-radius:7px!important;
-    }
-    #resumenFinanciero #panelResumen > div:nth-child(2) > div > div:first-child{font-size:14px!important;}
-    #resumenFinanciero #panelResumen > div:nth-child(2) > div > div:last-child{font-size:14px!important;}
-    #resumenFinanciero h3{font-size:11px!important;padding:5px 6px!important;margin:7px 0 5px!important;}
-    #resumenFinanciero hr{margin:7px 0!important;}
+    #resumenFinanciero .kf-metrica > div:first-child{font-size:15px!important;}
+    #resumenFinanciero .kf-metrica > div:nth-child(2){font-size:10px!important;}
+    #resumenFinanciero .kf-metrica > div:last-child{font-size:15px!important;}
+    #resumenFinanciero #panelResumen > div:nth-child(2){gap:6px!important;margin-top:7px!important;}
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div{padding:8px 6px!important;}
+    #resumenFinanciero h3{font-size:12px!important;padding:7px 8px;}
 }
 @media(min-width:769px) and (max-width:1100px){
     #resumenFinanciero #panelResumen > .kf-indicadores{
@@ -7722,180 +7675,106 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
     let html = `
 
     <style>
-
-        #cuadroDesembolsosAsesor {
-
-            margin-top: 6px;
-
-            padding: 8px;
-
-            width: 100%;
-
-            box-sizing: border-box;
-
-            background: #fff;
-
-            border: 1px solid #dbe4ee;
-
-            border-radius: 10px;
-
-            box-shadow: 0 2px 8px rgba(18,59,99,.06);
-
-            font-family: Arial, sans-serif;
-
-        }
-
-        #cuadroDesembolsosAsesor h3 {
-
-            text-align: center;
-
-            color: #123B63;
-
-            font-size: 15px;
-
-            font-weight: 800;
-
-            margin: 2px 0 5px;
-
-        }
-
-        #cuadroDesembolsosAsesor .meta {
-
-            text-align: right;
-
-            color: #526579;
-
-            font-size: 10px;
-
-            margin: 0 0 6px;
-
-        }
-
-        #cuadroDesembolsosAsesor .scroll {
-
-            width: 100%;
-
-            overflow-x: auto;
-
-            -webkit-overflow-scrolling: touch;
-
-        }
-
-        #cuadroDesembolsosAsesor table {
-
-            width: 100%;
-
-            min-width: 850px;
-
-            border-collapse: collapse;
-
-            font-size: 10px;
-
-            color: #17212b;
-
-        }
-
-        #cuadroDesembolsosAsesor th {
-
-            background: #24547b;
-
-            color: #fff;
-
-            border: 1px solid #d6dee7;
-
-            padding: 6px 4px;
-
-            text-align: center;
-
-            white-space: normal;
-
-            font-size: 9px;
-
-        }
-
-        #cuadroDesembolsosAsesor td {
-
-            border: 1px solid #d6dee7;
-
-            padding: 4px 3px;
-
-            line-height: 1.15;
-
-        }
-
-        #cuadroDesembolsosAsesor tbody tr:nth-child(even) {
-
-            background: #f7fafc;
-
-        }
-
-        #cuadroDesembolsosAsesor .asesor {
-
-            color: #123B63;
-
-            font-weight: 800;
-
-            white-space: nowrap;
-
-            text-align: center;
-
-        }
-
-        #cuadroDesembolsosAsesor .clientes,
-
-        #cuadroDesembolsosAsesor .operaciones {
-
-            text-align: center;
-
-            white-space: nowrap;
-
-            font-weight: 700;
-
-        }
-
-        #cuadroDesembolsosAsesor .monto {
-
-            text-align: right;
-
-            white-space: nowrap;
-
-            font-variant-numeric: tabular-nums;
-
-        }
-
-        #cuadroDesembolsosAsesor .total-semana {
-
-            background: #edf3fb;
-
-            font-weight: 800;
-
-        }
-
-        #cuadroDesembolsosAsesor tfoot td {
-
-            background: #dce6f7;
-
-            font-weight: 800;
-
-            border-top: 2px solid #123B63;
-
-        }
-
-        @media screen and (max-width: 600px) {
-            #cuadroDesembolsosAsesor { margin:5px 0; padding:5px; border-radius:8px; }
-            #cuadroDesembolsosAsesor h3 { font-size:11px; line-height:1.2; margin:1px 0 4px; }
-            #cuadroDesembolsosAsesor .meta { font-size:8px; margin-bottom:5px; }
-            #cuadroDesembolsosAsesor .scroll {
-                overflow-x:auto; overscroll-behavior-x:contain;
-                -webkit-overflow-scrolling:touch; border-radius:5px;
-            }
-            #cuadroDesembolsosAsesor table { min-width:850px; font-size:8px; }
-            #cuadroDesembolsosAsesor th { padding:4px 2px; font-size:7px; line-height:1.15; }
-            #cuadroDesembolsosAsesor td { padding:3px 2px; font-size:7.5px; line-height:1.1; }
-            #cuadroDesembolsosAsesor .bono-avatar { width:42px; height:42px; }
-        }
-
-    </style>
+/* =====================================================
+   CREDICOMPANY | KPI FINANCIERO - GERENCIAL COMPACTO
+   Jerarquia tipografica discreta y paleta institucional.
+   Solo estilos: no altera calculos, datos ni eventos.
+===================================================== */
+#resumenFinanciero{
+    width:100%;max-width:100%;margin:0!important;padding:0!important;
+    box-sizing:border-box;color:#263746;font-family:Arial,sans-serif;
+}
+#resumenFinanciero *{box-sizing:border-box;}
+#resumenFinanciero .kf-navegacion{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;margin:0 0 9px;
+}
+#resumenFinanciero .card-resumen{
+    min-width:0;min-height:46px!important;height:auto!important;
+    margin:0!important;padding:6px 5px!important;
+    border:1px solid #D8E1E9!important;border-radius:7px!important;
+    background:#F8FAFC!important;color:#23415B!important;
+    box-shadow:0 1px 3px rgba(25,55,80,.06)!important;
+    display:flex!important;flex-direction:column;align-items:center;
+    justify-content:center;gap:2px;text-align:center;
+    font-size:10px!important;font-weight:600;letter-spacing:.1px;
+    cursor:pointer;transition:background .15s ease,border-color .15s ease;
+}
+#resumenFinanciero .card-resumen:active{background:#EAF1F6!important;border-color:#AFC2D1!important;}
+#resumenFinanciero #panelResumen > .kf-indicadores{
+    display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:6px!important;margin:0!important;
+}
+#resumenFinanciero .kf-metrica{
+    min-width:0;min-height:62px!important;height:auto!important;
+    padding:6px 5px!important;margin:0!important;
+    border:1px solid #DCE4EA!important;border-top:2px solid #315A78!important;
+    border-radius:7px!important;background:#FFFFFF!important;color:#263746!important;
+    box-shadow:0 1px 4px rgba(25,55,80,.05)!important;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2px;text-align:center;overflow:hidden;
+}
+#resumenFinanciero .kf-metrica:nth-child(2){border-top-color:#4D806B!important;}
+#resumenFinanciero .kf-metrica:nth-child(3){border-top-color:#527A9B!important;}
+#resumenFinanciero .kf-metrica:nth-child(4){border-top-color:#A8874D!important;}
+#resumenFinanciero .kf-metrica:nth-child(5),
+#resumenFinanciero .kf-metrica:nth-child(6){border-top-color:#A96A6A!important;}
+#resumenFinanciero .kf-metrica:nth-child(7){border-top-color:#77749A!important;}
+#resumenFinanciero .kf-metrica > div:first-child{
+    font-size:13px!important;line-height:1!important;margin:0 0 1px!important;
+}
+#resumenFinanciero .kf-metrica > div:nth-child(2){
+    font-size:9px!important;line-height:1.15!important;color:#647586!important;
+    font-weight:600;letter-spacing:.05px;
+}
+#resumenFinanciero .kf-metrica > div:last-child{
+    font-size:14px!important;line-height:1.1!important;font-weight:700!important;
+    color:#203D55!important;overflow-wrap:anywhere;
+}
+#resumenFinanciero .kf-metrica-alerta{
+    background:#FBF7F7!important;border-color:#E7D4D4!important;
+    border-top-color:#A96A6A!important;color:#854F4F!important;
+}
+#resumenFinanciero #panelResumen > div:nth-child(2){
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:6px!important;margin-top:7px!important;
+}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div{
+    min-width:0;padding:8px 6px!important;border-radius:7px!important;
+    box-shadow:0 1px 4px rgba(25,55,80,.05);
+}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div > div:first-child{font-size:14px!important;}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div > div:last-child{
+    font-size:14px!important;line-height:1.1!important;
+}
+#resumenFinanciero h3{
+    margin:9px 0 6px!important;padding:6px 8px;
+    border-left:3px solid #4D806B;border-radius:4px;
+    background:#F4F7F8;color:#29465D!important;text-align:left!important;
+    font-size:11px!important;font-weight:700!important;letter-spacing:.15px;
+}
+#resumenFinanciero hr{margin:8px 0!important;border:0;border-top:1px solid #E2E8ED;}
+#resumenFinanciero #panelAsesores,#resumenFinanciero #panelRentabilidad,
+#resumenFinanciero #panelClientes,#resumenFinanciero #listaProductos{min-width:0;}
+@media(max-width:768px){
+    #resumenFinanciero{padding:0!important;margin:0!important;width:100%!important;}
+    #resumenFinanciero .kf-navegacion{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;margin-bottom:7px!important;}
+    #resumenFinanciero .card-resumen{min-height:40px!important;padding:4px 3px!important;font-size:9px!important;border-radius:6px!important;}
+    #resumenFinanciero #panelResumen > .kf-indicadores{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;}
+    #resumenFinanciero .kf-metrica{min-height:56px!important;padding:4px 3px!important;border-radius:6px!important;}
+    #resumenFinanciero .kf-metrica > div:first-child{font-size:12px!important;}
+    #resumenFinanciero .kf-metrica > div:nth-child(2){font-size:8.5px!important;}
+    #resumenFinanciero .kf-metrica > div:last-child{font-size:13px!important;}
+    #resumenFinanciero #panelResumen > div:nth-child(2){gap:4px!important;margin-top:5px!important;}
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div{padding:6px 4px!important;}
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div > div:first-child,
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div > div:last-child{font-size:12px!important;}
+    #resumenFinanciero h3{font-size:10px!important;padding:5px 7px;margin:7px 0 5px!important;}
+}
+@media(min-width:769px) and (max-width:1100px){
+    #resumenFinanciero #panelResumen > .kf-indicadores{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+}
+</style>
 
     <section id="cuadroDesembolsosAsesor" class="desembolsos-panel">
 

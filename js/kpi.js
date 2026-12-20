@@ -91,39 +91,24 @@ function generarTarjetasAsesores(produccion){
     return `
     <div id="tarjetasMetasAsesores">
     <style>
-    #tarjetasMetasAsesores{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;width:100%;box-sizing:border-box;}
-    #tarjetasMetasAsesores .tarjeta-meta-asesor{display:flex;align-items:center;gap:10px;padding:10px;background:#fff;border:1px solid #DCE5ED;border-radius:12px;box-shadow:0 2px 6px rgba(18,63,99,.06);min-width:0;box-sizing:border-box;overflow:hidden;}
-    /* Evita que reglas globales de img agranden la foto del asesor. */
-    #tarjetasMetasAsesores .tarjeta-meta-foto{
-      width:56px!important;
-      height:56px!important;
-      min-width:56px!important;
-      max-width:56px!important;
-      flex:0 0 56px!important;
-      aspect-ratio:1/1;
-      border-radius:50%;
-      overflow:hidden;
-      background:#123F63;
-      color:#fff;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-weight:bold;
-      font-size:18px;
-      border:2px solid #DCE5ED;
-      box-sizing:border-box;
-    }
-    #tarjetasMetasAsesores .tarjeta-meta-foto img{
-      display:block!important;
-      width:100%!important;
-      height:100%!important;
-      min-width:0!important;
-      max-width:100%!important;
-      min-height:0!important;
-      max-height:100%!important;
-      object-fit:cover!important;
-      border-radius:50%!important;
-    }
+    #tarjetasMetasAsesores{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;}
+    .tarjeta-meta-asesor{display:flex;align-items:center;gap:10px;padding:10px;background:#fff;border:1px solid #DCE5ED;border-radius:12px;box-shadow:0 2px 6px rgba(18,63,99,.06);}
+   .tarjeta-meta-foto{
+    width:70px;
+    height:70px;
+    min-width:70px;
+    border-radius:50%;
+    overflow:hidden;
+    background:#123F63;
+    color:white;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:bold;
+    font-size:22px;
+    border:2px solid #DCE5ED;
+}
+    .tarjeta-meta-foto img{width:100%;height:100%;object-fit:cover;}
     .tarjeta-meta-info{flex:1;min-width:0;}
     .tarjeta-meta-nombre{font-size:12px;font-weight:800;color:#123F63;}
     .tarjeta-meta-avance{font-size:17px;font-weight:900;color:#159447;margin-top:3px;}
@@ -131,17 +116,12 @@ function generarTarjetasAsesores(produccion){
     .tarjeta-meta-barra{height:6px;background:#E5E7EB;border-radius:10px;overflow:hidden;margin-top:6px;}
     .tarjeta-meta-barra div{height:100%;border-radius:10px;}
     .tarjeta-meta-porcentaje{font-size:9px;color:#64748B;margin-top:3px;}
-    @media(max-width:600px){
-      #tarjetasMetasAsesores{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
-      #tarjetasMetasAsesores .tarjeta-meta-asesor{padding:6px;gap:6px;}
-      #tarjetasMetasAsesores .tarjeta-meta-foto{
-        width:40px!important;height:40px!important;min-width:40px!important;
-        max-width:40px!important;flex:0 0 40px!important;font-size:14px;
-      }
-      #tarjetasMetasAsesores .tarjeta-meta-nombre{font-size:10px;}
-      #tarjetasMetasAsesores .tarjeta-meta-avance{font-size:13px;}
-      #tarjetasMetasAsesores .tarjeta-meta-meta{font-size:8px;}
-    }
+    @media(max-width:600px){#tarjetasMetasAsesores{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}.tarjeta-meta-asesor{padding:6px;gap:6px;}.tarjeta-meta-foto{
+    width:50px;
+    height:50px;
+    min-width:50px;
+    font-size:16px;
+}.tarjeta-meta-nombre{font-size:10px;}.tarjeta-meta-avance{font-size:13px;}.tarjeta-meta-meta{font-size:8px;}}
     </style>
     ${html}
     </div>`;
@@ -7794,6 +7774,47 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
 @media(min-width:769px) and (max-width:1100px){
     #resumenFinanciero #panelResumen > .kf-indicadores{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 }
+
+/* CREDICOMPANY | Limitar fotografías del cuadro de desembolsos */
+#cuadroDesembolsosAsesor #bonosTarjetasCompactas .bono-card-compacta{
+    min-width:0;
+    overflow:hidden;
+}
+#cuadroDesembolsosAsesor #bonosTarjetasCompactas .bono-avatar{
+    width:52px!important;
+    height:52px!important;
+    min-width:52px!important;
+    max-width:52px!important;
+    flex:0 0 52px!important;
+    aspect-ratio:1/1!important;
+    border-radius:50%!important;
+    overflow:hidden!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    box-sizing:border-box!important;
+}
+#cuadroDesembolsosAsesor #bonosTarjetasCompactas .bono-avatar img{
+    display:block!important;
+    width:100%!important;
+    height:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    object-fit:cover!important;
+    border-radius:50%!important;
+}
+@media(max-width:600px){
+    #cuadroDesembolsosAsesor #bonosTarjetasCompactas .bono-avatar{
+        width:38px!important;
+        height:38px!important;
+        min-width:38px!important;
+        max-width:38px!important;
+        flex-basis:38px!important;
+    }
+}
+
 </style>
 
     <section id="cuadroDesembolsosAsesor" class="desembolsos-panel">

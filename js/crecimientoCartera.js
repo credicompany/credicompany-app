@@ -1199,15 +1199,37 @@ function mostrarComparativoCrecimiento(actual, anterior) {
 
         </div>
 
-        <h3 style="margin-top:24px;">📊 Saldo de capital por clasificación de riesgo · comparativo mensual</h3>
-        <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:560px;">
-                <thead><tr style="background:#123B63;color:white;">
-                    <th style="padding:9px;text-align:left;">CLASIFICACIÓN SBS</th>
-                    <th style="padding:9px;text-align:right;">SALDO ACTUAL</th>
-                    <th style="padding:9px;text-align:right;">PARTICIPACIÓN</th>
-                    <th style="padding:9px;text-align:right;">MES ANTERIOR</th>
-                    <th style="padding:9px;text-align:right;">VARIACIÓN</th>
+        <style>
+            .cc-riesgo-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px;}
+            .cc-riesgo-tabla{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;}
+            .cc-riesgo-tabla th,.cc-riesgo-tabla td{padding:7px 6px;overflow-wrap:anywhere;}
+            .cc-riesgo-tabla th{background:#123B63;color:#fff;font-size:10px;line-height:1.2;}
+            .cc-riesgo-tabla th:first-child,.cc-riesgo-tabla td:first-child{width:20%;text-align:left;}
+            .cc-riesgo-tabla th:not(:first-child),.cc-riesgo-tabla td:not(:first-child){text-align:right;}
+            .cc-riesgo-tabla tbody tr{border-bottom:1px solid #E2E8F0;}
+            .cc-riesgo-nota{font-size:10px;color:#64748B;margin-top:6px;line-height:1.35;}
+            @media(max-width:600px){
+                .cc-riesgo-titulo{font-size:12px!important;line-height:1.25;margin-top:14px!important;margin-bottom:6px!important;}
+                .cc-riesgo-tabla{font-size:8px;}
+                .cc-riesgo-tabla th{font-size:7px;padding:5px 2px;letter-spacing:-.1px;}
+                .cc-riesgo-tabla td{padding:5px 2px;line-height:1.2;}
+                .cc-riesgo-tabla th:first-child,.cc-riesgo-tabla td:first-child{width:17%;}
+                .cc-riesgo-tabla th:nth-child(2),.cc-riesgo-tabla td:nth-child(2){width:20%;}
+                .cc-riesgo-tabla th:nth-child(3),.cc-riesgo-tabla td:nth-child(3){width:14%;}
+                .cc-riesgo-tabla th:nth-child(4),.cc-riesgo-tabla td:nth-child(4){width:25%;}
+                .cc-riesgo-tabla th:nth-child(5),.cc-riesgo-tabla td:nth-child(5){width:24%;}
+                .cc-riesgo-nota{font-size:8px;line-height:1.25;margin-top:5px;}
+            }
+        </style>
+        <h3 class="cc-riesgo-titulo" style="margin-top:24px;">📊 Saldo de capital por clasificación de riesgo · comparativo mensual</h3>
+        <div class="cc-riesgo-wrap">
+            <table class="cc-riesgo-tabla">
+                <thead><tr>
+                    <th>CLASIFICACIÓN SBS</th>
+                    <th>SALDO ACTUAL</th>
+                    <th>PARTICIPACIÓN</th>
+                    <th>MES ANTERIOR</th>
+                    <th>VARIACIÓN</th>
                 </tr></thead>
                 <tbody>
                 ${["NORMAL","CPP","DEFICIENTE","DUDOSO","PERDIDA"].map(cat => {
@@ -1217,25 +1239,25 @@ function mostrarComparativoCrecimiento(actual, anterior) {
                     const diferencia = anteriorValor === null ? null : actualValor - anteriorValor;
                     const participacion = Number(actual.carteraActual || 0) > 0
                         ? (actualValor / Number(actual.carteraActual)) * 100 : 0;
-                    return `<tr style="border-bottom:1px solid #E2E8F0;">
-                        <td style="padding:9px;font-weight:700;">${cat === "PERDIDA" ? "PÉRDIDA" : cat}</td>
-                        <td style="padding:9px;text-align:right;">${formatoSoles(actualValor)}</td>
-                        <td style="padding:9px;text-align:right;">${participacion.toFixed(2)}%</td>
-                        <td style="padding:9px;text-align:right;">${anteriorValor === null ? "Sin histórico" : formatoSoles(anteriorValor)}</td>
-                        <td style="padding:9px;text-align:right;font-weight:700;color:${diferencia === null ? "#64748B" : diferencia > 0 ? "#DC2626" : diferencia < 0 ? "#15803D" : "#64748B"};">${diferencia === null ? "Sin histórico" : (diferencia > 0 ? "+" : "") + formatoSoles(diferencia)}</td>
+                    return `<tr>
+                        <td style="font-weight:700;">${cat === "PERDIDA" ? "PÉRDIDA" : cat}</td>
+                        <td>${formatoSoles(actualValor)}</td>
+                        <td>${participacion.toFixed(2)}%</td>
+                        <td>${anteriorValor === null ? "Sin histórico" : formatoSoles(anteriorValor)}</td>
+                        <td style="font-weight:700;color:${diferencia === null ? "#64748B" : diferencia > 0 ? "#DC2626" : diferencia < 0 ? "#15803D" : "#64748B"};">${diferencia === null ? "Sin histórico" : (diferencia > 0 ? "+" : "") + formatoSoles(diferencia)}</td>
                     </tr>`;
                 }).join("")}
                 <tr style="background:#E8F0F7;font-weight:800;">
-                    <td style="padding:10px;">TOTAL CARTERA</td>
-                    <td style="padding:10px;text-align:right;">${formatoSoles(actual.carteraActual)}</td>
-                    <td style="padding:10px;text-align:right;">100.00%</td>
-                    <td style="padding:10px;text-align:right;">${anterior ? formatoSoles(anterior.carteraActual) : "Sin histórico"}</td>
-                    <td style="padding:10px;text-align:right;">${anterior ? (Number(actual.carteraActual || 0) - Number(anterior.carteraActual || 0) >= 0 ? "+" : "") + formatoSoles(Number(actual.carteraActual || 0) - Number(anterior.carteraActual || 0)) : "Sin histórico"}</td>
+                    <td>TOTAL CARTERA</td>
+                    <td>${formatoSoles(actual.carteraActual)}</td>
+                    <td>100.00%</td>
+                    <td>${anterior ? formatoSoles(anterior.carteraActual) : "Sin histórico"}</td>
+                    <td>${anterior ? (Number(actual.carteraActual || 0) - Number(anterior.carteraActual || 0) >= 0 ? "+" : "") + formatoSoles(Number(actual.carteraActual || 0) - Number(anterior.carteraActual || 0)) : "Sin histórico"}</td>
                 </tr>
                 </tbody>
             </table>
         </div>
-        <p style="font-size:11px;color:#64748B;margin-top:7px;">La clasificación se toma de la columna “Clasificacion SBS” de DATA GENERAL (NORMAL, CPP, DEFICIENTE, DUDOSO y PÉRDIDA). La participación se calcula sobre el saldo total actual. Para cierres anteriores sin desglose guardado aparecerá “Sin histórico”.</p>
+        <p class="cc-riesgo-nota">La clasificación se toma de la columna “Clasificacion SBS” de DATA GENERAL (NORMAL, CPP, DEFICIENTE, DUDOSO y PÉRDIDA). La participación se calcula sobre el saldo total actual. Para cierres anteriores sin desglose guardado aparecerá “Sin histórico”.</p>
 
     `;
 }

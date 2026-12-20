@@ -6480,33 +6480,80 @@ document.getElementById(
     min-width:0;
 }
 @media(max-width:768px){
-    #resumenFinanciero{padding:0!important;}
+    /* Aprovechar el ancho disponible del contenedor sin desbordar el móvil */
+    #resumenFinanciero{
+        display:block!important;
+        width:100%!important;
+        max-width:none!important;
+        min-width:0!important;
+        margin:0!important;
+        padding:0!important;
+        box-sizing:border-box!important;
+    }
     #resumenFinanciero .kf-navegacion{
+        width:100%!important;
         grid-template-columns:repeat(2,minmax(0,1fr))!important;
-        gap:6px!important;
-        margin-bottom:9px!important;
+        gap:4px!important;
+        margin:0 0 6px!important;
     }
     #resumenFinanciero .card-resumen{
-        min-height:48px!important;
-        padding:6px 4px!important;
-        font-size:11px!important;
-        border-radius:9px!important;
+        min-width:0!important;
+        min-height:40px!important;
+        padding:4px 3px!important;
+        gap:1px!important;
+        font-size:10px!important;
+        line-height:1.1!important;
+        border-radius:7px!important;
+    }
+    #resumenFinanciero #panelResumen{
+        width:100%!important;
+        min-width:0!important;
+        margin:0!important;
+        padding:0!important;
     }
     #resumenFinanciero #panelResumen > .kf-indicadores{
+        width:100%!important;
         grid-template-columns:repeat(2,minmax(0,1fr))!important;
-        gap:6px!important;
+        gap:4px!important;
+        margin:0!important;
     }
     #resumenFinanciero .kf-metrica{
-        min-height:66px!important;
-        padding:7px 5px!important;
-        border-radius:9px!important;
+        min-width:0!important;
+        min-height:56px!important;
+        padding:4px 3px!important;
+        gap:1px!important;
+        border-radius:7px!important;
+        box-shadow:0 1px 3px rgba(18,63,99,.05)!important;
     }
-    #resumenFinanciero .kf-metrica > div:first-child{font-size:15px!important;}
-    #resumenFinanciero .kf-metrica > div:nth-child(2){font-size:10px!important;}
-    #resumenFinanciero .kf-metrica > div:last-child{font-size:15px!important;}
-    #resumenFinanciero #panelResumen > div:nth-child(2){gap:6px!important;margin-top:7px!important;}
-    #resumenFinanciero #panelResumen > div:nth-child(2) > div{padding:8px 6px!important;}
-    #resumenFinanciero h3{font-size:12px!important;padding:7px 8px;}
+    #resumenFinanciero .kf-metrica > div:first-child{
+        font-size:13px!important;
+        line-height:1!important;
+        margin:0!important;
+    }
+    #resumenFinanciero .kf-metrica > div:nth-child(2){
+        font-size:9px!important;
+        line-height:1.1!important;
+        white-space:normal!important;
+    }
+    #resumenFinanciero .kf-metrica > div:last-child{
+        font-size:14px!important;
+        line-height:1.1!important;
+        overflow-wrap:anywhere!important;
+    }
+    #resumenFinanciero #panelResumen > div:nth-child(2){
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+        gap:4px!important;
+        margin-top:5px!important;
+    }
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div{
+        min-width:0!important;
+        padding:5px 4px!important;
+        border-radius:7px!important;
+    }
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div > div:first-child{font-size:14px!important;}
+    #resumenFinanciero #panelResumen > div:nth-child(2) > div > div:last-child{font-size:14px!important;}
+    #resumenFinanciero h3{font-size:11px!important;padding:5px 6px!important;margin:7px 0 5px!important;}
+    #resumenFinanciero hr{margin:7px 0!important;}
 }
 @media(min-width:769px) and (max-width:1100px){
     #resumenFinanciero #panelResumen > .kf-indicadores{
@@ -8454,4 +8501,3 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
-

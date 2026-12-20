@@ -4,6 +4,17 @@
 // Mantiene la validación local y los permisos existentes.
 // =========================================================
 
+// =========================================================
+// CONTROL DE ACCESO AL CENTRO ÚNICO DE CARGA
+// =========================================================
+function controlarCentroUnicoCarga(esAdministrador) {
+    const centro = document.getElementById("centroCargaDatos");
+
+    if (centro) {
+        centro.style.display = esAdministrador ? "block" : "none";
+    }
+}
+
 function login() {
     const campoUsuario = document.getElementById("usuario");
     const campoClave = document.getElementById("clave");
@@ -47,9 +58,8 @@ function login() {
 
         mostrar("boxAdmin", user === "admin", "flex");
 
-        // CENTRO ÚNICO DE CARGA:
-        // Solo el administrador puede verlo. Operaciones no lo verá.
-        mostrar("panelExcel", user === "admin");
+        // El Centro Único de Carga solo se muestra al administrador.
+        controlarCentroUnicoCarga(user === "admin");
 
         mostrar("panelAsesores", true, "grid");
         mostrar("boxKpiFinanciero", true, "flex");
@@ -113,7 +123,7 @@ function login() {
     mostrar("panelAsesores", asesor === "slopez", "grid");
 
     // El Centro Único de Carga permanece oculto para todos los asesores.
-    mostrar("panelExcel", false);
+    controlarCentroUnicoCarga(false);
 
     const accesoIndicadores = (asesor === "ebenites");
     mostrar("boxKpiFinanciero", accesoIndicadores, "flex");
@@ -142,4 +152,5 @@ function reproducirBienvenidaLogin(usuarioActual) {
 }
 
 // Garantiza que el onclick="login()" del HTML encuentre la función.
+window.controlarCentroUnicoCarga = controlarCentroUnicoCarga;
 window.login = login;

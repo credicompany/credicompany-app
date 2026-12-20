@@ -741,13 +741,13 @@ let totalPagosAsesores = 0;
 
 let tablaRepagosHTML = `
 
-<h3 style="margin-top:25px;">
+<h3 class="cc-repagos-titulo" style="margin-top:25px;">
     💰 Repagos y saldo capital por asesor
 </h3>
 
-<div style="overflow-x:auto;">
+<div class="cc-repagos-wrap">
 
-<table style="
+<table class="cc-repagos-tabla" style="
     width:100%;
     border-collapse:collapse;
     font-size:13px;
@@ -760,7 +760,7 @@ let tablaRepagosHTML = `
     color:white;
 ">
 
-<th style="padding:10px;">ASESOR</th>
+<th>ASESOR</th>
 <th>REPAGOS MES</th>
 <th>CAPITAL RECUPERADO</th>
 <th>INTERÉS</th>
@@ -790,31 +790,31 @@ asesoresOrdenados.forEach(nombre => {
 
 <tr style="border-bottom:1px solid #ddd;">
 
-<td style="padding:9px;font-weight:bold;">
+<td class="cc-repagos-asesor" style="font-weight:bold;">
     ${nombre}
 </td>
 
-<td style="text-align:right;padding:9px;">
+<td class="cc-repagos-numero" style="text-align:right;">
     ${soles(dato.repagos)}
 </td>
 
-<td style="text-align:right;padding:9px;">
+<td class="cc-repagos-numero" style="text-align:right;">
     ${soles(dato.capital)}
 </td>
 
-<td style="text-align:right;padding:9px;">
+<td class="cc-repagos-numero" style="text-align:right;">
     ${soles(dato.interes)}
 </td>
 
-<td style="text-align:right;padding:9px;">
+<td class="cc-repagos-numero" style="text-align:right;">
     ${soles(dato.mora)}
 </td>
 
-<td style="text-align:right;padding:9px;">
+<td class="cc-repagos-numero" style="text-align:right;">
     ${soles(dato.saldoCapital)}
 </td>
 
-<td style="text-align:center;padding:9px;">
+<td class="cc-repagos-pagos" style="text-align:center;">
     ${dato.pagos}
 </td>
 
@@ -1208,6 +1208,38 @@ function mostrarComparativoCrecimiento(actual, anterior) {
             .cc-riesgo-tabla th:not(:first-child),.cc-riesgo-tabla td:not(:first-child){text-align:right;}
             .cc-riesgo-tabla tbody tr{border-bottom:1px solid #E2E8F0;}
             .cc-riesgo-nota{font-size:10px;color:#64748B;margin-top:6px;line-height:1.35;}
+
+            /* Tabla de repagos por asesor: compacta y adaptable */
+            .cc-repagos-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px;}
+            .cc-repagos-titulo{font-size:16px;line-height:1.25;margin-bottom:8px;}
+            .cc-repagos-tabla{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px;}
+            .cc-repagos-tabla th{background:#123B63;color:#fff;padding:7px 4px;font-size:10px;line-height:1.15;text-align:center;overflow-wrap:anywhere;}
+            .cc-repagos-tabla td{padding:7px 4px;border-bottom:1px solid #D9E0E7;line-height:1.2;overflow-wrap:anywhere;}
+            .cc-repagos-tabla th:nth-child(1),.cc-repagos-tabla td:nth-child(1){width:13%;text-align:left;}
+            .cc-repagos-tabla th:nth-child(2),.cc-repagos-tabla td:nth-child(2){width:14%;}
+            .cc-repagos-tabla th:nth-child(3),.cc-repagos-tabla td:nth-child(3){width:17%;}
+            .cc-repagos-tabla th:nth-child(4),.cc-repagos-tabla td:nth-child(4){width:12%;}
+            .cc-repagos-tabla th:nth-child(5),.cc-repagos-tabla td:nth-child(5){width:10%;}
+            .cc-repagos-tabla th:nth-child(6),.cc-repagos-tabla td:nth-child(6){width:17%;}
+            .cc-repagos-tabla th:nth-child(7),.cc-repagos-tabla td:nth-child(7){width:8%;text-align:center;}
+            .cc-repagos-tabla tbody tr:last-child{background:#E8F0F7;font-weight:700;border-top:2px solid #123B63;}
+
+            @media(max-width:600px){
+                .cc-repagos-titulo{font-size:12px!important;line-height:1.2;margin-top:14px!important;margin-bottom:6px!important;}
+                .cc-repagos-wrap{overflow-x:hidden;}
+                .cc-repagos-tabla{font-size:7px;table-layout:fixed;}
+                .cc-repagos-tabla th{font-size:6.5px;padding:5px 1px;line-height:1.1;letter-spacing:-.15px;}
+                .cc-repagos-tabla td{font-size:7px;padding:5px 1px;line-height:1.15;letter-spacing:-.15px;}
+                .cc-repagos-tabla th:nth-child(1),.cc-repagos-tabla td:nth-child(1){width:12%;}
+                .cc-repagos-tabla th:nth-child(2),.cc-repagos-tabla td:nth-child(2){width:15%;}
+                .cc-repagos-tabla th:nth-child(3),.cc-repagos-tabla td:nth-child(3){width:18%;}
+                .cc-repagos-tabla th:nth-child(4),.cc-repagos-tabla td:nth-child(4){width:11%;}
+                .cc-repagos-tabla th:nth-child(5),.cc-repagos-tabla td:nth-child(5){width:9%;}
+                .cc-repagos-tabla th:nth-child(6),.cc-repagos-tabla td:nth-child(6){width:19%;}
+                .cc-repagos-tabla th:nth-child(7),.cc-repagos-tabla td:nth-child(7){width:8%;}
+                .cc-repagos-tabla .cc-repagos-asesor{font-size:6.8px;font-weight:700;}
+            }
+
             @media(max-width:600px){
                 .cc-riesgo-titulo{font-size:12px!important;line-height:1.25;margin-top:14px!important;margin-bottom:6px!important;}
                 .cc-riesgo-tabla{font-size:8px;}

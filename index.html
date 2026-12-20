@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -4509,6 +4509,40 @@ getDoc
     </div>
  
 </div>
+<!-- CENTRO ÚNICO DE CARGA: DATA GENERAL, INGRESOS Y EGRESOS -->
+<section id="centroCargaDatos" class="card" style="margin:12px 0;padding:14px;border:1px solid #D7E1EA;border-top:4px solid #123B63;border-radius:12px;">
+  <h3 style="margin:0 0 5px;color:#123B63;font-size:16px;">🗂️ CENTRO ÚNICO DE CARGA</h3>
+  <p style="margin:0 0 12px;color:#64748B;font-size:11px;">Cada archivo se selecciona una sola vez y se distribuye a los módulos que lo utilizan. Gestión de Cobranzas conserva su carga independiente.</p>
+  <div class="ccu-grid">
+    <div class="ccu-item">
+      <label for="ccuDataGeneral">📊 DATA GENERAL</label>
+      <input id="ccuDataGeneral" type="file" accept=".xlsx,.xls">
+      <small id="ccuEstadoDataGeneral">Sin actualización en esta sesión</small>
+    </div>
+    <div class="ccu-item">
+      <label for="ccuIngresos">💰 INGRESOS</label>
+      <input id="ccuIngresos" type="file" accept=".xlsx,.xls">
+      <small id="ccuEstadoIngresos">Sin actualización en esta sesión</small>
+    </div>
+    <div class="ccu-item">
+      <label for="ccuEgresos">💸 EGRESOS</label>
+      <input id="ccuEgresos" type="file" accept=".xlsx,.xls">
+      <small id="ccuEstadoEgresos">Sin actualización en esta sesión</small>
+    </div>
+  </div>
+  <div id="ccuAviso" role="status" aria-live="polite" style="margin-top:9px;color:#475569;font-size:10px;">La carga de Gestión de Cobranzas no se modifica.</div>
+</section>
+<style>
+#centroCargaDatos .ccu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#centroCargaDatos .ccu-item{min-width:0;padding:9px;border:1px solid #DCE5ED;border-radius:9px;background:#F8FAFC}
+#centroCargaDatos .ccu-item label{display:block;margin-bottom:6px;color:#123B63;font-size:11px;font-weight:800}
+#centroCargaDatos .ccu-item input{display:block;width:100%;min-width:0;font-size:10px;color:#334155}
+#centroCargaDatos .ccu-item small{display:block;margin-top:5px;color:#64748B;font-size:9px;overflow-wrap:anywhere}
+/* Oculta solo los selectores duplicados de los módulos; los inputs se conservan para que sus procesadores existentes sigan funcionando. */
+#kpiFinanciero #excelFinanciero,#kpiFinanciero #excelFinanciero + button,#resultadoMensual .rm-panel-cargas,#contenidoCrecimientoCartera .cc-archivos-grid{display:none!important}
+@media(max-width:600px){#centroCargaDatos{padding:10px!important}#centroCargaDatos .ccu-grid{grid-template-columns:1fr;gap:6px}#centroCargaDatos .ccu-item{padding:7px}#centroCargaDatos .ccu-item label{font-size:10px}#centroCargaDatos .ccu-item small{font-size:8px}}
+</style>
+
     <div class="grid">
 <div class="box" onclick="mostrar('simulador')">
 <div style="font-size:28px;margin-bottom:10px;">💰</div>
@@ -6449,5 +6483,6 @@ if ("serviceWorker" in navigator) {
   <script src="js/whatsapp.js?v=1"></script>
 <script src="js/inicio.js?v=20261122"></script>
   <script src="js/crecimientoCartera.js?v=20261219c"></script>
+  <script src="js/centralDatos.js?v=20261220-1"></script>
   
 </body>

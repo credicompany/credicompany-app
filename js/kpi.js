@@ -8405,7 +8405,8 @@ function generarHTMLHistorialBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-        // Conservar todos los cierres anteriores para mantener el historial completo.
+        // Mostrar únicamente los dos cierres más recientes: semana actual y anterior.
+        historial = historial.slice(-2);
     }catch(error){
         historial = [];
     }
@@ -8428,7 +8429,7 @@ function generarHTMLHistorialBonosMora(){
         return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
     };
 
-    const cierres = historial.slice().reverse();
+    const cierres = historial.slice(-2).reverse();
 
     if(!cierres.length){
         return `
@@ -8663,7 +8664,17 @@ function cerrarSemanaBonosMora(automatico = false){
     }catch(error){
         historial = [];
     }
-    historial.push(resumen);
+    // Conservar solo los dos cierres más recientes para evitar acumulación.
+    // Si ya existe un registro de la misma fecha y tipo, se reemplaza.
+    const indiceMismoCierre = historial.findIndex(item =>
+        item && item.fechaClave === fechaClave && item.tipoCierre === resumen.tipoCierre
+    );
+    if(indiceMismoCierre >= 0){
+        historial[indiceMismoCierre] = resumen;
+    }else{
+        historial.push(resumen);
+    }
+    historial = historial.slice(-2);
     localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
 
     // Solo el sábado establece la nueva base semanal.

@@ -8494,8 +8494,86 @@ function generarHTMLHistorialBonosMora(){
 // - Se puede ejecutar cualquier día de la semana.
 // - Un segundo cierre en la misma fecha actualiza el registro del día,
 //   sin duplicarlo y manteniendo la comparación contra la base original.
+// - El importe de cierre se recalcula desde localStorage.financiero (DATA GENERAL vigente).
 // - No reemplaza la base automáticamente al cargar Excel.
 // ======================================================
+
+// Recalcular la mora directamente desde la DATA GENERAL vigente al cerrar.
+// Evita registrar un snapshot desactualizado que haya quedado en memoria.
+function obtenerMoraActualDesdeDataGeneralParaCierre(){
+    let data = [];
+    try{
+        data = JSON.parse(localStorage.getItem("financiero") || "[]");
+    }catch(error){
+        console.error("No se pudo leer la DATA GENERAL vigente para el cierre:", error);
+        return null;
+    }
+    if(!Array.isArray(data) || !data.length) return null;
+
+    const normalizar = valor => String(valor ?? "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/[^a-z0-9]/g, "");
+
+    const campo = (fila, nombres) => {
+        const claves = Object.keys(fila || {});
+        for(const nombre of nombres){
+            const buscado = normalizar(nombre);
+            const clave = claves.find(k => normalizar(k) === buscado);
+            if(clave !== undefined) return fila[clave];
+        }
+        return "";
+    };
+
+    const numero = valor => {
+        if(typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+        let s = String(valor ?? "").trim().replace(/S\/?/gi, "").replace(/\s/g, "").replace(/[^\d,.-]/g, "");
+        if(!s) return 0;
+        const coma = s.lastIndexOf(","), punto = s.lastIndexOf(".");
+        if(coma !== -1 && punto !== -1){
+            s = coma > punto ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+        }else if(coma !== -1){
+            s = s.length - coma - 1 === 3 ? s.replace(/,/g, "") : s.replace(",", ".");
+        }else if(punto !== -1 && s.length - punto - 1 === 3){
+            s = s.replace(/\./g, "");
+        }
+        const n = Number(s);
+        return Number.isFinite(n) ? n : 0;
+    };
+
+    const resultado = {
+        TLEON:{mora1a8:0,mora9mas:0},
+        PCASTILLO:{mora1a8:0,mora9mas:0},
+        BHUERTA:{mora1a8:0,mora9mas:0}
+    };
+
+    data.forEach(fila => {
+        const asesor = String(campo(fila,["Asesor(a)","Asesor"]))
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+        if(!resultado[asesor]) return;
+
+        const atraso = numero(campo(fila,[
+            "Dias de retraso","Días de retraso","Dias atraso","Días atraso",
+            "Dias de mora","Días de mora","Atraso"
+        ]));
+        const estado = String(campo(fila,[
+            "Estado Cartera","Estado de Cartera","Estado","Estado del Crédito",
+            "Estado Crédito","Situación","Condición"
+        ])).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+        const castigado = estado.includes("CASTIG");
+        // La Data General utilizada tiene la columna oficial Saldo Capital.
+        const saldo = numero(campo(fila,["Saldo Capital"]));
+        if(saldo <= 0) return;
+
+        if(castigado || atraso >= 9){
+            resultado[asesor].mora9mas += saldo;
+        }else if(atraso >= 1 && atraso <= 8){
+            resultado[asesor].mora1a8 += saldo;
+        }
+    });
+
+    return resultado;
+}
 
 function cerrarSemanaBonosMora(){
 
@@ -8508,12 +8586,21 @@ function cerrarSemanaBonosMora(){
 
     const control = window.CREDI_BONOS_MORA || {};
     const baseAnterior = control.lineaBase;
-    const actual = control.actual;
+    const moraRecalculada = obtenerMoraActualDesdeDataGeneralParaCierre();
 
-    if(!baseAnterior || !baseAnterior.asesores || !actual){
-        alert("No se puede cerrar la semana: falta la línea base o la mora actual. Verifica que la Data General esté cargada.");
+    if(!baseAnterior || !baseAnterior.asesores || !moraRecalculada){
+        alert("No se puede cerrar: falta la línea base o la DATA GENERAL vigente. Vuelve a cargar el Excel de Data General.");
         return;
     }
+
+    // El cierre utiliza el recálculo directo de la Data General, no el snapshot previo.
+    const actual = moraRecalculada;
+    window.CREDI_BONOS_MORA = {actual: actual, lineaBase: baseAnterior};
+    localStorage.setItem("bonosMoraActual_v1", JSON.stringify({
+        fechaActualizacion: new Date().toISOString(),
+        asesores: actual,
+        origen: "RECALCULO DIRECTO DATA GENERAL AL CIERRE"
+    }));
 
    const hoy = new Date();
 
@@ -8646,4 +8733,3 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
-

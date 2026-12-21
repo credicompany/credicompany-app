@@ -3036,6 +3036,13 @@ if(atraso >= 9 || esCastigado){
 
     console.log("======================================");
 
+    // CIERRE AUTOMÁTICO: cada nueva DATA GENERAL cargada por ADMIN.
+    // La huella de datos evita registrar dos veces el mismo archivo si se
+    // disparan varios eventos internos durante una sola carga.
+    if(window.esAdmin === true && typeof window.cerrarSemanaBonosMora === "function"){
+        window.cerrarSemanaBonosMora(true);
+    }
+
 });
 
 // ======================================================
@@ -8489,13 +8496,11 @@ function generarHTMLHistorialBonosMora(){
 }
 
 // ======================================================
-// CIERRE SEMANAL OFICIAL DE MORA PARA BONOS
-// - La Data General del 05/12/2026 queda como primera base.
-// - Se puede ejecutar cualquier día de la semana.
-// - Un segundo cierre en la misma fecha actualiza el registro del día,
-//   sin duplicarlo y manteniendo la comparación contra la base original.
-// - El importe de cierre se recalcula desde localStorage.financiero (DATA GENERAL vigente).
-// - No reemplaza la base automáticamente al cargar Excel.
+// CONTROL DE MORA PARA BONOS POR CADA CARGA DE DATA GENERAL
+// - Cada carga nueva se registra y compara contra la base del último sábado.
+// - Solo la carga del sábado reemplaza la base semanal.
+// - Las cargas de domingo a viernes nunca modifican esa base.
+// - La misma carga no se registra dos veces aunque se disparen eventos repetidos.
 // ======================================================
 
 // Recalcular la mora directamente desde la DATA GENERAL vigente al cerrar.
@@ -8575,50 +8580,82 @@ function obtenerMoraActualDesdeDataGeneralParaCierre(){
     return resultado;
 }
 
-function cerrarSemanaBonosMora(){
+function cerrarSemanaBonosMora(automatico = false){
 
-    // Protección de interfaz: solo la sesión ADMIN puede ejecutar el cierre.
+    // Los cierres automáticos solo se ejecutan en la sesión ADMIN.
     if(window.esAdmin !== true){
-        console.warn("Acceso denegado: solo ADMIN puede cerrar la semana de mora.");
-        alert("No tienes permisos para ejecutar el cierre semanal de mora.");
-        return;
+        if(!automatico) alert("No tienes permisos para ejecutar el cierre de mora.");
+        return false;
     }
 
     const control = window.CREDI_BONOS_MORA || {};
-    const baseAnterior = control.lineaBase;
-    const moraRecalculada = obtenerMoraActualDesdeDataGeneralParaCierre();
+    const baseSemanal = control.lineaBase;
+    const actual = obtenerMoraActualDesdeDataGeneralParaCierre();
 
-    if(!baseAnterior || !baseAnterior.asesores || !moraRecalculada){
-        alert("No se puede cerrar: falta la línea base o la DATA GENERAL vigente. Vuelve a cargar el Excel de Data General.");
-        return;
+    if(!baseSemanal || !baseSemanal.asesores || !actual){
+        if(!automatico) alert("No se puede cerrar: falta la base del sábado o la DATA GENERAL vigente.");
+        return false;
     }
 
-    // El cierre utiliza el recálculo directo de la Data General, no el snapshot previo.
-    const actual = moraRecalculada;
-    window.CREDI_BONOS_MORA = {actual: actual, lineaBase: baseAnterior};
-    localStorage.setItem("bonosMoraActual_v1", JSON.stringify({
-        fechaActualizacion: new Date().toISOString(),
-        asesores: actual,
-        origen: "RECALCULO DIRECTO DATA GENERAL AL CIERRE"
-    }));
+    // Huella del contenido para evitar cierres repetidos por eventos duplicados.
+    let dataTexto = "";
+    try{
+        dataTexto = JSON.stringify(JSON.parse(localStorage.getItem("financiero") || "[]"));
+    }catch(error){
+        console.error("No se pudo generar la huella de la DATA GENERAL:", error);
+        return false;
+    }
+    let hash = 2166136261;
+    for(let i = 0; i < dataTexto.length; i++){
+        hash ^= dataTexto.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    const huellaCarga = (hash >>> 0).toString(16) + "-" + dataTexto.length;
+    const huellaAnterior = localStorage.getItem("bonosMoraUltimaCargaCerradaHash_v1");
 
-   const hoy = new Date();
+    if(huellaCarga === huellaAnterior){
+        console.log("Cierre automático omitido: esta DATA GENERAL ya fue cerrada.");
+        return false;
+    }
 
-// CIERRE OFICIAL PERMITIDO TODOS LOS DÍAS DE LA SEMANA
-// No existe restricción por día de lunes a domingo.
-// Se mantiene la validación de cierre diario para evitar duplicados.
-
-    const fechaClave = [
-        hoy.getFullYear(),
-        String(hoy.getMonth()+1).padStart(2,"0"),
-        String(hoy.getDate()).padStart(2,"0")
-    ].join("-");
-
+    const hoy = new Date();
+    const esSabado = hoy.getDay() === 6;
     const asesores = ["TLEON","PCASTILLO","BHUERTA"];
+    const resultados = {};
 
-    // Si ya existe un cierre hoy, se actualiza ese registro sin duplicarlo.
-    // Para no comparar contra sí mismo, se recupera la base anterior original
-    // guardada en el primer cierre del día.
+    // TODAS las cargas se comparan contra la base del último sábado.
+    // Solo la carga del sábado reemplaza esa base para la semana siguiente.
+    asesores.forEach(asesor => {
+        const anterior = baseSemanal.asesores[asesor] || {mora1a8:0,mora9mas:0};
+        const vigente = actual[asesor] || {mora1a8:0,mora9mas:0};
+        const base1a8 = Number(anterior.mora1a8 || 0);
+        const base9mas = Number(anterior.mora9mas || 0);
+        const actual1a8 = Number(vigente.mora1a8 || 0);
+        const actual9mas = Number(vigente.mora9mas || 0);
+        const sube1a8 = actual1a8 > base1a8 + 0.009;
+        const sube9mas = actual9mas > base9mas + 0.009;
+
+        resultados[asesor] = {
+            anterior:{mora1a8:base1a8,mora9mas:base9mas},
+            cierre:{mora1a8:actual1a8,mora9mas:actual9mas},
+            variacion:{mora1a8:actual1a8-base1a8,mora9mas:actual9mas-base9mas},
+            elegibleBonos:!sube1a8 && !sube9mas,
+            estado:(sube1a8 || sube9mas) ? "BLOQUEA AMBOS BONOS" : "MANTIENE/HABILITA BONOS"
+        };
+    });
+
+    const fechaClave = [hoy.getFullYear(),String(hoy.getMonth()+1).padStart(2,"0"),String(hoy.getDate()).padStart(2,"0")].join("-");
+    const resumen = {
+        fechaCierre:hoy.toISOString(),
+        fechaClave:fechaClave,
+        archivoDataGeneral:localStorage.getItem("nombreFinanciero") || "DATA GENERAL",
+        comparacionContra:baseSemanal.fechaInicio || baseSemanal.fechaCierre || "BASE SABADO ANTERIOR",
+        huellaCarga:huellaCarga,
+        tipoCierre:esSabado ? "CIERRE_SEMANAL_SABADO" : "SEGUIMIENTO_CONTRA_BASE_SABADO",
+        resultados:resultados
+    };
+
+    // Cada nueva carga distinta queda registrada en el historial.
     let historial = [];
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
@@ -8626,95 +8663,48 @@ function cerrarSemanaBonosMora(){
     }catch(error){
         historial = [];
     }
-
-    const indiceCierreHoy = historial.findIndex(item => item && item.fechaClave === fechaClave);
-    let baseComparacion = baseAnterior;
-
-    if(indiceCierreHoy >= 0){
-        const cierreExistente = historial[indiceCierreHoy];
-        const asesoresBaseOriginal = {};
-        asesores.forEach(asesor => {
-            const registro = cierreExistente.resultados?.[asesor];
-            asesoresBaseOriginal[asesor] = {
-                mora1a8: Number(registro?.anterior?.mora1a8 || 0),
-                mora9mas: Number(registro?.anterior?.mora9mas || 0)
-            };
-        });
-        baseComparacion = {
-            fechaInicio: cierreExistente.comparacionContra || cierreExistente.fechaCierre,
-            asesores: asesoresBaseOriginal
-        };
-    }
-
-    const resultados = {};
-
-    asesores.forEach(asesor => {
-        const anterior = baseComparacion.asesores[asesor] || {mora1a8:0,mora9mas:0};
-        const vigente = actual[asesor] || {mora1a8:0,mora9mas:0};
-
-        const base1a8 = Number(anterior.mora1a8 || 0);
-        const base9mas = Number(anterior.mora9mas || 0);
-        const actual1a8 = Number(vigente.mora1a8 || 0);
-        const actual9mas = Number(vigente.mora9mas || 0);
-
-        const sube1a8 = actual1a8 > base1a8 + 0.009;
-        const sube9mas = actual9mas > base9mas + 0.009;
-
-        resultados[asesor] = {
-            anterior: {mora1a8:base1a8,mora9mas:base9mas},
-            cierre: {mora1a8:actual1a8,mora9mas:actual9mas},
-            variacion: {mora1a8:actual1a8-base1a8,mora9mas:actual9mas-base9mas},
-            elegibleBonos: !sube1a8 && !sube9mas,
-            estado: (sube1a8 || sube9mas) ? "BLOQUEA AMBOS BONOS" : "MANTIENE/HABILITA BONOS"
-        };
-    });
-
-    const resumen = {
-        fechaCierre: hoy.toISOString(),
-        fechaClave: fechaClave,
-        archivoDataGeneral: localStorage.getItem("nombreFinanciero") || "DATA GENERAL",
-        comparacionContra: baseComparacion.fechaInicio || baseComparacion.fechaCierre || "BASE ANTERIOR",
-        resultados: resultados
-    };
-
-    // Actualizar el registro del día si existe; de lo contrario, añadir uno nuevo.
-    if(indiceCierreHoy >= 0){
-        historial[indiceCierreHoy] = resumen;
-    }else{
-        historial.push(resumen);
-    }
+    historial.push(resumen);
     localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
 
-    // La Data General recién cerrada pasa a ser la base de la próxima semana.
-    const nuevaBase = {
-        fechaInicio: hoy.toISOString(),
-        fechaClave: fechaClave,
-        archivoBase: resumen.archivoDataGeneral,
-        asesores: JSON.parse(JSON.stringify(actual))
-    };
-
-    localStorage.setItem("bonosMoraLineaBase_v1", JSON.stringify(nuevaBase));
-    localStorage.setItem("bonosMoraUltimoCierre_v1", fechaClave);
-
-    const panelHistorial = document.getElementById("panelHistorialBonosMora");
-    if(panelHistorial){
-        panelHistorial.innerHTML = generarHTMLHistorialBonosMora();
+    // Solo el sábado establece la nueva base semanal.
+    let nuevaBase = baseSemanal;
+    if(esSabado){
+        nuevaBase = {
+            fechaInicio:hoy.toISOString(),
+            fechaClave:fechaClave,
+            archivoBase:resumen.archivoDataGeneral,
+            huellaCarga:huellaCarga,
+            asesores:JSON.parse(JSON.stringify(actual))
+        };
+        localStorage.setItem("bonosMoraLineaBase_v1", JSON.stringify(nuevaBase));
+        console.log("Nueva base semanal de mora establecida con la carga del sábado.", nuevaBase);
     }
 
+    // Guardar la huella para que los eventos repetidos de la misma carga no dupliquen el historial.
+    localStorage.setItem("bonosMoraUltimaCargaCerradaHash_v1", huellaCarga);
+    localStorage.setItem("bonosMoraUltimoCierre_v1", fechaClave);
+    localStorage.setItem("bonosMoraActual_v1", JSON.stringify({
+        fechaActualizacion:hoy.toISOString(),
+        asesores:actual,
+        origen:esSabado ? "CIERRE SEMANAL SABADO" : "SEGUIMIENTO CONTRA BASE DEL SABADO"
+    }));
+
+    const panelHistorial = document.getElementById("panelHistorialBonosMora");
+    if(panelHistorial) panelHistorial.innerHTML = generarHTMLHistorialBonosMora();
+
+    // Mantener como lineaBase la base semanal, no el snapshot diario.
     window.CREDI_BONOS_MORA = {
-        actual: JSON.parse(JSON.stringify(actual)),
-        lineaBase: nuevaBase
+        actual:JSON.parse(JSON.stringify(actual)),
+        lineaBase:nuevaBase
     };
 
-    console.log("CIERRE SEMANAL DE MORA GUARDADO:", resumen);
-    console.table(Object.entries(resultados).map(([asesor,r]) => ({
-        asesor,
-        variacion1a8: r.variacion.mora1a8,
-        variacion9mas: r.variacion.mora9mas,
-        resultado: r.estado
-    })));
-
-    alert("Cierre oficial de mora realizado correctamente. La Data General actual se convirtió en la nueva línea base. Se archivó la comparación de TLEON, PCASTILLO y BHUERTA.");
+    console.log(automatico ? "CIERRE AUTOMÁTICO POR NUEVA DATA GENERAL:" : "CIERRE DE MORA:", resumen);
+    if(!automatico){
+        alert(esSabado
+            ? "Cierre del sábado guardado. Esta Data General es la nueva base semanal."
+            : "Carga registrada y comparada contra la base del último sábado. La base semanal se mantiene sin cambios.");
+    }
+    return true;
 }
 
 // Exponer la acción para el botón del cuadro semanal.

@@ -8519,13 +8519,9 @@ function cerrarSemanaBonosMora(){
 
    const hoy = new Date();
 
-// PERMITIR CIERRE OFICIAL SÁBADO Y DOMINGO
-if(hoy.getDay() !== 6 && hoy.getDay() !== 0){
-
-    alert("El cierre oficial de mora puede realizarse únicamente el sábado o domingo, después de cargar la Data General final.");
-
-    return;
-}
+// CIERRE OFICIAL PERMITIDO TODOS LOS DÍAS DE LA SEMANA
+// No existe restricción por día de lunes a domingo.
+// Se mantiene la validación de cierre diario para evitar duplicados.
 
     const fechaClave = [
         hoy.getFullYear(),
@@ -8614,7 +8610,7 @@ if(hoy.getDay() !== 6 && hoy.getDay() !== 0){
         resultado: r.estado
     })));
 
-    alert("Cierre semanal guardado. La Data General de este sábado ya es la nueva línea base para la próxima semana. Se archivó la comparación de TLEON, PCASTILLO y BHUERTA.");
+    alert("Cierre oficial de mora realizado correctamente. La Data General actual se convirtió en la nueva línea base. Se archivó la comparación de TLEON, PCASTILLO y BHUERTA.");
 }
 
 // Exponer la acción para el botón del cuadro semanal.

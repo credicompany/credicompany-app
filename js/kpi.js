@@ -8398,8 +8398,7 @@ function generarHTMLHistorialBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-        // Mantener únicamente el cierre semanal más reciente.
-        historial = historial.slice(-1);
+        // Conservar todos los cierres anteriores para mantener el historial completo.
     }catch(error){
         historial = [];
     }
@@ -8429,8 +8428,7 @@ function generarHTMLHistorialBonosMora(){
         <div style="border:1px solid #dbe4ee;border-radius:10px;padding:12px;background:#f8fafc">
             <strong style="color:#123F63">📚 HISTORIAL DE MORA SEMANAL</strong>
             <p style="margin:6px 0 0;color:#64748b;font-size:12px">
-                Todavía no hay cierres semanales posteriores a la línea base inicial del 05/12/2026.
-                El historial se completará cuando se registre el siguiente cierre oficial.
+                Todavía no hay cierres registrados. El historial se completará al realizar el primer cierre oficial.
             </p>
         </div>`;
     }
@@ -8493,9 +8491,9 @@ function generarHTMLHistorialBonosMora(){
 // ======================================================
 // CIERRE SEMANAL OFICIAL DE MORA PARA BONOS
 // - La Data General del 05/12/2026 queda como primera base.
-// - Cada sábado, después de cargar la Data General final,
-//   el usuario ejecuta el cierre para archivar comparación
-//   y convertir los saldos actuales en la base de la semana siguiente.
+// - Se puede ejecutar cualquier día de la semana.
+// - Un segundo cierre en la misma fecha actualiza el registro del día,
+//   sin duplicarlo y manteniendo la comparación contra la base original.
 // - No reemplaza la base automáticamente al cargar Excel.
 // ======================================================
 
@@ -8529,17 +8527,42 @@ function cerrarSemanaBonosMora(){
         String(hoy.getDate()).padStart(2,"0")
     ].join("-");
 
-    const ultimoCierre = localStorage.getItem("bonosMoraUltimoCierre_v1");
-    if(ultimoCierre === fechaClave){
-        alert("La Data General de este sábado ya fue cerrada. No se volverá a registrar para evitar duplicar o alterar la comparación.");
-        return;
+    const asesores = ["TLEON","PCASTILLO","BHUERTA"];
+
+    // Si ya existe un cierre hoy, se actualiza ese registro sin duplicarlo.
+    // Para no comparar contra sí mismo, se recupera la base anterior original
+    // guardada en el primer cierre del día.
+    let historial = [];
+    try{
+        historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
+        if(!Array.isArray(historial)) historial = [];
+    }catch(error){
+        historial = [];
     }
 
-    const asesores = ["TLEON","PCASTILLO","BHUERTA"];
+    const indiceCierreHoy = historial.findIndex(item => item && item.fechaClave === fechaClave);
+    let baseComparacion = baseAnterior;
+
+    if(indiceCierreHoy >= 0){
+        const cierreExistente = historial[indiceCierreHoy];
+        const asesoresBaseOriginal = {};
+        asesores.forEach(asesor => {
+            const registro = cierreExistente.resultados?.[asesor];
+            asesoresBaseOriginal[asesor] = {
+                mora1a8: Number(registro?.anterior?.mora1a8 || 0),
+                mora9mas: Number(registro?.anterior?.mora9mas || 0)
+            };
+        });
+        baseComparacion = {
+            fechaInicio: cierreExistente.comparacionContra || cierreExistente.fechaCierre,
+            asesores: asesoresBaseOriginal
+        };
+    }
+
     const resultados = {};
 
     asesores.forEach(asesor => {
-        const anterior = baseAnterior.asesores[asesor] || {mora1a8:0,mora9mas:0};
+        const anterior = baseComparacion.asesores[asesor] || {mora1a8:0,mora9mas:0};
         const vigente = actual[asesor] || {mora1a8:0,mora9mas:0};
 
         const base1a8 = Number(anterior.mora1a8 || 0);
@@ -8563,22 +8586,16 @@ function cerrarSemanaBonosMora(){
         fechaCierre: hoy.toISOString(),
         fechaClave: fechaClave,
         archivoDataGeneral: localStorage.getItem("nombreFinanciero") || "DATA GENERAL",
-        comparacionContra: baseAnterior.fechaInicio || baseAnterior.fechaCierre || "BASE ANTERIOR",
+        comparacionContra: baseComparacion.fechaInicio || baseComparacion.fechaCierre || "BASE ANTERIOR",
         resultados: resultados
     };
 
-    let historial = [];
-    try{
-        historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
-        if(!Array.isArray(historial)) historial = [];
-        // Mantener únicamente el cierre semanal más reciente.
-        historial = historial.slice(-1);
-    }catch(error){
-        historial = [];
+    // Actualizar el registro del día si existe; de lo contrario, añadir uno nuevo.
+    if(indiceCierreHoy >= 0){
+        historial[indiceCierreHoy] = resumen;
+    }else{
+        historial.push(resumen);
     }
-
-    // Reemplazar el cierre anterior: conservar solo una semana de historial.
-    historial = [resumen];
     localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
 
     // La Data General recién cerrada pasa a ser la base de la próxima semana.
@@ -8629,3 +8646,4 @@ console.log("✅ FUNCIONES KPI EXPUESTAS:", {
     cargarExcelKPI: typeof window.cargarExcelKPI,
     cargarMetasCobranza: typeof window.cargarMetasCobranza
 });
+

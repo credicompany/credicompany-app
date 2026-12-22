@@ -4512,7 +4512,7 @@ getDoc
 <!-- CENTRO ÚNICO DE CARGA: DATA GENERAL, INGRESOS Y EGRESOS -->
 <section id="centroCargaDatos" class="card" style="display:none;margin:12px 0;padding:14px;border:1px solid #D7E1EA;border-top:4px solid #123B63;border-radius:12px;">
   <h3 style="margin:0 0 5px;color:#123B63;font-size:16px;">🗂️ CENTRO ÚNICO DE CARGA</h3>
-  <p style="margin:0 0 12px;color:#64748B;font-size:11px;">Cada archivo se selecciona una sola vez y se distribuye a los módulos que lo utilizan. Gestión de Cobranzas conserva su carga independiente.</p>
+  <p style="margin:0 0 12px;color:#64748B;font-size:11px;">DATA GENERAL alimenta también la producción del KPI Gerencial. Las metas se cargan aquí y mantienen sus procesadores independientes.</p>
   <div class="ccu-grid">
     <div class="ccu-item">
       <label for="ccuDataGeneral">📊 DATA GENERAL</label>
@@ -4530,7 +4530,52 @@ getDoc
       <small id="ccuEstadoEgresos">Sin actualización en esta sesión</small>
     </div>
   </div>
-  <div id="ccuAviso" role="status" aria-live="polite" style="margin-top:9px;color:#475569;font-size:10px;">La carga de Gestión de Cobranzas no se modifica.</div>
+
+  <!-- CARGAS DE METAS: SE UBICAN EN INICIO, JUNTO A DATA GENERAL -->
+  <div class="ccu-metas-wrap">
+    <h4>🎯 CARGAS DE METAS</h4>
+    <div class="ccu-metas-grid">
+      <div class="ccu-item">
+        <label for="excelMetas">🎯 METAS KPI GERENCIAL</label>
+        <input
+          id="excelMetas"
+          type="file"
+          accept=".xlsx,.xls"
+          style="display:none;"
+          onchange="cargarMetasKPI()"
+        >
+        <button
+          type="button"
+          class="btn-verde"
+          onclick="document.getElementById('excelMetas').click()"
+        >
+          📂 Cargar Metas KPI
+        </button>
+        <small id="estadoMetasKPI">Sin actualización en esta sesión</small>
+      </div>
+
+      <div class="ccu-item">
+        <label for="excelMetasCobranza">📉 METAS DE COBRANZA</label>
+        <input
+          id="excelMetasCobranza"
+          type="file"
+          accept=".xlsx,.xls"
+          style="display:none;"
+          onchange="cargarMetasCobranza()"
+        >
+        <button
+          type="button"
+          class="btn-verde"
+          onclick="document.getElementById('excelMetasCobranza').click()"
+        >
+          📂 Cargar Metas de Cobranza
+        </button>
+        <small id="estadoMetasCobranza">Sin actualización en esta sesión</small>
+      </div>
+    </div>
+  </div>
+
+  <div id="ccuAviso" role="status" aria-live="polite" style="margin-top:9px;color:#475569;font-size:10px;">Gestión de Cobranzas conserva su carga independiente.</div>
 </section>
 <style>
 #centroCargaDatos .ccu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -4538,15 +4583,20 @@ getDoc
 #centroCargaDatos .ccu-item label{display:block;margin-bottom:6px;color:#123B63;font-size:11px;font-weight:800}
 #centroCargaDatos .ccu-item input{display:block;width:100%;min-width:0;font-size:10px;color:#334155}
 #centroCargaDatos .ccu-item small{display:block;margin-top:5px;color:#64748B;font-size:9px;overflow-wrap:anywhere}
+#centroCargaDatos .ccu-metas-wrap{margin-top:14px;padding-top:12px;border-top:1px solid #DCE5ED}
+#centroCargaDatos .ccu-metas-wrap h4{margin:0 0 9px;color:#123B63;font-size:13px}
+#centroCargaDatos .ccu-metas-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#centroCargaDatos .ccu-metas-grid .ccu-item{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#centroCargaDatos .ccu-metas-grid button{width:auto;max-width:100%;margin:0}
 /* Oculta solo los selectores duplicados de los módulos; los inputs se conservan para que sus procesadores existentes sigan funcionando. */
 #kpiFinanciero #excelFinanciero,#kpiFinanciero #excelFinanciero + button,#resultadoMensual .rm-panel-cargas,#contenidoCrecimientoCartera .cc-archivos-grid{display:none!important}
-@media(max-width:600px){#centroCargaDatos{padding:10px!important}#centroCargaDatos .ccu-grid{grid-template-columns:1fr;gap:6px}#centroCargaDatos .ccu-item{padding:7px}#centroCargaDatos .ccu-item label{font-size:10px}#centroCargaDatos .ccu-item small{font-size:8px}}
+@media(max-width:600px){#centroCargaDatos{padding:10px!important}#centroCargaDatos .ccu-grid,#centroCargaDatos .ccu-metas-grid{grid-template-columns:1fr;gap:6px}#centroCargaDatos .ccu-item{padding:7px}#centroCargaDatos .ccu-item label{font-size:10px}#centroCargaDatos .ccu-item small{font-size:8px}}
 </style>
 
     <div class="grid">
 <div class="box" onclick="mostrar('simulador')">
 <div style="font-size:28px;margin-bottom:10px;">💰</div>
-<div style="font-size:15px;font-weight:600;"<div>Simulador de Créditos</div>
+<div style="font-size:15px;font-weight:600;">Simulador de Créditos</div>
 </div>
 <div class="box" onclick="mostrar('clientes')">
 <div style="font-size:28px;">👥</div>
@@ -5012,59 +5062,9 @@ border-radius:8px;
 font-weight:bold;
 ">
 </div>
-<div id="panelCargaKPI">
- 
-    <!-- CARGAR METAS -->
-    <input
-    type="file"
-    id="excelMetas"
-    accept=".xlsx,.xls"
-    style="display:none;"
-    onchange="cargarMetasKPI()"
->
- 
-    <button
-        type="button"
-        class="btn-verde"
-        onclick="document.getElementById('excelMetas').click()"
-    >
-        🎯 Cargar Metas
-    </button>
- 
-    <!-- CARGAR PRODUCCIÓN -->
-   <input
-    type="file"
-    id="excelKPI"
-    accept=".xlsx,.xls"
-    style="display:none;"
-    onchange="cargarExcelKPI(this)"
->
- 
-    <button
-        type="button"
-        class="btn-verde"
-        onclick="document.getElementById('excelKPI').click()"
-    >
-        📂 Cargar Producción
-    </button>
-<!-- CARGAR METAS DE COBRANZA -->
-<input
-    type="file"
-    id="excelMetasCobranza"
-    accept=".xlsx,.xls"
-    style="display:none"
-    onchange="cargarMetasCobranza()"
->
- 
-<button
-    type="button"
-    class="btn-verde"
-    onclick="document.getElementById('excelMetasCobranza').click()"
->
-    📉 Cargar Metas de Cobranza
-</button>
-  
-</div>
+<!-- Las cargas de producción y metas se realizan desde INICIO / CENTRO ÚNICO DE CARGA. -->
+<!-- Input oculto de compatibilidad para llamadas internas antiguas; la carga visible de producción es DATA GENERAL. -->
+<input type="file" id="excelKPI" accept=".xlsx,.xls" style="display:none;">
 <div id="kpiResumen"></div>
 </div>
 <div

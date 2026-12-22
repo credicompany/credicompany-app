@@ -6997,6 +6997,11 @@ if (
     generarKPI(produccionGuardada);
 }
 
+            const estadoMetas = document.getElementById("estadoMetasKPI");
+            if(estadoMetas){
+                estadoMetas.textContent = "Cargado: " + archivo.name + " · " + new Date().toLocaleString("es-PE");
+            }
+
             const metaActiva = document.getElementById("metaActivaKPI");
 
             if(metaActiva){
@@ -7133,6 +7138,11 @@ function cargarMetasCobranza(){
                 reduccion.innerHTML = generarKpiReduccionMora31();
             }
 
+            const estadoMetasCobranza = document.getElementById("estadoMetasCobranza");
+            if(estadoMetasCobranza){
+                estadoMetasCobranza.textContent = "Cargado: " + archivo.name + " · " + new Date().toLocaleString("es-PE");
+            }
+
             alert(
                 "METAS DE COBRANZA CARGADAS CORRECTAMENTE\n\n" +
                 "Usuario: EBENITES\n" +
@@ -7157,61 +7167,123 @@ function cargarMetasCobranza(){
 // ==========================================
 // CARGAR PRODUCCIÓN KPI
 // ==========================================
-function cargarExcelKPI(){
+function cargarExcelKPI(archivoExterno = null, opciones = {}){
 
-    const archivo =
-    document.getElementById("excelKPI").files[0];
+    const input = document.getElementById("excelKPI");
+    const archivo = archivoExterno || input?.files?.[0];
+    const silencioso = opciones.silencioso === true;
 
     if(!archivo){
-        alert("Seleccione el archivo de producción.");
+        if(!silencioso) alert("Seleccione el archivo DATA GENERAL.");
+        return;
+    }
+
+    if(!/\.(xlsx|xls)$/i.test(archivo.name || "")){
+        if(!silencioso) alert("Seleccione un archivo Excel válido (.xlsx o .xls).");
+        return;
+    }
+
+    if(typeof XLSX === "undefined"){
+        console.error("No se encuentra disponible la librería XLSX.");
+        if(!silencioso) alert("No se pudo cargar el lector de Excel.");
         return;
     }
 
     const lector = new FileReader();
 
     lector.onload = function(e){
-        const data =
-        new Uint8Array(e.target.result);
+        try{
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data,{type:"array"});
 
-        const wb =
-        XLSX.read(data,{type:"array"});
+            if(!wb.SheetNames || !wb.SheetNames.length){
+                throw new Error("El archivo no contiene hojas de cálculo.");
+            }
 
-        const hoja =
-        wb.Sheets[wb.SheetNames[0]];
+            const hoja = wb.Sheets[wb.SheetNames[0]];
+            if(!hoja){
+                throw new Error("No se pudo leer la primera hoja del archivo.");
+            }
 
-        const json =
-XLSX.utils.sheet_to_json(
-    hoja,
-    {
-        range: 6,
-        defval: ""
-    }
-);
+            // Mantener la fila de encabezados que utiliza el KPI Gerencial actual.
+            const json = XLSX.utils.sheet_to_json(hoja,{
+                range:6,
+                defval:""
+            });
 
-        localStorage.setItem(
-            "produccionKPI",
-            JSON.stringify(json)
-        );
+            if(!Array.isArray(json) || json.length === 0){
+                throw new Error("No se encontraron registros desde la fila de encabezados configurada (fila 7).");
+            }
 
-        localStorage.setItem(
-            "nombreProduccionKPI",
-            archivo.name
-        );
+            // Persistir la producción antes de regenerar el KPI.
+            localStorage.setItem("produccionKPI", JSON.stringify(json));
+            localStorage.setItem("nombreProduccionKPI", archivo.name || "DATA GENERAL.xlsx");
+            localStorage.setItem("fechaProduccionKPI", new Date().toLocaleString("es-PE"));
 
-        localStorage.setItem(
-            "fechaProduccionKPI",
-            new Date().toLocaleString()
-        );
+            if(typeof generarKPI !== "function"){
+                throw new Error("No está disponible la función generarKPI().");
+            }
 
-        alert("✅ Producción cargada correctamente.");
+            generarKPI(json);
 
-generarKPI(json);
+            const estadoDataGeneral = document.getElementById("ccuEstadoDataGeneral");
+            if(estadoDataGeneral){
+                estadoDataGeneral.textContent = "KPI Gerencial actualizado: " + (archivo.name || "DATA GENERAL.xlsx");
+            }
 
+            console.log("✅ KPI GERENCIAL ACTUALIZADO DESDE DATA GENERAL:", {
+                archivo: archivo.name,
+                registros: json.length,
+                encabezados: Object.keys(json[0] || {})
+            });
+
+            if(!silencioso){
+                alert("✅ Producción del KPI Gerencial actualizada desde DATA GENERAL. Registros: " + json.length);
+            }
+
+        }catch(error){
+            console.error("❌ ERROR ACTUALIZANDO PRODUCCIÓN KPI DESDE DATA GENERAL:", error);
+            if(!silencioso){
+                alert("❌ No se pudo actualizar el KPI Gerencial: " + error.message);
+            }
+            const estadoDataGeneral = document.getElementById("ccuEstadoDataGeneral");
+            if(estadoDataGeneral){
+                estadoDataGeneral.textContent = "Error al actualizar KPI Gerencial: " + error.message;
+            }
+        }
+    };
+
+    lector.onerror = function(){
+        console.error("❌ Error de lectura del archivo DATA GENERAL.");
+        if(!silencioso) alert("No se pudo leer el archivo DATA GENERAL.");
     };
 
     lector.readAsArrayBuffer(archivo);
-
 }
+
+// Conectar el selector existente de DATA GENERAL con la producción del KPI.
+// El Centro Único conserva su propio procesamiento; esta conexión reutiliza
+// el mismo archivo seleccionado y no solicita una segunda carga al usuario.
+function conectarDataGeneralConKPI(){
+    const input = document.getElementById("ccuDataGeneral");
+    if(!input || input.dataset.kpiGerencialConectado === "1") return;
+
+    input.dataset.kpiGerencialConectado = "1";
+    input.addEventListener("change", function(){
+        const archivo = this.files && this.files[0];
+        if(!archivo) return;
+        cargarExcelKPI(archivo, {silencioso:true});
+    });
+
+    console.log("✅ DATA GENERAL conectado con KPI GERENCIAL.");
+}
+
+if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", conectarDataGeneralConKPI, {once:true});
+}else{
+    conectarDataGeneralConKPI();
+}
+
 // ======================================================
 // DETALLE MORA POR PRODUCTO
 // ======================================================

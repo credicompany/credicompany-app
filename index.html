@@ -4395,6 +4395,127 @@ getDoc
  
 </style>
   
+
+<style id="estilosPuntoEquilibrio">
+#panelPuntoEquilibrio{
+    margin:16px 0;
+    padding:18px;
+    background:#FFFFFF;
+    border:1px solid #D9E2EC;
+    border-left:5px solid #123B63;
+    border-radius:15px;
+    box-shadow:0 2px 10px rgba(0,0,0,.06);
+    color:#123B63;
+}
+#panelPuntoEquilibrio .pe-encabezado{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:14px;
+}
+#panelPuntoEquilibrio .pe-encabezado h3{
+    margin:0 0 5px;
+    color:#123B63;
+    font-size:18px;
+}
+#panelPuntoEquilibrio .pe-encabezado p{
+    margin:0;
+    color:#64748B;
+    font-size:12px;
+    line-height:1.45;
+}
+#panelPuntoEquilibrio .pe-estado{
+    display:inline-block;
+    flex-shrink:0;
+    padding:7px 10px;
+    border-radius:20px;
+    font-size:10px;
+    font-weight:800;
+    text-align:center;
+}
+#panelPuntoEquilibrio .pe-pendiente{background:#F1F5F9;color:#64748B;}
+#panelPuntoEquilibrio .pe-ok{background:#DCFCE7;color:#15803D;}
+#panelPuntoEquilibrio .pe-alerta{background:#FEE2E2;color:#B91C1C;}
+#panelPuntoEquilibrio .pe-grid{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:10px;
+}
+#panelPuntoEquilibrio .pe-card{
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    min-width:0;
+    padding:12px;
+    background:#F8FAFC;
+    border:1px solid #E2E8F0;
+    border-radius:11px;
+}
+#panelPuntoEquilibrio .pe-card span{
+    color:#64748B;
+    font-size:10px;
+    font-weight:800;
+    text-transform:uppercase;
+}
+#panelPuntoEquilibrio .pe-card strong{
+    color:#123B63;
+    font-size:17px;
+    overflow-wrap:anywhere;
+}
+#panelPuntoEquilibrio .pe-card-destacada{
+    background:#E8EEF5;
+    border-color:#B8C9D9;
+}
+#panelPuntoEquilibrio .pe-avance-contenedor{margin-top:17px;}
+#panelPuntoEquilibrio .pe-avance-titulos,
+#panelPuntoEquilibrio .pe-pie{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:8px;
+    font-size:11px;
+}
+#panelPuntoEquilibrio .pe-avance-titulos{font-weight:800;}
+#panelPuntoEquilibrio .pe-barra-fondo{
+    width:100%;
+    height:12px;
+    margin-top:8px;
+    overflow:hidden;
+    background:#E5EAF0;
+    border-radius:20px;
+}
+#panelPuntoEquilibrio #peBarra{
+    width:0%;
+    height:100%;
+    background:#DC4545;
+    border-radius:20px;
+    transition:width .35s ease,background .35s ease;
+}
+#panelPuntoEquilibrio .pe-pie{
+    margin-top:7px;
+    color:#64748B;
+    flex-wrap:wrap;
+}
+#panelPuntoEquilibrio .pe-pie strong{color:#123B63;}
+#panelPuntoEquilibrio .pe-nota{
+    margin-top:12px;
+    padding-top:10px;
+    border-top:1px solid #E2E8F0;
+    color:#64748B;
+    font-size:10px;
+    line-height:1.5;
+}
+@media(max-width:480px){
+    #panelPuntoEquilibrio{padding:13px;}
+    #panelPuntoEquilibrio .pe-encabezado{flex-direction:column;}
+    #panelPuntoEquilibrio .pe-card{padding:10px;}
+    #panelPuntoEquilibrio .pe-card strong{font-size:15px;}
+    #panelPuntoEquilibrio .pe-avance-titulos,
+    #panelPuntoEquilibrio .pe-pie{font-size:10px;}
+}
+</style>
+
 </head>
  
 <body>
@@ -4512,7 +4633,7 @@ getDoc
 <!-- CENTRO ÚNICO DE CARGA: DATA GENERAL, INGRESOS Y EGRESOS -->
 <section id="centroCargaDatos" class="card" style="display:none;margin:12px 0;padding:14px;border:1px solid #D7E1EA;border-top:4px solid #123B63;border-radius:12px;">
   <h3 style="margin:0 0 5px;color:#123B63;font-size:16px;">🗂️ CENTRO ÚNICO DE CARGA</h3>
-  <p style="margin:0 0 12px;color:#64748B;font-size:11px;">DATA GENERAL alimenta también la producción del KPI Gerencial. Las metas se cargan aquí y mantienen sus procesadores independientes.</p>
+  <p style="margin:0 0 12px;color:#64748B;font-size:11px;">Cada archivo se selecciona una sola vez y se distribuye a los módulos que lo utilizan. Gestión de Cobranzas conserva su carga independiente.</p>
   <div class="ccu-grid">
     <div class="ccu-item">
       <label for="ccuDataGeneral">📊 DATA GENERAL</label>
@@ -4530,52 +4651,7 @@ getDoc
       <small id="ccuEstadoEgresos">Sin actualización en esta sesión</small>
     </div>
   </div>
-
-  <!-- CARGAS DE METAS: SE UBICAN EN INICIO, JUNTO A DATA GENERAL -->
-  <div class="ccu-metas-wrap">
-    <h4>🎯 CARGAS DE METAS</h4>
-    <div class="ccu-metas-grid">
-      <div class="ccu-item">
-        <label for="excelMetas">🎯 METAS KPI GERENCIAL</label>
-        <input
-          id="excelMetas"
-          type="file"
-          accept=".xlsx,.xls"
-          style="display:none;"
-          onchange="cargarMetasKPI()"
-        >
-        <button
-          type="button"
-          class="btn-verde"
-          onclick="document.getElementById('excelMetas').click()"
-        >
-          📂 Cargar Metas KPI
-        </button>
-        <small id="estadoMetasKPI">Sin actualización en esta sesión</small>
-      </div>
-
-      <div class="ccu-item">
-        <label for="excelMetasCobranza">📉 METAS DE COBRANZA</label>
-        <input
-          id="excelMetasCobranza"
-          type="file"
-          accept=".xlsx,.xls"
-          style="display:none;"
-          onchange="cargarMetasCobranza()"
-        >
-        <button
-          type="button"
-          class="btn-verde"
-          onclick="document.getElementById('excelMetasCobranza').click()"
-        >
-          📂 Cargar Metas de Cobranza
-        </button>
-        <small id="estadoMetasCobranza">Sin actualización en esta sesión</small>
-      </div>
-    </div>
-  </div>
-
-  <div id="ccuAviso" role="status" aria-live="polite" style="margin-top:9px;color:#475569;font-size:10px;">Gestión de Cobranzas conserva su carga independiente.</div>
+  <div id="ccuAviso" role="status" aria-live="polite" style="margin-top:9px;color:#475569;font-size:10px;">La carga de Gestión de Cobranzas no se modifica.</div>
 </section>
 <style>
 #centroCargaDatos .ccu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -4583,20 +4659,15 @@ getDoc
 #centroCargaDatos .ccu-item label{display:block;margin-bottom:6px;color:#123B63;font-size:11px;font-weight:800}
 #centroCargaDatos .ccu-item input{display:block;width:100%;min-width:0;font-size:10px;color:#334155}
 #centroCargaDatos .ccu-item small{display:block;margin-top:5px;color:#64748B;font-size:9px;overflow-wrap:anywhere}
-#centroCargaDatos .ccu-metas-wrap{margin-top:14px;padding-top:12px;border-top:1px solid #DCE5ED}
-#centroCargaDatos .ccu-metas-wrap h4{margin:0 0 9px;color:#123B63;font-size:13px}
-#centroCargaDatos .ccu-metas-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#centroCargaDatos .ccu-metas-grid .ccu-item{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
-#centroCargaDatos .ccu-metas-grid button{width:auto;max-width:100%;margin:0}
 /* Oculta solo los selectores duplicados de los módulos; los inputs se conservan para que sus procesadores existentes sigan funcionando. */
 #kpiFinanciero #excelFinanciero,#kpiFinanciero #excelFinanciero + button,#resultadoMensual .rm-panel-cargas,#contenidoCrecimientoCartera .cc-archivos-grid{display:none!important}
-@media(max-width:600px){#centroCargaDatos{padding:10px!important}#centroCargaDatos .ccu-grid,#centroCargaDatos .ccu-metas-grid{grid-template-columns:1fr;gap:6px}#centroCargaDatos .ccu-item{padding:7px}#centroCargaDatos .ccu-item label{font-size:10px}#centroCargaDatos .ccu-item small{font-size:8px}}
+@media(max-width:600px){#centroCargaDatos{padding:10px!important}#centroCargaDatos .ccu-grid{grid-template-columns:1fr;gap:6px}#centroCargaDatos .ccu-item{padding:7px}#centroCargaDatos .ccu-item label{font-size:10px}#centroCargaDatos .ccu-item small{font-size:8px}}
 </style>
 
     <div class="grid">
 <div class="box" onclick="mostrar('simulador')">
 <div style="font-size:28px;margin-bottom:10px;">💰</div>
-<div style="font-size:15px;font-weight:600;">Simulador de Créditos</div>
+<div style="font-size:15px;font-weight:600;"<div>Simulador de Créditos</div>
 </div>
 <div class="box" onclick="mostrar('clientes')">
 <div style="font-size:28px;">👥</div>
@@ -4658,6 +4729,12 @@ onclick="mostrar('crecimientoCartera')">
 </div>
 </div>
  
+
+<div id="boxCentroInteligencia" class="box" style="display:none" onclick="abrirCentroInteligencia()">
+  <div style="font-size:28px;">🧠</div>
+  <div>Centro de Inteligencia Gerencial</div>
+</div>
+
 <div id="resumenTarjetasInicio" class="resumen" style="display:none !important; visibility:hidden !important;">
     <div class="card-resumen">
         <div>💰 Cartera</div>
@@ -5062,9 +5139,59 @@ border-radius:8px;
 font-weight:bold;
 ">
 </div>
-<!-- Las cargas de producción y metas se realizan desde INICIO / CENTRO ÚNICO DE CARGA. -->
-<!-- Input oculto de compatibilidad para llamadas internas antiguas; la carga visible de producción es DATA GENERAL. -->
-<input type="file" id="excelKPI" accept=".xlsx,.xls" style="display:none;">
+<div id="panelCargaKPI">
+ 
+    <!-- CARGAR METAS -->
+    <input
+    type="file"
+    id="excelMetas"
+    accept=".xlsx,.xls"
+    style="display:none;"
+    onchange="cargarMetasKPI()"
+>
+ 
+    <button
+        type="button"
+        class="btn-verde"
+        onclick="document.getElementById('excelMetas').click()"
+    >
+        🎯 Cargar Metas
+    </button>
+ 
+    <!-- CARGAR PRODUCCIÓN -->
+   <input
+    type="file"
+    id="excelKPI"
+    accept=".xlsx,.xls"
+    style="display:none;"
+    onchange="cargarExcelKPI(this)"
+>
+ 
+    <button
+        type="button"
+        class="btn-verde"
+        onclick="document.getElementById('excelKPI').click()"
+    >
+        📂 Cargar Producción
+    </button>
+<!-- CARGAR METAS DE COBRANZA -->
+<input
+    type="file"
+    id="excelMetasCobranza"
+    accept=".xlsx,.xls"
+    style="display:none"
+    onchange="cargarMetasCobranza()"
+>
+ 
+<button
+    type="button"
+    class="btn-verde"
+    onclick="document.getElementById('excelMetasCobranza').click()"
+>
+    📉 Cargar Metas de Cobranza
+</button>
+  
+</div>
 <div id="kpiResumen"></div>
 </div>
 <div
@@ -5406,7 +5533,62 @@ S/ 0.00
 </div>
  
 </div>
- 
+
+<!-- =====================================================
+     PUNTO DE EQUILIBRIO GERENCIAL
+     Se alimenta del mismo cuadre mensual (rmIngresos/rmGastos).
+===================================================== -->
+<section id="panelPuntoEquilibrio" aria-label="Punto de equilibrio gerencial">
+    <div class="pe-encabezado">
+        <div>
+            <h3>⚖️ Punto de equilibrio gerencial</h3>
+            <p>Ingresos mínimos necesarios para cubrir todos los gastos del mes.</p>
+        </div>
+        <span id="peEstado" class="pe-estado pe-pendiente">Esperando información</span>
+    </div>
+
+    <div class="pe-grid">
+        <div class="pe-card">
+            <span>Ingresos del mes</span>
+            <strong id="peIngresos">S/ 0.00</strong>
+        </div>
+        <div class="pe-card">
+            <span>Gastos totales</span>
+            <strong id="peGastos">S/ 0.00</strong>
+        </div>
+        <div class="pe-card pe-card-destacada">
+            <span>Punto de equilibrio</span>
+            <strong id="peMonto">S/ 0.00</strong>
+        </div>
+        <div class="pe-card">
+            <span>Utilidad / pérdida</span>
+            <strong id="peResultado">S/ 0.00</strong>
+        </div>
+        <div class="pe-card">
+            <span>Margen de rentabilidad</span>
+            <strong id="peMargenUtilidad">0.00%</strong>
+        </div>
+    </div>
+
+    <div class="pe-avance-contenedor">
+        <div class="pe-avance-titulos">
+            <span>Cobertura del punto de equilibrio</span>
+            <strong id="pePorcentaje">0.00%</strong>
+        </div>
+        <div class="pe-barra-fondo" role="progressbar" aria-label="Cobertura del punto de equilibrio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="peBarraContenedor">
+            <div id="peBarra"></div>
+        </div>
+        <div class="pe-pie">
+            <span id="peTextoAvance">Ingresos registrados frente a gastos del mes.</span>
+            <span>Faltante: <strong id="pePendiente">S/ 0.00</strong></span>
+        </div>
+    </div>
+
+    <div class="pe-nota">
+        Cálculo: punto de equilibrio = gastos totales del mes. Los datos se toman automáticamente del cuadro gerencial; no requiere una carga adicional.
+    </div>
+</section>
+
 <br>
  
 <div
@@ -6486,4 +6668,302 @@ if ("serviceWorker" in navigator) {
   <script src="js/centralDatos.js?v=20261221"></script>
   <script src="js/login.js?v=20261220-2"></script>
   
+
+
+<!-- ==========================================================
+     CENTRO DE INTELIGENCIA GERENCIAL - CREDICOMPANY
+     V1.0 | Acceso de interfaz: usuario admin
+     Fuentes existentes: produccionKPI, financiero, metasKPI,
+     rmInteres, rmMoraReal, rmGastos.
+========================================================== -->
+<section id="centroInteligencia" class="card" style="display:none;margin:14px;padding:16px;">
+  <div class="volver" onclick="volver()">🏠 Inicio</div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div>
+      <div style="font-size:21px;font-weight:900;color:#123B63;">🧠 CENTRO DE INTELIGENCIA GERENCIAL</div>
+      <div style="font-size:11px;color:#64748B;">Panel ejecutivo · CREDICOMPANY E.I.R.L.</div>
+    </div>
+    <button class="btn-azul" style="width:auto;padding:9px 14px;" onclick="actualizarCentroInteligencia()">↻ Actualizar</button>
+  </div>
+  <div id="ciEstadoFuentes" style="margin:12px 0;padding:10px;border-radius:10px;background:#F1F5F9;color:#475569;font-size:11px;">Leyendo fuentes existentes...</div>
+  <div class="ci-grid" id="ciIndicadores"></div>
+  <div class="ci-panel">
+    <h3>📊 Diagnóstico gerencial</h3>
+    <div id="ciDiagnostico" class="ci-texto">Esperando información.</div>
+  </div>
+  <div class="ci-panel">
+    <h3>🚨 Alertas de gestión</h3>
+    <div id="ciAlertas" class="ci-texto">Sin alertas calculadas.</div>
+  </div>
+  <div class="ci-panel">
+    <h3>📈 Proyección de cierre</h3>
+    <div id="ciProyeccion" class="ci-texto">Esperando información del mes.</div>
+    <div style="font-size:10px;color:#64748B;margin-top:7px;">Proyección lineal referencial basada en el avance acumulado del mes. No constituye una estimación de cobranza ni sustituye el flujo de caja.</div>
+  </div>
+  <div class="ci-panel">
+    <h3>🧩 Trazabilidad de fuentes</h3>
+    <div id="ciFuentes" class="ci-texto"></div>
+  </div>
+</section>
+<style>
+#centroInteligencia .ci-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}
+#centroInteligencia .ci-kpi{padding:13px;border:1px solid #DCE5ED;border-radius:12px;background:#fff;min-width:0}
+#centroInteligencia .ci-kpi small{display:block;color:#64748B;font-size:10px;font-weight:700;text-transform:uppercase}
+#centroInteligencia .ci-kpi strong{display:block;color:#123B63;font-size:20px;font-weight:900;margin-top:7px;overflow-wrap:anywhere}
+#centroInteligencia .ci-kpi em{display:block;font-style:normal;color:#64748B;font-size:10px;margin-top:4px}
+#centroInteligencia .ci-panel{padding:13px;margin-top:12px;border:1px solid #DCE5ED;border-radius:12px;background:#fff}
+#centroInteligencia .ci-panel h3{margin:0 0 9px;color:#123B63;font-size:14px}
+#centroInteligencia .ci-texto{font-size:12px;line-height:1.6;color:#334155}
+#centroInteligencia .ci-alerta{padding:9px;margin:6px 0;border-radius:8px;background:#FFF7ED;border-left:4px solid #F59E0B}
+#centroInteligencia .ci-ok{padding:9px;margin:6px 0;border-radius:8px;background:#F0FDF4;border-left:4px solid #16A34A}
+#centroInteligencia .ci-barra{height:9px;border-radius:20px;background:#E2E8F0;overflow:hidden;margin-top:7px}
+#centroInteligencia .ci-barra span{display:block;height:100%;background:#2563EB}
+@media(max-width:700px){#centroInteligencia{margin:8px!important;padding:10px!important}#centroInteligencia .ci-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#centroInteligencia .ci-kpi{padding:10px}#centroInteligencia .ci-kpi strong{font-size:17px}}
+</style>
+<script id="motorCentroInteligencia">
+(function(){
+"use strict";
+const CI = {
+  admin(){
+    try {
+      const u = (typeof asesor !== "undefined" ? asesor : (window.asesor || "")).toString().trim().toLowerCase();
+      return window.esAdmin === true && u === "admin";
+    } catch(e){ return false; }
+  },
+  leer(key, fallback){
+    try { const v=localStorage.getItem(key); return v===null?fallback:JSON.parse(v); }
+    catch(e){ return fallback; }
+  },
+  numero(v){
+    if(typeof v==="number") return Number.isFinite(v)?v:0;
+    let s=String(v??"").trim().replace(/S\/?/gi,"").replace(/\s/g,"");
+    if(s.includes(",")&&s.includes(".")) s=s.replace(/,/g,"");
+    else if(s.includes(",")) s=s.replace(/\./g,"").replace(",",".");
+    const n=Number(s.replace(/[^0-9.-]/g,""));
+    return Number.isFinite(n)?n:0;
+  },
+  norm(s){return String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");},
+  campo(row, aliases){
+    if(!row || typeof row!=="object") return 0;
+    const keys=Object.keys(row);
+    for(const a of aliases){
+      const k=keys.find(x=>CI.norm(x)===CI.norm(a));
+      if(k!==undefined) return row[k];
+    }
+    return 0;
+  },
+  soles(n){return "S/ "+CI.numero(n).toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2});},
+  put(id,html){const e=document.getElementById(id);if(e)e.innerHTML=html;}
+};
+window.abrirCentroInteligencia=function(){
+  if(!CI.admin()){alert("Acceso restringido al usuario administrador.");return;}
+  if(typeof mostrar==="function") mostrar("centroInteligencia");
+  else {
+    document.querySelectorAll("#dashboard .card[id]").forEach(e=>e.style.display="none");
+    const p=document.getElementById("centroInteligencia"); if(p)p.style.display="block";
+  }
+  window.actualizarCentroInteligencia();
+};
+window.actualizarCentroInteligencia=function(){
+  if(!CI.admin()){
+    const p=document.getElementById("centroInteligencia");if(p)p.style.display="none";
+    alert("Acceso no autorizado.");return;
+  }
+  const produccion=CI.leer("produccionKPI",[]);
+  const cartera=CI.leer("financiero",[]);
+  const metas=CI.leer("metasKPI",[]);
+  const ingresos=CI.numero(localStorage.getItem("rmInteres"))+CI.numero(localStorage.getItem("rmMoraReal"));
+  const interes=CI.numero(localStorage.getItem("rmInteres"));
+  const moraReal=CI.numero(localStorage.getItem("rmMoraReal"));
+  const gastos=CI.numero(localStorage.getItem("rmGastos"));
+  const utilidad=ingresos-gastos;
+  const cobertura=gastos>0?ingresos/gastos*100:0;
+  const totalColocado=(Array.isArray(produccion)?produccion:[]).reduce((s,r)=>s+CI.numero(CI.campo(r,["Monto Otorgado","Monto desembolsado","Desembolso"])),0);
+  const metaTotal=(Array.isArray(metas)?metas:[]).reduce((s,r)=>s+CI.numero(CI.campo(r,["COLOCACION","COLOC.","META COLOCACION","META COLOCACIÓN"])),0);
+  const cumplimiento=metaTotal>0?totalColocado/metaTotal*100:0;
+  let carteraActiva=0, carteraVencida=0, operaciones=0;
+  (Array.isArray(cartera)?cartera:[]).forEach(r=>{
+    const saldo=CI.numero(CI.campo(r,["Saldo Capital","Saldo capital","Saldo Capital Actual","Saldo Capital Vigente","Capital Pendiente","Saldo"]));
+    const vencido=CI.numero(CI.campo(r,["Saldo capital vencido","Saldo Capital Vencido","SALDO CAPITAL VENCIDO","Capital Vencido"]));
+    if(saldo>0){carteraActiva+=saldo;operaciones++;}
+    carteraVencida+=vencido;
+  });
+  const now=new Date(), diasMes=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+  const proyIngresos=now.getDate()>0?ingresos/diasMes* (diasMes/now.getDate()):0;
+  const proyUtilidad=proyIngresos-gastos;
+  const fmt=CI.soles;
+  CI.put("ciIndicadores",[
+    ["Ingresos del mes",fmt(ingresos),"Intereses + mora real"],
+    ["Gastos del mes",fmt(gastos),"Según Resultado Mensual"],
+    ["Utilidad neta",fmt(utilidad),utilidad>=0?"Resultado positivo":"Resultado negativo"],
+    ["Punto de equilibrio",fmt(gastos),"Ingresos necesarios para cubrir gastos"],
+    ["Cobertura",cobertura.toFixed(2)+"%","Ingresos / gastos"],
+    ["Cartera activa",fmt(carteraActiva),operaciones+" operaciones con saldo positivo"],
+    ["Cartera vencida",fmt(carteraVencida),"Saldo vencido detectado en DATA GENERAL"],
+    ["Colocaciones",fmt(totalColocado),metaTotal>0?cumplimiento.toFixed(1)+"% de meta":"Meta no disponible"]
+  ].map(x=>`<div class="ci-kpi"><small>${x[0]}</small><strong>${x[1]}</strong><em>${x[2]}</em></div>`).join(""));
+  const fuentes=[
+    ["Producción DATA GENERAL / KPI",Array.isArray(produccion)?produccion.length:0,localStorage.getItem("nombreProduccionKPI")||"produccionKPI"],
+    ["Cartera KPI Financiero",Array.isArray(cartera)?cartera.length:0,localStorage.getItem("nombreFinanciero")||"financiero"],
+    ["Metas KPI",Array.isArray(metas)?metas.length:0,localStorage.getItem("nombreMetaKPI")||"metasKPI"],
+    ["Ingresos",ingresos>0?1:0,`Interés ${fmt(interes)} + Mora real ${fmt(moraReal)}`],
+    ["Gastos",gastos>0?1:0,localStorage.getItem("nombreResultadoGastos")||"rmGastos"]
+  ];
+  const faltantes=fuentes.filter(f=>f[1]===0);
+  CI.put("ciEstadoFuentes",faltantes.length
+    ?`Fuentes disponibles parcialmente. ${faltantes.length} fuente(s) sin datos o con total cero. Los indicadores afectados pueden mostrarse en cero.`
+    :"Fuentes principales encontradas. Los valores se leen de las cargas y registros ya existentes; no se genera una carga duplicada.");
+  CI.put("ciFuentes",fuentes.map(f=>`<div style="padding:7px 0;border-bottom:1px solid #E2E8F0;"><b>${f[0]}:</b> ${f[1]} registro(s)/dato(s) · <span style="color:#64748B">${String(f[2])}</span></div>`).join(""));
+  let diag="";
+  if(gastos<=0) diag+="<div class='ci-alerta'>No se detectan gastos registrados. El punto de equilibrio y la cobertura no pueden evaluarse correctamente.</div>";
+  else if(ingresos>=gastos) diag+=`<div class='ci-ok'>La operación cubre sus gastos. Excedente actual: <b>${fmt(utilidad)}</b>; cobertura: <b>${cobertura.toFixed(2)}%</b>.</div>`;
+  else diag+=`<div class='ci-alerta'>Los ingresos están por debajo del punto de equilibrio en <b>${fmt(gastos-ingresos)}</b>.</div>`;
+  if(metaTotal>0) diag+=`<div>Avance de colocación: <b>${cumplimiento.toFixed(1)}%</b> (${fmt(totalColocado)} de ${fmt(metaTotal)}).</div><div class="ci-barra"><span style="width:${Math.max(0,Math.min(cumplimiento,100))}%"></span></div>`;
+  else diag+="<div class='ci-alerta'>No se encontró una meta de colocación reconocible en la hoja de Metas KPI.</div>";
+  if(carteraVencida>0) diag+=`<div>Saldo vencido identificado: <b>${fmt(carteraVencida)}</b>. Revisar composición y antigüedad en KPI Financiero.</div>`;
+  CI.put("ciDiagnostico",diag);
+  const alertas=[];
+  if(gastos<=0) alertas.push("No hay gastos válidos cargados para calcular el equilibrio.");
+  if(ingresos<gastos && gastos>0) alertas.push("Ingresos insuficientes para cubrir gastos del mes.");
+  if(metaTotal<=0) alertas.push("Meta KPI no detectada: cumplimiento no calculable.");
+  if(!cartera.length) alertas.push("No se detectó cartera en la fuente financiero.");
+  if(!produccion.length) alertas.push("No se detectó DATA GENERAL en produccionKPI.");
+  if(carteraVencida>0 && carteraActiva>0 && carteraVencida/carteraActiva>=0.15) alertas.push("La cartera vencida representa 15% o más de la cartera activa detectada. Validar clasificación y saldo.");
+  CI.put("ciAlertas",alertas.length?alertas.map(a=>`<div class="ci-alerta">⚠️ ${a}</div>`).join(""):"<div class='ci-ok'>No se detectaron alertas automáticas con los datos disponibles.</div>");
+  CI.put("ciProyeccion",`A la fecha ${now.toLocaleDateString("es-PE")}, el ingreso registrado es ${fmt(ingresos)}. Proyección lineal al cierre: <b>${fmt(proyIngresos)}</b>. Si los gastos permanecen en ${fmt(gastos)}, la utilidad proyectada sería <b>${fmt(proyUtilidad)}</b>.`);
+};
+document.addEventListener("DOMContentLoaded",function(){
+  const b=document.getElementById("boxCentroInteligencia");
+  if(b) b.style.display="none";
+});
+})();
+</script>
+
+
+<script id="controlAccesoCentroInteligencia">
+(function(){
+  function aplicar(){
+    const boton=document.getElementById("boxCentroInteligencia");
+    if(!boton)return;
+    let usuario="";
+    try{usuario=(typeof asesor!=="undefined"?asesor:(window.asesor||"")).toString().trim().toLowerCase();}catch(e){}
+    boton.style.display=(window.esAdmin===true && usuario==="admin")?"flex":"none";
+  }
+  document.addEventListener("DOMContentLoaded",aplicar);
+  const loginOriginal=window.login;
+  if(typeof loginOriginal==="function" && !loginOriginal.__ciWrapped){
+    const wrapper=function(){const r=loginOriginal.apply(this,arguments);setTimeout(aplicar,0);return r;};
+    wrapper.__ciWrapped=true;window.login=wrapper;
+  }
+  window.addEventListener("storage",aplicar);
+  setInterval(aplicar,1500);
+})();
+</script>
+
+<script id="motorPuntoEquilibrioGerencial">
+(function(){
+    "use strict";
+
+    const formatoMoneda = valor => Number(valor || 0).toLocaleString("es-PE", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    function leerMoneda(id){
+        const nodo = document.getElementById(id);
+        if(!nodo) return 0;
+        // Convierte, por ejemplo, "S/ 65,255.29" en 65255.29.
+        const limpio = nodo.textContent
+            .replace(/[^0-9,.-]/g, "")
+            .replace(/,/g, "")
+            .trim();
+        const valor = Number(limpio);
+        return Number.isFinite(valor) ? valor : 0;
+    }
+
+    function actualizarPuntoEquilibrio(){
+        const panel = document.getElementById("panelPuntoEquilibrio");
+        if(!panel) return;
+
+        const ingresos = leerMoneda("rmIngresos");
+        const gastos = leerMoneda("rmGastos");
+        const utilidad = ingresos - gastos;
+        // Cobertura: porcentaje de gastos cubierto por los ingresos.
+        const cobertura = gastos > 0 ? (ingresos / gastos) * 100 : 0;
+        // Margen: porcentaje de ingresos que queda como utilidad.
+        const margenUtilidad = ingresos > 0 ? (utilidad / ingresos) * 100 : 0;
+        const faltante = Math.max(gastos - ingresos, 0);
+        const avanceVisual = gastos > 0 ? Math.min(cobertura, 100) : 0;
+
+        const poner = (id, texto) => {
+            const nodo = document.getElementById(id);
+            if(nodo) nodo.textContent = texto;
+        };
+
+        poner("peIngresos", "S/ " + formatoMoneda(ingresos));
+        poner("peGastos", "S/ " + formatoMoneda(gastos));
+        poner("peMonto", "S/ " + formatoMoneda(gastos));
+        poner("peResultado", (utilidad < 0 ? "−" : "") + "S/ " + formatoMoneda(Math.abs(utilidad)));
+        poner("pePorcentaje", (Number.isFinite(cobertura) ? cobertura : 0).toFixed(2) + "%");
+        poner("peMargenUtilidad", (Number.isFinite(margenUtilidad) ? margenUtilidad : 0).toFixed(2) + "%");
+        poner("pePendiente", "S/ " + formatoMoneda(faltante));
+
+        const barra = document.getElementById("peBarra");
+        if(barra){
+            barra.style.width = avanceVisual + "%";
+            barra.style.background = gastos <= 0 ? "#94A3B8" : (ingresos >= gastos ? "#16A34A" : "#DC4545");
+        }
+
+        const barraContenedor = document.getElementById("peBarraContenedor");
+        if(barraContenedor) barraContenedor.setAttribute("aria-valuenow", String(Math.round(avanceVisual)));
+
+        const estado = document.getElementById("peEstado");
+        const textoAvance = document.getElementById("peTextoAvance");
+        if(estado){
+            estado.classList.remove("pe-pendiente", "pe-ok", "pe-alerta");
+            if(gastos <= 0){
+                estado.textContent = "PENDIENTE DE GASTOS";
+                estado.classList.add("pe-pendiente");
+            }else if(ingresos >= gastos){
+                estado.textContent = "EQUILIBRIO ALCANZADO";
+                estado.classList.add("pe-ok");
+            }else{
+                estado.textContent = "DEBAJO DEL EQUILIBRIO";
+                estado.classList.add("pe-alerta");
+            }
+        }
+        if(textoAvance){
+            textoAvance.textContent = gastos > 0
+                ? (ingresos >= gastos
+                    ? "Los ingresos cubren los gastos del mes."
+                    : "Falta generar ingresos para cubrir todos los gastos.")
+                : "Registre los gastos del mes para calcular el equilibrio.";
+        }
+    }
+
+    function iniciar(){
+        actualizarPuntoEquilibrio();
+        ["rmIngresos", "rmGastos"].forEach(id => {
+            const nodo = document.getElementById(id);
+            if(!nodo || nodo.dataset.peObservado === "1") return;
+            const observador = new MutationObserver(actualizarPuntoEquilibrio);
+            observador.observe(nodo, {
+                childList: true,
+                characterData: true,
+                subtree: true
+            });
+            nodo.dataset.peObservado = "1";
+        });
+    }
+
+    window.actualizarPuntoEquilibrio = actualizarPuntoEquilibrio;
+
+    if(document.readyState === "loading"){
+        document.addEventListener("DOMContentLoaded", iniciar, {once:true});
+    }else{
+        iniciar();
+    }
+})();
+</script>
+
 </body>

@@ -7040,4 +7040,55 @@ document.addEventListener("DOMContentLoaded",function(){
 })();
 </script>
 
+
+
+<!-- CONTROL DE VISIBILIDAD DEL CENTRO DE INTELIGENCIA: solo se muestra al abrirlo desde Inicio -->
+<style>
+  #centroInteligencia { display:none; }
+</style>
+<script id="controlVisibilidadCentroInteligencia">
+(function(){
+  const ocultar=function(){
+    const panel=document.getElementById('centroInteligencia');
+    if(panel) panel.style.display='none';
+  };
+  const mostrarPanel=function(){
+    const panel=document.getElementById('centroInteligencia');
+    if(panel) panel.style.display='block';
+  };
+  function instalar(){
+    if(typeof window.mostrar==='function' && !window.mostrar.__ciVisibilityWrapped){
+      const originalMostrar=window.mostrar;
+      const nuevoMostrar=function(seccion){
+        const resultado=originalMostrar.apply(this,arguments);
+        if(String(seccion)==='centroInteligencia') mostrarPanel();
+        else ocultar();
+        return resultado;
+      };
+      nuevoMostrar.__ciVisibilityWrapped=true;
+      window.mostrar=nuevoMostrar;
+    }
+    if(typeof window.volver==='function' && !window.volver.__ciVisibilityWrapped){
+      const originalVolver=window.volver;
+      const nuevoVolver=function(){
+        const resultado=originalVolver.apply(this,arguments);
+        ocultar();
+        return resultado;
+      };
+      nuevoVolver.__ciVisibilityWrapped=true;
+      window.volver=nuevoVolver;
+    }
+  }
+  ocultar();
+  instalar();
+  let intentos=0;
+  const espera=setInterval(function(){
+    instalar();
+    intentos++;
+    if((window.mostrar && window.mostrar.__ciVisibilityWrapped) || intentos>=100) clearInterval(espera);
+  },100);
+  document.addEventListener('DOMContentLoaded',ocultar);
+  window.addEventListener('pageshow',ocultar);
+})();
+</script>
 </body>

@@ -5153,24 +5153,12 @@ border-radius:8px;
 font-weight:bold;
 ">
 </div>
-<div id="panelCargaKPI">
- 
-    <!-- CARGAR PRODUCCIÓN -->
-   <input
-    type="file"
-    id="excelKPI"
-    accept=".xlsx,.xls"
-    style="display:none;"
-    onchange="cargarExcelKPI(this)"
->
- 
-    <button
-        type="button"
-        class="btn-verde"
-        onclick="document.getElementById('excelKPI').click()"
-    >
-        📂 Cargar Producción
-    </button>
+<div id="panelCargaKPI" style="display:none;">
+    <!-- La producción se alimenta exclusivamente desde Inicio > Centro Único de Carga > DATA GENERAL.
+         Se conserva el contenedor por compatibilidad con estilos y scripts existentes. -->
+</div>
+<div id="kpiFuenteProduccion" style="margin:8px 0;padding:9px 11px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:11px;">
+    📊 Fuente de producción: DATA GENERAL cargada desde Inicio.
 </div>
 <div id="kpiResumen"></div>
 </div>
@@ -6783,7 +6771,7 @@ window.actualizarCentroInteligencia=function(){
     ["Colocaciones",fmt(totalColocado),metaTotal>0?cumplimiento.toFixed(1)+"% de meta":"Meta no disponible"]
   ].map(x=>`<div class="ci-kpi"><small>${x[0]}</small><strong>${x[1]}</strong><em>${x[2]}</em></div>`).join(""));
   const fuentes=[
-    ["Producción DATA GENERAL / KPI",Array.isArray(produccion)?produccion.length:0,localStorage.getItem("nombreProduccionKPI")||"produccionKPI"],
+    ["Producción (DATA GENERAL de Inicio)",Array.isArray(produccion)?produccion.length:0,localStorage.getItem("nombreProduccionKPI")||"produccionKPI"],
     ["Cartera KPI Financiero",Array.isArray(cartera)?cartera.length:0,localStorage.getItem("nombreFinanciero")||"financiero"],
     ["Metas KPI",Array.isArray(metas)?metas.length:0,localStorage.getItem("nombreMetaKPI")||"metasKPI"],
     ["Ingresos",ingresos>0?1:0,`Interés ${fmt(interes)} + Mora real ${fmt(moraReal)}`],

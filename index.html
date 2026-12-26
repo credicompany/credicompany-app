@@ -6703,6 +6703,96 @@ if ("serviceWorker" in navigator) {
 #centroInteligencia .ci-barra{height:9px;border-radius:20px;background:#E2E8F0;overflow:hidden;margin-top:7px}
 #centroInteligencia .ci-barra span{display:block;height:100%;background:#2563EB}
 @media(max-width:700px){#centroInteligencia{margin:8px!important;padding:10px!important}#centroInteligencia .ci-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#centroInteligencia .ci-kpi{padding:10px}#centroInteligencia .ci-kpi strong{font-size:17px}}
+
+
+/* HEADER Y PERFIL: COMPACTO PARA TODOS LOS USUARIOS EN CELULAR */
+@media (max-width: 600px) {
+  .headerNuevo {
+    padding: 8px 10px 10px !important;
+    border-radius: 0 0 14px 14px !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,.10) !important;
+    margin-bottom: 8px !important;
+  }
+  .headerNuevo .topBar {
+    margin: 0 0 6px !important;
+    min-height: 0 !important;
+  }
+  .headerNuevo .tituloEmpresa {
+    width: 100% !important;
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+  .headerNuevo .logoPrincipal {
+    width: clamp(125px, 38vw, 185px) !important;
+    max-width: 70% !important;
+    height: auto !important;
+    max-height: 72px !important;
+    object-fit: contain !important;
+    margin: 0 auto !important;
+    filter: drop-shadow(0 3px 7px rgba(0,0,0,.16)) !important;
+  }
+  .headerNuevo .perfilCompacto {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 9px !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    box-sizing: border-box !important;
+    padding: 7px 9px !important;
+    margin: 0 !important;
+    border-radius: 11px !important;
+    text-align: left !important;
+  }
+  .headerNuevo .fotoMini {
+    display: block !important;
+    flex: 0 0 46px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    height: 58px !important;
+    margin: 0 !important;
+    border-radius: 8px !important;
+    object-fit: cover !important;
+    box-shadow: 0 2px 7px rgba(0,0,0,.14) !important;
+  }
+  .headerNuevo .datosUsuario {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    text-align: left !important;
+    line-height: 1.2 !important;
+  }
+  .headerNuevo #saludoUsuario {
+    font-size: 10px !important;
+    margin: 0 0 2px !important;
+    line-height: 1.2 !important;
+  }
+  .headerNuevo .nombreMini {
+    font-size: 13px !important;
+    line-height: 1.2 !important;
+    overflow-wrap: anywhere !important;
+  }
+  .headerNuevo .cargoMini {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+    margin-top: 2px !important;
+  }
+  .headerNuevo #btnBienvenidaVoz {
+    padding: 5px 8px !important;
+    margin: 4px 0 0 !important;
+    font-size: 9px !important;
+    border-radius: 7px !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .headerNuevo { padding: 6px 7px 8px !important; }
+  .headerNuevo .logoPrincipal { max-height: 60px !important; }
+  .headerNuevo .perfilCompacto { gap: 7px !important; padding: 6px 7px !important; }
+  .headerNuevo .fotoMini { flex-basis: 40px !important; width: 40px !important; min-width: 40px !important; height: 51px !important; }
+  .headerNuevo .nombreMini { font-size: 12px !important; }
+  .headerNuevo .cargoMini { font-size: 9px !important; }
+}
 </style>
 <script id="motorCentroInteligencia">
 (function(){
@@ -6951,5 +7041,3 @@ document.addEventListener("DOMContentLoaded",function(){
 </script>
 
 </body>
-
-  

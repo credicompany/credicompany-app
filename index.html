@@ -4702,7 +4702,29 @@ getDoc
 .grupo-menu .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .grupo-menu .box{min-width:0;min-height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;border:1px solid #D9E2EA;border-radius:12px;background:#fff;cursor:pointer}
 #boxCentroInteligencia{margin:12px 0!important;width:100%;text-align:center}
-@media(max-width:760px){.menu-integrado{grid-template-columns:1fr;gap:9px}.grupo-menu{padding:9px}.grupo-menu .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.grupo-menu .box{min-height:84px;padding:8px}}
+@media(max-width:760px){
+  .menu-integrado{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:7px 0}
+  .grupo-menu{padding:7px;border-radius:10px}
+  .grupo-menu h3{font-size:11px;line-height:1.2;margin:0 0 6px;min-height:27px}
+  .grupo-menu .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .grupo-menu .box{min-height:70px;padding:6px 4px;border-radius:9px;gap:3px}
+  .grupo-menu .box div:first-child{font-size:21px!important;line-height:1.1}
+  .grupo-menu .box div:last-child{font-size:10px!important;line-height:1.15;overflow-wrap:anywhere}
+  #boxCentroInteligencia{margin:7px 0!important;padding:9px!important;min-height:68px}
+  #boxCentroInteligencia div:first-child{font-size:22px!important}
+  #boxCentroInteligencia div:last-child{font-size:11px!important}
+}
+@media(max-width:380px){
+  .menu-integrado{gap:5px}
+  .grupo-menu{padding:5px}
+  .grupo-menu h3{font-size:10px}
+  .grupo-menu .box{min-height:64px}
+  .grupo-menu .box div:last-child{font-size:9px!important}
+}
+@media(min-width:761px) and (max-width:1100px){
+  .menu-integrado{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .grupo-menu .box{min-height:82px;padding:9px}
+}
 </style>
 
     <div class="menu-integrado">

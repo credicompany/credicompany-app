@@ -8505,7 +8505,11 @@ function generarHTMLHistorialBonosMora(){
         return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
     };
 
-    const cierres = historial.slice().sort((a,b) => new Date(b.fechaCierre || 0).getTime() - new Date(a.fechaCierre || 0).getTime());
+    // Mostrar únicamente el cierre semanal más reciente.
+    // Los cierres anteriores permanecen guardados, pero no ocupan espacio en pantalla.
+    const cierres = historial.slice().sort((a,b) =>
+        new Date(b.fechaCierre || 0).getTime() - new Date(a.fechaCierre || 0).getTime()
+    ).slice(0, 1);
 
     if(!cierres.length){
         return `

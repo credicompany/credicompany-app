@@ -8355,11 +8355,17 @@ S/ ${formatoSoles(totalBonosSemana)}
 
         ${esAdmin ? `
         <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;margin:10px 0 2px;flex-wrap:wrap">
-            <small style="color:#64748b">Cierre semanal: guardar esta Data General como nueva base de mora</small>
+            <small id="estadoCierreSemanalMora" style="color:#64748b">
+                ${new Date().getDay() === 6
+                    ? "Cierre habilitado: puedes guardar la nueva base semanal."
+                    : "Cierre bloqueado: disponible exclusivamente los sábados."}
+            </small>
             <button type="button"
-                onclick="cerrarSemanaBonosMora()"
-                style="background:#123F63;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:800;cursor:pointer">
-                🔒 CERRAR SEMANA Y GUARDAR BASE
+                id="btnCerrarSemanaBonosMora"
+                ${new Date().getDay() !== 6 ? "disabled aria-disabled='true'" : ""}
+                onclick="if(typeof window.cerrarSemanaBonosMora === 'function'){window.cerrarSemanaBonosMora();}else{alert('No se cargó la función de cierre semanal. Recargue la aplicación y verifique que el módulo KPI esté actualizado.');}"
+                style="background:${new Date().getDay() === 6 ? "#123F63" : "#94a3b8"};color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:800;cursor:${new Date().getDay() === 6 ? "pointer" : "not-allowed"};opacity:${new Date().getDay() === 6 ? "1" : ".78"}">
+                ${new Date().getDay() === 6 ? "🔒 CERRAR SEMANA Y GUARDAR BASE" : "🔒 CIERRE DISPONIBLE SOLO LOS SÁBADOS"}
             </button>
         </div>
 
@@ -8499,7 +8505,7 @@ function generarHTMLHistorialBonosMora(){
         return `<span style="color:${color};font-weight:800">${signo}${moneda(n)}</span>`;
     };
 
-    const cierres = historial.slice(-2).reverse();
+    const cierres = historial.slice().sort((a,b) => new Date(b.fechaCierre || 0).getTime() - new Date(a.fechaCierre || 0).getTime());
 
     if(!cierres.length){
         return `

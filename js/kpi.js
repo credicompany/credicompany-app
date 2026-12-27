@@ -3036,12 +3036,8 @@ if(atraso >= 9 || esCastigado){
 
     console.log("======================================");
 
-    // CIERRE AUTOMÁTICO: cada nueva DATA GENERAL cargada por ADMIN.
-    // La huella de datos evita registrar dos veces el mismo archivo si se
-    // disparan varios eventos internos durante una sola carga.
-    if(window.esAdmin === true && typeof window.cerrarSemanaBonosMora === "function"){
-        window.cerrarSemanaBonosMora(true);
-    }
+    // El cierre semanal nunca se ejecuta al cargar DATA GENERAL.
+    // Solo puede guardarse mediante la acción manual del sábado.
 
 });
 
@@ -8477,8 +8473,10 @@ function generarHTMLHistorialBonosMora(){
     try{
         historial = JSON.parse(localStorage.getItem("bonosMoraHistorial_v1") || "[]");
         if(!Array.isArray(historial)) historial = [];
-        // Mostrar únicamente los dos cierres más recientes: semana actual y anterior.
-        historial = historial.slice(-2);
+        // Mostrar todos los cierres semanales guardados, del más reciente al más antiguo.
+        historial = historial.slice().sort((a,b) =>
+            new Date(b.fechaCierre || 0).getTime() - new Date(a.fechaCierre || 0).getTime()
+        );
     }catch(error){
         historial = [];
     }
@@ -8655,9 +8653,21 @@ function obtenerMoraActualDesdeDataGeneralParaCierre(){
 
 function cerrarSemanaBonosMora(automatico = false){
 
-    // Los cierres automáticos solo se ejecutan en la sesión ADMIN.
+    // Seguridad funcional: el cierre y el guardado de la base solo se permiten los sábados.
+    // No se admite ejecución automática ni por eventos de carga de DATA GENERAL.
+    if(automatico){
+        console.warn("Cierre semanal rechazado: no se permite ejecución automática.");
+        return false;
+    }
+
+    const hoy = new Date();
+    if(hoy.getDay() !== 6){
+        alert("Cierre no permitido. La base semanal de mora solo puede guardarse los sábados.");
+        return false;
+    }
+
     if(window.esAdmin !== true){
-        if(!automatico) alert("No tienes permisos para ejecutar el cierre de mora.");
+        alert("No tienes permisos para ejecutar el cierre de mora.");
         return false;
     }
 
@@ -8691,8 +8701,7 @@ function cerrarSemanaBonosMora(automatico = false){
         return false;
     }
 
-    const hoy = new Date();
-    const esSabado = hoy.getDay() === 6;
+    const esSabado = true; // Ya fue validado al inicio de la función.
     const asesores = ["TLEON","PCASTILLO","BHUERTA"];
     const resultados = {};
 
@@ -8736,8 +8745,8 @@ function cerrarSemanaBonosMora(automatico = false){
     }catch(error){
         historial = [];
     }
-    // Conservar solo los dos cierres más recientes para evitar acumulación.
-    // Si ya existe un registro de la misma fecha y tipo, se reemplaza.
+    // Conservar el historial completo de cierres semanales.
+    // Si se vuelve a ejecutar el cierre el mismo sábado, actualizar ese registro.
     const indiceMismoCierre = historial.findIndex(item =>
         item && item.fechaClave === fechaClave && item.tipoCierre === resumen.tipoCierre
     );
@@ -8746,7 +8755,6 @@ function cerrarSemanaBonosMora(automatico = false){
     }else{
         historial.push(resumen);
     }
-    historial = historial.slice(-2);
     localStorage.setItem("bonosMoraHistorial_v1", JSON.stringify(historial));
 
     // Solo el sábado establece la nueva base semanal.
@@ -8783,9 +8791,7 @@ function cerrarSemanaBonosMora(automatico = false){
 
     console.log(automatico ? "CIERRE AUTOMÁTICO POR NUEVA DATA GENERAL:" : "CIERRE DE MORA:", resumen);
     if(!automatico){
-        alert(esSabado
-            ? "Cierre del sábado guardado. Esta Data General es la nueva base semanal."
-            : "Carga registrada y comparada contra la base del último sábado. La base semanal se mantiene sin cambios.");
+        alert("Cierre del sábado guardado. Esta DATA GENERAL es la nueva base semanal.");
     }
     return true;
 }

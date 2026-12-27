@@ -580,9 +580,13 @@ resultadoCierreCrecimiento = {
                 <div>${soles(totalAmortizaciones)}</div>
             </div>
 
-            <div class="card-resumen">
+            <div class="card-resumen"
+                 style="border:2px solid ${crecimientoNeto < 0 ? "#DC2626" : crecimientoNeto > 0 ? "#16A34A" : "#94A3B8"};">
                 <div>📈 Crecimiento neto del periodo</div>
-                <div>${soles(crecimientoNeto)}</div>
+                <div style="
+                    color:${crecimientoNeto < 0 ? "#DC2626" : crecimientoNeto > 0 ? "#16A34A" : "#64748B"};
+                    font-weight:900;
+                ">${soles(crecimientoNeto)}</div>
             </div>
 <div class="card-resumen">
     <div>⚠️ Mora PAR > 30 días</div>

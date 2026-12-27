@@ -4694,74 +4694,81 @@ getDoc
 }
 </style>
 
-    <div class="grid">
-<div class="box" onclick="mostrar('simulador')">
-<div style="font-size:28px;margin-bottom:10px;">💰</div>
-<div style="font-size:15px;font-weight:600;"<div>Simulador de Créditos</div>
-</div>
-<div class="box" onclick="mostrar('clientes')">
-<div style="font-size:28px;">👥</div>
-<div>Gestión de Cobranzas</div>
-</div>
-  
-<div id="boxAdmin"
-class="box"
-style="display:none"
-onclick="mostrar('admin')">
- 
-<div style="font-size:28px;">⚙️</div>
-<div>Gestión de Usuarios</div>
- 
-</div>
- <div class="box" onclick="verHistorialGestiones()">
-    <div style="font-size:28px;">📝</div>
-  <div>Registro de Gestiones</div>
-</div>
-  <div class="box" onclick="mostrar('kpi')">
-    <div style="font-size:28px;">📊</div>
-    <div> KPI Gestión y Cumplimiento de Metas</div>
-</div>
-<div
-    id="boxKpiFinanciero"
-    class="box"
-    style="display:none;padding:5px!important;margin:3px!important;"
-    onclick="mostrar('kpiFinanciero')">
- 
-    <div style="display:flex;align-items:center;justify-content:center;gap:6px;padding:0;margin:0;">
-        <span style="font-size:20px;line-height:1;">🏦</span>
-        <span style="font-size:13px;font-weight:600;line-height:1;">Análisis Financiero</span>
-    </div>
- 
-</div>
-  <div
-id="boxResultadoMensual"
-class="box"
-style="display:none"
-onclick="mostrar('resultadoMensual'); cargarResultadoMensual();">
- 
-<div style="font-size:28px;">💼</div>
- 
-    <div>Cierre y Resultado Mensual</div>
- 
-</div>
- 
-      <div
-id="boxCrecimientoCartera"
-class="box"
-style="display:none"
-onclick="mostrar('crecimientoCartera')">
- 
-<div style="font-size:28px;">📈</div>
- 
-<div>Análisis de Crecimiento de Cartera</div>
- 
-</div>
-</div>
-</div>
- 
 
-<div id="boxCentroInteligencia" class="box" style="display:none" onclick="abrirCentroInteligencia()">
-  <div style="font-size:28px;">🧠</div>
+<style id="menuIntegradoCredicompany">
+.menu-integrado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}
+.grupo-menu{min-width:0;background:#F8FAFC;border:1px solid #DCE5ED;border-radius:14px;padding:12px}
+.grupo-menu h3{margin:0 0 10px;color:#123B63;font-size:13px;font-weight:800}
+.grupo-menu .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.grupo-menu .box{min-width:0;min-height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;border:1px solid #D9E2EA;border-radius:12px;background:#fff;cursor:pointer}
+#boxCentroInteligencia{margin:12px 0!important;width:100%;text-align:center}
+@media(max-width:760px){.menu-integrado{grid-template-columns:1fr;gap:9px}.grupo-menu{padding:9px}.grupo-menu .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.grupo-menu .box{min-height:84px;padding:8px}}
+</style>
+
+    <div class="menu-integrado">
+      <section class="grupo-menu">
+        <h3>💳 Créditos y colocaciones</h3>
+        <div class="grid">
+          <div class="box" onclick="mostrar('simulador')">
+            <div style="font-size:28px;margin-bottom:10px;">💰</div>
+            <div style="font-size:15px;font-weight:600;">Simulador de Créditos</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grupo-menu">
+        <h3>🤝 Cobranzas y seguimiento</h3>
+        <div class="grid">
+          <div class="box" onclick="mostrar('clientes')">
+            <div style="font-size:28px;">👥</div>
+            <div>Gestión de Cobranzas</div>
+          </div>
+          <div class="box" onclick="verHistorialGestiones()">
+            <div style="font-size:28px;">📝</div>
+            <div>Registro de Gestiones</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grupo-menu">
+        <h3>📊 Inteligencia gerencial y resultados</h3>
+        <div class="grid">
+          <div class="box" onclick="mostrar('kpi')">
+            <div style="font-size:28px;">📊</div>
+            <div>KPI Gestión y Cumplimiento de Metas</div>
+          </div>
+          <div id="boxKpiFinanciero" class="box" style="display:none;padding:5px!important;margin:3px!important;" onclick="mostrar('kpiFinanciero')">
+            <div style="display:flex;align-items:center;justify-content:center;gap:6px;padding:0;margin:0;">
+              <span style="font-size:20px;line-height:1;">🏦</span>
+              <span style="font-size:13px;font-weight:600;line-height:1;">Análisis Financiero</span>
+            </div>
+          </div>
+          <div id="boxResultadoMensual" class="box" style="display:none" onclick="mostrar('resultadoMensual'); cargarResultadoMensual();">
+            <div style="font-size:28px;">💼</div>
+            <div>Cierre y Resultado Mensual</div>
+          </div>
+          <div id="boxCrecimientoCartera" class="box" style="display:none" onclick="mostrar('crecimientoCartera')">
+            <div style="font-size:28px;">📈</div>
+            <div>Análisis de Crecimiento de Cartera</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grupo-menu">
+        <h3>⚙️ Administración</h3>
+        <div class="grid">
+          <div id="boxAdmin" class="box" style="display:none" onclick="mostrar('admin')">
+            <div style="font-size:28px;">⚙️</div>
+            <div>Gestión de Usuarios</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="boxCentroInteligencia" class="box" style="display:none" onclick="abrirCentroInteligencia()">
+      <div style="font-size:28px;">🧠</div>
+      <div>Centro de Inteligencia Gerencial</div>
+    </div>
   <div>Centro de Inteligencia Gerencial</div>
 </div>
 

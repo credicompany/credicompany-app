@@ -653,12 +653,24 @@ return;
 
 let datos = snapshot.val();
 
+// Acumuladores del histórico: se suman los importes de cada periodo.
+let totalIngresos = 0;
+let totalGastos = 0;
+let totalUtilidad = 0;
+
 Object.keys(datos)
 .sort()
 .reverse()
 .forEach(periodo=>{
 
 let r = datos[periodo];
+const ingresos = Number(r.ingresos) || 0;
+const gastos = Number(r.gastos) || 0;
+const utilidad = Number(r.utilidad) || 0;
+
+totalIngresos += ingresos;
+totalGastos += gastos;
+totalUtilidad += utilidad;
 
 tabla.innerHTML += `
 
@@ -669,14 +681,16 @@ ${periodo}
 </td>
 
 <td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
-S/ ${(r.ingresos || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
+S/ ${ingresos.toLocaleString("es-PE",{
+minimumFractionDigits:2,
+maximumFractionDigits:2
 })}
 </td>
 
 <td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
-S/ ${(r.gastos || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
+S/ ${gastos.toLocaleString("es-PE",{
+minimumFractionDigits:2,
+maximumFractionDigits:2
 })}
 </td>
 
@@ -685,10 +699,11 @@ padding:8px 10px;
 text-align:right;
 vertical-align:middle;
 font-weight:bold;
-color:${(r.utilidad || 0) >= 0 ? "#16a34a" : "#dc2626"};
+color:${utilidad >= 0 ? "#16a34a" : "#dc2626"};
 ">
-S/ ${(r.utilidad || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
+S/ ${utilidad.toLocaleString("es-PE",{
+minimumFractionDigits:2,
+maximumFractionDigits:2
 })}
 </td>
 
@@ -697,6 +712,21 @@ minimumFractionDigits:2
 `;
 
 });
+
+// Fila final con el acumulado de todos los meses mostrados.
+tabla.innerHTML += `
+<tr style="background:#eaf1f7;border-top:2px solid #123B63;font-weight:700;">
+<td style="padding:10px 12px;text-align:left;">TOTAL ACUMULADO</td>
+<td style="padding:10px 12px;text-align:right;white-space:nowrap;">
+S/ ${totalIngresos.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}
+</td>
+<td style="padding:10px 12px;text-align:right;white-space:nowrap;">
+S/ ${totalGastos.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}
+</td>
+<td style="padding:10px 10px;text-align:right;white-space:nowrap;color:${totalUtilidad >= 0 ? "#16a34a" : "#dc2626"};">
+S/ ${totalUtilidad.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}
+</td>
+</tr>`;
 
 });
 

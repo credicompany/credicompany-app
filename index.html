@@ -7455,4 +7455,21 @@ document.addEventListener("DOMContentLoaded",function(){
   }
 </style>
 
+
+<style id="credicompanyUnSoloSelectorMetas">
+  /* Metas KPI y Metas de Cobranza: conservar un único selector nativo */
+  #centroCargaDatos #excelMetas,
+  #centroCargaDatos #excelMetasCobranza {
+    display: block !important;
+  }
+  #centroCargaDatos button[onclick*="excelMetas"],
+  #centroCargaDatos button[onclick*="excelMetasCobranza"] {
+    display: none !important;
+  }
+  #centroCargaDatos .ccu-item-accion:has(#excelMetas),
+  #centroCargaDatos .ccu-item-accion:has(#excelMetasCobranza) {
+    min-height: 0 !important;
+  }
+</style>
+
 </body>

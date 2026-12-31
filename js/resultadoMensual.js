@@ -653,24 +653,12 @@ return;
 
 let datos = snapshot.val();
 
-// Acumuladores del histórico: se suman los importes de cada periodo.
-let totalIngresos = 0;
-let totalGastos = 0;
-let totalUtilidad = 0;
-
 Object.keys(datos)
 .sort()
 .reverse()
 .forEach(periodo=>{
 
 let r = datos[periodo];
-const ingresos = Number(r.ingresos) || 0;
-const gastos = Number(r.gastos) || 0;
-const utilidad = Number(r.utilidad) || 0;
-
-totalIngresos += ingresos;
-totalGastos += gastos;
-totalUtilidad += utilidad;
 
 tabla.innerHTML += `
 
@@ -681,16 +669,14 @@ ${periodo}
 </td>
 
 <td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
-S/ ${ingresos.toLocaleString("es-PE",{
-minimumFractionDigits:2,
-maximumFractionDigits:2
+S/ ${(r.ingresos || 0).toLocaleString("es-PE",{
+minimumFractionDigits:2
 })}
 </td>
 
 <td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
-S/ ${gastos.toLocaleString("es-PE",{
-minimumFractionDigits:2,
-maximumFractionDigits:2
+S/ ${(r.gastos || 0).toLocaleString("es-PE",{
+minimumFractionDigits:2
 })}
 </td>
 
@@ -699,11 +685,10 @@ padding:8px 10px;
 text-align:right;
 vertical-align:middle;
 font-weight:bold;
-color:${utilidad >= 0 ? "#16a34a" : "#dc2626"};
+color:${(r.utilidad || 0) >= 0 ? "#16a34a" : "#dc2626"};
 ">
-S/ ${utilidad.toLocaleString("es-PE",{
-minimumFractionDigits:2,
-maximumFractionDigits:2
+S/ ${(r.utilidad || 0).toLocaleString("es-PE",{
+minimumFractionDigits:2
 })}
 </td>
 
@@ -712,21 +697,6 @@ maximumFractionDigits:2
 `;
 
 });
-
-// Fila final con el acumulado de todos los meses mostrados.
-tabla.innerHTML += `
-<tr style="background:#eaf1f7;border-top:2px solid #123B63;font-weight:700;">
-<td style="padding:10px 12px;text-align:left;">TOTAL ACUMULADO</td>
-<td style="padding:10px 12px;text-align:right;white-space:nowrap;">
-S/ ${totalIngresos.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}
-</td>
-<td style="padding:10px 12px;text-align:right;white-space:nowrap;">
-S/ ${totalGastos.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}
-</td>
-<td style="padding:10px 10px;text-align:right;white-space:nowrap;color:${totalUtilidad >= 0 ? "#16a34a" : "#dc2626"};">
-S/ ${totalUtilidad.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}
-</td>
-</tr>`;
 
 });
 
@@ -1548,12 +1518,11 @@ function actualizarCuadroGerencialMensual(){
         const d = cartera[periodo] || {}, i = ingresos[periodo] || {}, g = gastos[periodo] || {};
         const desembolsos = rmNumeroCuadro(d.desembolsos);
         const operaciones = Number(d.operaciones || 0);
-        // CLIENTES: enero a noviembre conserva el conteo mensual.
-        // DICIEMBRE toma el total de clientes únicos de la DATA GENERAL cargada,
-        // incluyendo clientes activos y castigados, sin duplicar por créditos.
-        const clientes = indice === 11
-            ? Number(resumenDG.clientesUnicosTotal || 0)
-            : (Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0));
+        // Clientes únicos de cada mes, según el DATA GENERAL agrupado por fecha de desembolso.
+        // No se reemplaza diciembre por el total de clientes de la cartera actual.
+        const clientes = Array.isArray(d.clientes)
+            ? d.clientes.length
+            : Number(d.clientes || 0);
         const interes = rmNumeroCuadro(i.interes);
         const mora = rmNumeroCuadro(i.moraReal);
         const subtotal = interes + mora;
@@ -1568,22 +1537,28 @@ function actualizarCuadroGerencialMensual(){
         return {periodo, mes, desembolsos, operaciones, clientes, interes, mora, subtotal, gastos:totalGastosMes, rentabilidad, saldoVencido};
     });
 
-    const filasConDatos = filas.filter(f =>
-        f.periodo === anio + "-12"
-    );
+    // Mostrar todos los meses que tengan información guardada en cualquiera de las fuentes.
+    // Los registros mensuales se conservan en Firebase y se reemplaza únicamente
+    // el periodo que se vuelve a cargar, evitando duplicar importes.
+    const filasConDatos = filas.filter(f => {
+        const d = cartera[f.periodo] || {};
+        const i = ingresos[f.periodo] || {};
+        const g = gastos[f.periodo] || {};
+        return Object.keys(d).length || Object.keys(i).length || Object.keys(g).length;
+    });
     const totalDesembolsos = filasConDatos.reduce((s,f)=>s+f.desembolsos,0);
-    const totalOperaciones = filas.reduce((s,f)=>s+f.operaciones,0);
-    const totalInteres = filas.reduce((s,f)=>s+f.interes,0);
-    const totalMora = filas.reduce((s,f)=>s+f.mora,0);
+    const totalOperaciones = filasConDatos.reduce((s,f)=>s+f.operaciones,0);
+    const totalInteres = filasConDatos.reduce((s,f)=>s+f.interes,0);
+    const totalMora = filasConDatos.reduce((s,f)=>s+f.mora,0);
     const totalSubtotal = totalInteres + totalMora;
-    const totalGastos = filas.reduce((s,f)=>s+f.gastos,0);
+    const totalGastos = filasConDatos.reduce((s,f)=>s+f.gastos,0);
     const totalRentabilidad = totalSubtotal - totalGastos;
     // CLIENTES ÚNICOS DEL AÑO:
     // Un mismo cliente que obtuvo créditos en varios meses se cuenta una sola vez
     // en el consolidado anual. Los meses, en cambio, cuentan sus clientes únicos
     // dentro de cada mes.
     const clientesUnicosAnio = new Set();
-    filas.forEach(f => {
+    filasConDatos.forEach(f => {
         const d = cartera[f.periodo] || {};
         (Array.isArray(d.clientes) ? d.clientes : []).forEach(codigo => {
             const id = String(codigo ?? "").trim().replace(/\s+/g, "").toUpperCase();
@@ -1624,6 +1599,28 @@ function actualizarCuadroGerencialMensual(){
             <td style="${estiloCelda}text-align:right;font-weight:800;color:#B42318;">${soles(f.saldoVencido)}</td>
         </tr>`;
     });
+
+    // Fila final de acumulados: montos y operaciones se suman; porcentajes,
+    // ticket promedio y clientes se recalculan. Saldo vencido 31+ es un saldo
+    // de cartera a una fecha, por eso se muestra el último dato disponible y no se suma.
+    const totalTicket = totalOperaciones > 0 ? totalDesembolsos / totalOperaciones : 0;
+    const ultimoSaldoVencido = filasConDatos.length
+        ? filasConDatos[filasConDatos.length - 1].saldoVencido
+        : 0;
+    filasTabla += `<tr class="rm-cg-total">
+        <td style="${estiloCelda}font-weight:900;">TOTAL ACUMULADO</td>
+        <td style="${estiloCelda}text-align:right;">${soles(totalDesembolsos)}</td>
+        <td style="${estiloCelda}text-align:center;">${porcentaje(totalDesembolsos > 0 ? 100 : 0)}</td>
+        <td style="${estiloCelda}text-align:center;">${entero(totalOperaciones)}</td>
+        <td style="${estiloCelda}text-align:right;">${soles(totalTicket)}</td>
+        <td style="${estiloCelda}text-align:center;">${entero(totalClientes)}</td>
+        <td style="${estiloCelda}text-align:right;">${soles(totalInteres)}</td>
+        <td style="${estiloCelda}text-align:right;">${soles(totalMora)}</td>
+        <td style="${estiloCelda}text-align:right;">${soles(totalSubtotal)}</td>
+        <td style="${estiloCelda}text-align:right;">${soles(totalGastos)}</td>
+        <td style="${estiloCelda}text-align:right;color:${totalRentabilidad >= 0 ? "#07834F" : "#B42318"};">${soles(totalRentabilidad)}</td>
+        <td style="${estiloCelda}text-align:right;color:#B42318;">${soles(ultimoSaldoVencido)}</td>
+    </tr>`;
 
     const metricCard = (label, value, note="", color="#123B63", extra="") => `
         <div class="rm-cg-metric" style="${extra}">
@@ -1735,7 +1732,7 @@ function actualizarCuadroGerencialMensual(){
             </table>
           </div>
         </div>
-        <div class="rm-cg-foot">Se muestra únicamente DICIEMBRE ${anio}. Los clientes se cuentan una sola vez por persona dentro del mes. El saldo vencido 31+ corresponde al saldo capital ACTUAL de todos los créditos con 31 días o más de retraso, incluidos los castigados; no es un saldo histórico al cierre de diciembre.</div>
+        <div class="rm-cg-foot">Se muestran los meses que tienen información guardada. La fila TOTAL ACUMULADO suma desembolsos, operaciones, ingresos, mora y gastos; el ticket promedio y los clientes se recalculan. El saldo vencido 31+ es un saldo de cartera a una fecha y muestra el último dato disponible, no la suma de saldos mensuales.</div>
       </div>
     </div>`;
 }

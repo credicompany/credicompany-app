@@ -1495,6 +1495,104 @@ function guardarCuadroGerencialMensualFirebase(){
 }
 
 
+// =====================================
+// CIERRE MENSUAL MANUAL DEL CUADRO GERENCIAL
+// Cada periodo se guarda una sola vez y no se sobrescribe.
+// =====================================
+
+async function guardarCierreGerencialMensual(){
+    const boton = document.getElementById("btnGuardarCierreGerencial");
+    const periodo = String(localStorage.getItem("rmPeriodo") || "").trim();
+
+    if(!periodo || !/^\d{4}-\d{2}$/.test(periodo)){
+        alert("Primero carga el Excel del mes que deseas cerrar y verifica el periodo.");
+        return;
+    }
+    if(typeof firebase === "undefined" || !firebase.database){
+        alert("Firebase no está disponible. No se guardó el cierre.");
+        return;
+    }
+
+    const filas = Array.isArray(window.rmCuadroGerencialFilas) ? window.rmCuadroGerencialFilas : [];
+    const fila = filas.find(item => item.periodo === periodo);
+    if(!fila){
+        alert("No se encontraron indicadores calculados para " + periodo + ". Actualiza el Cuadro Gerencial y vuelve a intentar.");
+        return;
+    }
+
+    const confirmacion = confirm(
+        "¿Confirmas guardar el cierre mensual de " + periodo + "?\n\n" +
+        "Se guardará una copia independiente y no podrá sobrescribirse desde este botón."
+    );
+    if(!confirmacion) return;
+
+    if(boton){ boton.disabled = true; boton.textContent = "GUARDANDO CIERRE..."; }
+
+    const cierre = {
+        periodo: periodo,
+        mes: fila.mes,
+        indicadores: {
+            desembolsos: Number(fila.desembolsos || 0),
+            operaciones: Number(fila.operaciones || 0),
+            clientes: Number(fila.clientes || 0),
+            interes: Number(fila.interes || 0),
+            moraReal: Number(fila.mora || 0),
+            subtotal: Number(fila.subtotal || 0),
+            gastos: Number(fila.gastos || 0),
+            rentabilidad: Number(fila.rentabilidad || 0),
+            saldoVencido31Mas: Number(fila.saldoVencido || 0),
+            ticketPromedio: Number(fila.operaciones || 0) > 0
+                ? Number(fila.desembolsos || 0) / Number(fila.operaciones || 0) : 0
+        },
+        archivos: {
+            dataGeneral: localStorage.getItem("nombreDataGeneralResultado") || "",
+            ingresos: localStorage.getItem("nombreResultadoIngresos") || "",
+            gastos: localStorage.getItem("nombreResultadoGastos") || ""
+        },
+        cerradoEn: new Date().toISOString(),
+        origen: "cierre_manual_cuadro_gerencial",
+        version: 1
+    };
+
+    const ref = firebase.database().ref("resultadoMensual/cierresMensuales/" + periodo);
+    try{
+        const resultado = await ref.transaction(actual => {
+            // Solo crea el nodo si no existe. Nunca reemplaza un cierre anterior.
+            if(actual === null) return cierre;
+            return;
+        }, undefined, false);
+
+        if(resultado.committed){
+            alert("✅ Cierre mensual de " + periodo + " guardado correctamente.");
+            if(boton){ boton.textContent = "CIERRE GUARDADO"; boton.style.background = "#166534"; }
+        }else{
+            alert("⚠️ El cierre de " + periodo + " ya existe. No se modificó el registro anterior.");
+            if(boton){ boton.textContent = "MES YA CERRADO"; boton.style.background = "#64748B"; }
+        }
+    }catch(error){
+        console.error("Error guardando cierre mensual:", error);
+        alert("No se pudo guardar el cierre mensual. Revisa tu conexión e inténtalo nuevamente.");
+        if(boton){ boton.disabled = false; boton.textContent = "GUARDAR CIERRE MENSUAL"; }
+    }
+}
+
+async function actualizarEstadoCierreGerencial(){
+    const boton = document.getElementById("btnGuardarCierreGerencial");
+    const periodo = String(localStorage.getItem("rmPeriodo") || "").trim();
+    if(!boton || !/^\d{4}-\d{2}$/.test(periodo) || typeof firebase === "undefined" || !firebase.database) return;
+    try{
+        const snap = await firebase.database().ref("resultadoMensual/cierresMensuales/" + periodo).once("value");
+        if(snap.exists()){
+            boton.disabled = true;
+            boton.textContent = "CIERRE GUARDADO";
+            boton.style.background = "#166534";
+            boton.title = "Este periodo ya tiene un cierre protegido.";
+        }
+    }catch(error){
+        console.warn("No se pudo consultar el estado del cierre:", error);
+    }
+}
+
 function actualizarCuadroGerencialMensual(){
     const contenedor = document.getElementById("tablaCuadroGerencialMensual");
     if(!contenedor) return;
@@ -1518,11 +1616,12 @@ function actualizarCuadroGerencialMensual(){
         const d = cartera[periodo] || {}, i = ingresos[periodo] || {}, g = gastos[periodo] || {};
         const desembolsos = rmNumeroCuadro(d.desembolsos);
         const operaciones = Number(d.operaciones || 0);
-        // Clientes únicos de cada mes, según el DATA GENERAL agrupado por fecha de desembolso.
-        // No se reemplaza diciembre por el total de clientes de la cartera actual.
-        const clientes = Array.isArray(d.clientes)
-            ? d.clientes.length
-            : Number(d.clientes || 0);
+        // CLIENTES: enero a noviembre conserva el conteo mensual.
+        // DICIEMBRE toma el total de clientes únicos de la DATA GENERAL cargada,
+        // incluyendo clientes activos y castigados, sin duplicar por créditos.
+        const clientes = indice === 11
+            ? Number(resumenDG.clientesUnicosTotal || 0)
+            : (Array.isArray(d.clientes) ? d.clientes.length : Number(d.clientes || 0));
         const interes = rmNumeroCuadro(i.interes);
         const mora = rmNumeroCuadro(i.moraReal);
         const subtotal = interes + mora;
@@ -1536,29 +1635,25 @@ function actualizarCuadroGerencialMensual(){
             : rmNumeroCuadro(d.saldoVencido31Mas);
         return {periodo, mes, desembolsos, operaciones, clientes, interes, mora, subtotal, gastos:totalGastosMes, rentabilidad, saldoVencido};
     });
+    window.rmCuadroGerencialFilas = filas;
+    window.rmCuadroGerencialAnio = anio;
 
-    // Mostrar todos los meses que tengan información guardada en cualquiera de las fuentes.
-    // Los registros mensuales se conservan en Firebase y se reemplaza únicamente
-    // el periodo que se vuelve a cargar, evitando duplicar importes.
-    const filasConDatos = filas.filter(f => {
-        const d = cartera[f.periodo] || {};
-        const i = ingresos[f.periodo] || {};
-        const g = gastos[f.periodo] || {};
-        return Object.keys(d).length || Object.keys(i).length || Object.keys(g).length;
-    });
+    const filasConDatos = filas.filter(f =>
+        f.periodo === anio + "-12"
+    );
     const totalDesembolsos = filasConDatos.reduce((s,f)=>s+f.desembolsos,0);
-    const totalOperaciones = filasConDatos.reduce((s,f)=>s+f.operaciones,0);
-    const totalInteres = filasConDatos.reduce((s,f)=>s+f.interes,0);
-    const totalMora = filasConDatos.reduce((s,f)=>s+f.mora,0);
+    const totalOperaciones = filas.reduce((s,f)=>s+f.operaciones,0);
+    const totalInteres = filas.reduce((s,f)=>s+f.interes,0);
+    const totalMora = filas.reduce((s,f)=>s+f.mora,0);
     const totalSubtotal = totalInteres + totalMora;
-    const totalGastos = filasConDatos.reduce((s,f)=>s+f.gastos,0);
+    const totalGastos = filas.reduce((s,f)=>s+f.gastos,0);
     const totalRentabilidad = totalSubtotal - totalGastos;
     // CLIENTES ÚNICOS DEL AÑO:
     // Un mismo cliente que obtuvo créditos en varios meses se cuenta una sola vez
     // en el consolidado anual. Los meses, en cambio, cuentan sus clientes únicos
     // dentro de cada mes.
     const clientesUnicosAnio = new Set();
-    filasConDatos.forEach(f => {
+    filas.forEach(f => {
         const d = cartera[f.periodo] || {};
         (Array.isArray(d.clientes) ? d.clientes : []).forEach(codigo => {
             const id = String(codigo ?? "").trim().replace(/\s+/g, "").toUpperCase();
@@ -1599,28 +1694,6 @@ function actualizarCuadroGerencialMensual(){
             <td style="${estiloCelda}text-align:right;font-weight:800;color:#B42318;">${soles(f.saldoVencido)}</td>
         </tr>`;
     });
-
-    // Fila final de acumulados: montos y operaciones se suman; porcentajes,
-    // ticket promedio y clientes se recalculan. Saldo vencido 31+ es un saldo
-    // de cartera a una fecha, por eso se muestra el último dato disponible y no se suma.
-    const totalTicket = totalOperaciones > 0 ? totalDesembolsos / totalOperaciones : 0;
-    const ultimoSaldoVencido = filasConDatos.length
-        ? filasConDatos[filasConDatos.length - 1].saldoVencido
-        : 0;
-    filasTabla += `<tr class="rm-cg-total">
-        <td style="${estiloCelda}font-weight:900;">TOTAL ACUMULADO</td>
-        <td style="${estiloCelda}text-align:right;">${soles(totalDesembolsos)}</td>
-        <td style="${estiloCelda}text-align:center;">${porcentaje(totalDesembolsos > 0 ? 100 : 0)}</td>
-        <td style="${estiloCelda}text-align:center;">${entero(totalOperaciones)}</td>
-        <td style="${estiloCelda}text-align:right;">${soles(totalTicket)}</td>
-        <td style="${estiloCelda}text-align:center;">${entero(totalClientes)}</td>
-        <td style="${estiloCelda}text-align:right;">${soles(totalInteres)}</td>
-        <td style="${estiloCelda}text-align:right;">${soles(totalMora)}</td>
-        <td style="${estiloCelda}text-align:right;">${soles(totalSubtotal)}</td>
-        <td style="${estiloCelda}text-align:right;">${soles(totalGastos)}</td>
-        <td style="${estiloCelda}text-align:right;color:${totalRentabilidad >= 0 ? "#07834F" : "#B42318"};">${soles(totalRentabilidad)}</td>
-        <td style="${estiloCelda}text-align:right;color:#B42318;">${soles(ultimoSaldoVencido)}</td>
-    </tr>`;
 
     const metricCard = (label, value, note="", color="#123B63", extra="") => `
         <div class="rm-cg-metric" style="${extra}">
@@ -1679,6 +1752,7 @@ function actualizarCuadroGerencialMensual(){
         #tablaCuadroGerencialMensual .rm-cg-title{font-size:12px;}
         #tablaCuadroGerencialMensual .rm-cg-subtitle{font-size:9px;}
         #tablaCuadroGerencialMensual .rm-cg-period{font-size:9px;padding:5px 7px;}
+        #tablaCuadroGerencialMensual #btnGuardarCierreGerencial{font-size:9px!important;padding:7px 8px!important;}
         #tablaCuadroGerencialMensual .rm-cg-body{padding:8px;}
         #tablaCuadroGerencialMensual .rm-cg-desktop{display:none;}
         #tablaCuadroGerencialMensual .rm-cg-mobile{display:block;}
@@ -1702,7 +1776,10 @@ function actualizarCuadroGerencialMensual(){
     <div class="rm-cg-shell">
       <div class="rm-cg-head">
         <div><div class="rm-cg-title">📊 CUADRO GERENCIAL</div><div class="rm-cg-subtitle">Desembolsos · Ingresos · Gastos · Rentabilidad</div></div>
-        <div class="rm-cg-period">${escapar(filaPrincipal.mes)} ${anio}</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <button id="btnGuardarCierreGerencial" type="button" onclick="guardarCierreGerencialMensual()" style="width:auto;max-width:100%;padding:8px 11px;border:1px solid rgba(255,255,255,.35);border-radius:9px;background:#16A34A;color:#fff;font-size:10px;font-weight:800;box-shadow:none;">GUARDAR CIERRE MENSUAL</button>
+          <div class="rm-cg-period">${escapar(filaPrincipal.mes)} ${anio}</div>
+        </div>
       </div>
       <div class="rm-cg-body">
         <div class="rm-cg-mobile">
@@ -1732,7 +1809,8 @@ function actualizarCuadroGerencialMensual(){
             </table>
           </div>
         </div>
-        <div class="rm-cg-foot">Se muestran los meses que tienen información guardada. La fila TOTAL ACUMULADO suma desembolsos, operaciones, ingresos, mora y gastos; el ticket promedio y los clientes se recalculan. El saldo vencido 31+ es un saldo de cartera a una fecha y muestra el último dato disponible, no la suma de saldos mensuales.</div>
+        <div class="rm-cg-foot">Se muestra únicamente DICIEMBRE ${anio}. Los clientes se cuentan una sola vez por persona dentro del mes. El saldo vencido 31+ corresponde al saldo capital ACTUAL de todos los créditos con 31 días o más de retraso, incluidos los castigados; no es un saldo histórico al cierre de diciembre.</div>
       </div>
     </div>`;
+    actualizarEstadoCierreGerencial();
 }

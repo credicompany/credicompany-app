@@ -6118,34 +6118,32 @@ mora <= 5
 : "#EF4444";
 moraProductoHTML += `
 <div
+class="kpi-mora-producto-card"
 onclick="mostrarDetalleProducto('${r[0]}')"
 style="
-background:${fondo};
+background:#FFFFFF;
 color:#243746;
-border-left:5px solid ${borde};
-padding:14px;
-margin:10px 0;
-border-radius:12px;
-box-shadow:0 3px 10px rgba(18,63,99,.07);
+border:1px solid #DCE4EB;
+border-top:3px solid #173F63;
+border-left:3px solid ${borde};
+padding:10px 11px;
+margin:0;
+border-radius:9px;
+box-shadow:0 1px 4px rgba(18,63,99,.05);
 cursor:pointer;
-transition:.25s;
+transition:box-shadow .2s ease,transform .2s ease;
+min-width:0;
+box-sizing:border-box;
 ">
-<div style="
-font-size:18px;
-font-weight:700;
-margin-bottom:8px;
-">
+<div style="font-size:13px;font-weight:750;letter-spacing:.2px;color:#173F63;margin-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
 ${r[0]}
 </div>
-
-👥 Clientes: <b>${cantidadClientes}</b><br>
-
-💰 Cartera: <b>S/${cartera.toLocaleString()}</b><br>
-
-📍 Vencido: <b>S/${vencido.toLocaleString()}</b><br>
-
-📉 Mora: <b>${mora}%</b>
-
+<div class="kpi-mora-producto-datos" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px;font-size:11px;line-height:1.35;">
+ <div><span style="color:#718096;">Clientes</span><br><b>${cantidadClientes}</b></div>
+ <div><span style="color:#718096;">Mora</span><br><b style="color:${color};">${mora}%</b></div>
+ <div><span style="color:#718096;">Cartera</span><br><b>S/${cartera.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div>
+ <div><span style="color:#718096;">Vencido</span><br><b>S/${vencido.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div>
+</div>
 </div>
 `;
 });
@@ -6813,10 +6811,25 @@ color:black;
 📉 Mora por Producto
 </h3>
 
-<div id="listaProductos">
-
+<style>
+#listaProductos.kpi-mora-productos-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(205px,1fr));
+ gap:8px;align-items:stretch;width:100%;box-sizing:border-box;
+}
+#listaProductos .kpi-mora-producto-card{min-width:0;}
+#listaProductos .kpi-mora-producto-card:hover{box-shadow:0 4px 12px rgba(18,63,99,.11);transform:translateY(-1px);}
+@media(max-width:600px){
+ #listaProductos.kpi-mora-productos-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+ #listaProductos .kpi-mora-producto-card{padding:8px 7px;}
+ #listaProductos .kpi-mora-producto-card > div:first-child{font-size:11px;margin-bottom:5px;}
+ #listaProductos .kpi-mora-producto-datos{font-size:10px!important;gap:4px 5px!important;}
+ #listaProductos .kpi-mora-producto-datos b{overflow-wrap:anywhere;}
+}
+@media(max-width:340px){#listaProductos.kpi-mora-productos-grid{grid-template-columns:1fr;}}
+</style>
+<div id="listaProductos" class="kpi-mora-productos-grid">
 ${moraProductoHTML}
-
 </div>
 
 <div id="detalleProducto" style="display:none;"></div>

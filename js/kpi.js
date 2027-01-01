@@ -6040,35 +6040,13 @@ carteraTotal > 0
 0;
 rankingProductoHTML += `
 
-<div style="
-background:white;
-padding:12px;
-border-radius:12px;
-border:1px solid #E8EEF3;
-margin:6px 0;
-display:flex;
-justify-content:space-between;
-align-items:center;
-flex-wrap:wrap;
-font-size:14px;
-">
-
-<span>
-💰 <b>${r[0]}</b>
-</span>
-
-<span>
-👥 ${cantidadClientes}
-</span>
-
-<span>
-💵 ${Math.round(r[1]/1000)}K
-</span>
-
-<span>
-📈 ${participacion}%
-</span>
-
+<div class="kpi-cartera-producto-card">
+  <div class="kpi-cartera-producto-nombre">${r[0]}</div>
+  <div class="kpi-cartera-producto-metricas">
+    <div><span>Clientes</span><b>${cantidadClientes}</b></div>
+    <div><span>Cartera</span><b>S/${Math.round(r[1]/1000)}K</b></div>
+    <div><span>Participación</span><b>${participacion}%</b></div>
+  </div>
 </div>
 
 `;
@@ -6796,13 +6774,72 @@ ${rankingHTML}
 <hr style="margin:15px 0;">
 <h3 style="
 text-align:center;
-color:black;
+color:#183B56;
+margin:12px 0 8px;
+font-size:15px;
 ">
 📊 Cartera por Producto
 </h3>
 
+<style>
+#panelKpi .kpi-cartera-productos-grid{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:8px;
+  width:100%;
+  box-sizing:border-box;
+}
+#panelKpi .kpi-cartera-producto-card{
+  min-width:0;
+  padding:10px 11px;
+  border:1px solid #DCE4EB;
+  border-top:3px solid #17466B;
+  border-radius:9px;
+  background:#FFFFFF;
+  box-shadow:0 1px 3px rgba(20,45,65,.04);
+  box-sizing:border-box;
+}
+#panelKpi .kpi-cartera-producto-nombre{
+  color:#183B56;
+  font-size:12px;
+  font-weight:700;
+  line-height:1.25;
+  margin-bottom:8px;
+  overflow-wrap:anywhere;
+}
+#panelKpi .kpi-cartera-producto-metricas{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:5px;
+}
+#panelKpi .kpi-cartera-producto-metricas > div{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:5px;
+  font-size:11px;
+  line-height:1.25;
+}
+#panelKpi .kpi-cartera-producto-metricas span{color:#687887;}
+#panelKpi .kpi-cartera-producto-metricas b{color:#243746;font-weight:700;text-align:right;}
+@media(max-width:1100px){
+  #panelKpi .kpi-cartera-productos-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media(max-width:600px){
+  #panelKpi .kpi-cartera-productos-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+  #panelKpi .kpi-cartera-producto-card{padding:8px;border-radius:8px;}
+  #panelKpi .kpi-cartera-producto-nombre{font-size:11px;margin-bottom:6px;}
+  #panelKpi .kpi-cartera-producto-metricas{gap:4px;}
+  #panelKpi .kpi-cartera-producto-metricas > div{font-size:10px;}
+}
+@media(max-width:340px){
+  #panelKpi .kpi-cartera-productos-grid{grid-template-columns:1fr;}
+}
+</style>
+<div class="kpi-cartera-productos-grid">
 ${rankingProductoHTML}
-<hr style="margin:15px 0;">
+</div>
+<hr style="margin:12px 0;">
 
 <h3 style="
 text-align:center;

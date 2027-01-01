@@ -613,18 +613,14 @@ firebase.database()
 .once("value")
 .then((snapshot)=>{
 
-let tabla =
-document.getElementById("tablaHistoricoResultado");
-
+let tabla = document.getElementById("tablaHistoricoResultado");
 if(!tabla) return;
 
-// Alinear encabezados y valores del Histórico Mensual en las mismas columnas.
 const tablaHistorico = tabla.closest("table");
 if(tablaHistorico){
     tablaHistorico.style.width = "100%";
     tablaHistorico.style.tableLayout = "fixed";
     tablaHistorico.style.borderCollapse = "collapse";
-
     const encabezados = tablaHistorico.querySelectorAll("thead th");
     encabezados.forEach((th, indice) => {
         th.style.textAlign = indice === 0 ? "center" : "right";
@@ -636,68 +632,60 @@ if(tablaHistorico){
 }
 
 tabla.innerHTML = "";
-
 if(!snapshot.exists()){
-
-tabla.innerHTML = `
-<tr>
-<td colspan="4" style="padding:20px;text-align:center;">
-No existen registros
-</td>
-</tr>
-`;
-
-return;
-
+    tabla.innerHTML = `<tr><td colspan="4" style="padding:20px;text-align:center;">No existen registros</td></tr>`;
+    return;
 }
 
-let datos = snapshot.val();
-
-Object.keys(datos)
-.sort()
-.reverse()
-.forEach(periodo=>{
-
-let r = datos[periodo];
-
-tabla.innerHTML += `
-
-<tr>
-
-<td style="padding:8px 12px;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">
-${periodo}
-</td>
-
-<td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
-S/ ${(r.ingresos || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
-})}
-</td>
-
-<td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">
-S/ ${(r.gastos || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
-})}
-</td>
-
-<td style="
-padding:8px 10px;
-text-align:right;
-vertical-align:middle;
-font-weight:bold;
-color:${(r.utilidad || 0) >= 0 ? "#16a34a" : "#dc2626"};
-">
-S/ ${(r.utilidad || 0).toLocaleString("es-PE",{
-minimumFractionDigits:2
-})}
-</td>
-
-</tr>
-
-`;
-
+const datos = snapshot.val() || {};
+const periodos = Object.keys(datos).sort().reverse();
+let totalIngresos = 0;
+let totalGastos = 0;
+let totalUtilidad = 0;
+let mesesRegistrados = 0;
+const moneda = valor => "S/ " + (Number(valor) || 0).toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
 });
 
+periodos.forEach(periodo => {
+    const r = datos[periodo] || {};
+    const ingresos = Number(r.ingresos) || 0;
+    const gastos = Number(r.gastos) || 0;
+    const utilidad = Number(r.utilidad ?? (ingresos - gastos)) || 0;
+    totalIngresos += ingresos;
+    totalGastos += gastos;
+    totalUtilidad += utilidad;
+    mesesRegistrados++;
+
+    tabla.innerHTML += `
+    <tr>
+      <td style="padding:8px 12px;text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;">${periodo}</td>
+      <td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">${moneda(ingresos)}</td>
+      <td style="padding:8px 12px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;">${moneda(gastos)}</td>
+      <td style="padding:8px 10px;text-align:right;vertical-align:middle;font-weight:bold;color:${utilidad >= 0 ? "#16a34a" : "#dc2626"};">${moneda(utilidad)}</td>
+    </tr>`;
+});
+
+const rentabilidadAcumulada = totalIngresos > 0 ? (totalUtilidad / totalIngresos) * 100 : 0;
+const promedioUtilidad = mesesRegistrados > 0 ? totalUtilidad / mesesRegistrados : 0;
+const colorUtilidad = totalUtilidad >= 0 ? "#166534" : "#b91c1c";
+
+tabla.innerHTML += `
+<tr class="fila-total-historico" style="background:#123B63;color:#fff;font-weight:800;border-top:3px solid #0B2942;">
+  <td style="padding:11px 12px;text-align:center;">TOTAL ACUMULADO</td>
+  <td style="padding:11px 12px;text-align:right;">${moneda(totalIngresos)}</td>
+  <td style="padding:11px 12px;text-align:right;">${moneda(totalGastos)}</td>
+  <td style="padding:11px 10px;text-align:right;color:${totalUtilidad >= 0 ? "#86efac" : "#fca5a5"};">${moneda(totalUtilidad)}</td>
+</tr>
+<tr style="background:#EAF1F7;color:#17324D;font-weight:700;">
+  <td style="padding:8px 12px;text-align:center;">RENTABILIDAD ACUMULADA</td>
+  <td colspan="2" style="padding:8px 12px;text-align:right;">${rentabilidadAcumulada.toLocaleString("es-PE",{minimumFractionDigits:2,maximumFractionDigits:2})}% sobre ingresos</td>
+  <td style="padding:8px 10px;text-align:right;">Prom. utilidad: ${moneda(promedioUtilidad)}</td>
+</tr>`;
+
+}).catch(error => {
+    console.error("Error cargando Histórico Mensual:", error);
 });
 
 }

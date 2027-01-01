@@ -1866,6 +1866,98 @@ KPI FINANCIERO - CELULAR
     display: none !important;
 }
  
+
+
+/* ===== SIMULADOR DE CREDITOS: PRESENTACION VISUAL MEJORADA ===== */
+#simulador.card{
+  max-width:1180px!important;
+  margin:18px auto!important;
+  padding:22px!important;
+  border:1px solid #dbe5ef!important;
+  border-top:5px solid #16a34a!important;
+  border-radius:20px!important;
+  background:linear-gradient(145deg,#ffffff 0%,#f7fafc 100%)!important;
+  box-shadow:0 12px 32px rgba(18,59,99,.10)!important;
+}
+#simulador .barraSuperior{
+  width:100%;
+  margin:0 0 20px!important;
+  padding:15px 18px!important;
+  min-height:54px;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:14px!important;
+  background:linear-gradient(105deg,#123b63 0%,#18517c 65%,#167b68 100%)!important;
+  color:#fff!important;
+  box-shadow:0 5px 14px rgba(18,59,99,.16);
+}
+#simulador .barraSuperior .volver{
+  color:#fff!important;font-size:17px!important;font-weight:800!important;
+  letter-spacing:.2px;cursor:pointer;
+}
+#simulador input,#simulador select{
+  box-sizing:border-box!important;
+  width:calc(50% - 7px)!important;
+  min-width:0!important;
+  min-height:49px!important;
+  margin:0 3px 12px!important;
+  padding:12px 15px!important;
+  border:1px solid #d5e0ea!important;
+  border-radius:12px!important;
+  background:#fff!important;
+  color:#17324b!important;
+  font-size:14px!important;
+  font-weight:500;
+  box-shadow:0 2px 5px rgba(18,59,99,.035);
+  transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+#simulador input::placeholder{color:#718096;opacity:1}
+#simulador input:focus,#simulador select:focus{
+  outline:none!important;border-color:#159b63!important;
+  box-shadow:0 0 0 3px rgba(22,163,74,.12)!important;
+}
+#simulador input:hover,#simulador select:hover{border-color:#9db5c9!important}
+#simulador>button{
+  min-height:49px!important;border-radius:12px!important;
+  font-size:14px!important;font-weight:800!important;letter-spacing:.15px;
+  box-shadow:0 5px 12px rgba(18,59,99,.12);
+  transition:transform .15s ease,filter .15s ease,box-shadow .15s ease;
+}
+#simulador>button:hover,#simulador .fila button:hover{
+  filter:brightness(1.04);transform:translateY(-1px);
+  box-shadow:0 7px 15px rgba(18,59,99,.16);
+}
+#simulador>button.btn-verde{
+  width:100%!important;margin:2px 0 14px!important;
+  background:linear-gradient(100deg,#0f9f55,#18b56a)!important;
+}
+#simulador>button.btn-azul{
+  width:100%!important;margin:8px 0 0!important;
+  background:linear-gradient(100deg,#123b63,#194f79)!important;
+}
+#simulador .fila{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px!important;width:100%;margin:14px 0 0!important;
+}
+#simulador .fila button{width:100%!important;min-height:48px!important;margin:0!important;border-radius:12px!important;font-weight:750!important}
+#simulador #resultado,#simulador #cronograma{width:100%;min-width:0;box-sizing:border-box}
+#simulador #resultado:not(:empty){margin:12px 0;padding:16px;border:1px solid #cfe7d8;border-left:4px solid #16a34a;border-radius:12px;background:#f2fbf5}
+#simulador #cronograma:not(:empty){margin-top:12px;padding:12px;border:1px solid #dbe5ef;border-radius:12px;background:#fff;overflow-x:auto}
+@media(max-width:700px){
+  #simulador.card{margin:8px!important;padding:13px!important;border-radius:15px!important}
+  #simulador .barraSuperior{margin-bottom:14px!important;padding:12px!important;min-height:46px}
+  #simulador .barraSuperior .volver{font-size:15px!important}
+  #simulador input,#simulador select{width:100%!important;margin:0 0 9px!important;min-height:45px!important;padding:10px 12px!important;font-size:14px!important}
+  #simulador>button{min-height:46px!important}
+  #simulador .fila{grid-template-columns:1fr 1fr!important;gap:8px!important;margin-top:10px!important}
+  #simulador .fila button{min-height:44px!important;font-size:12px!important;padding:8px 5px!important}
+  #simulador .fila button:last-child{grid-column:1/-1}
+}
+@media(max-width:380px){
+  #simulador.card{padding:10px!important}
+  #simulador .fila{grid-template-columns:1fr!important}
+  #simulador .fila button:last-child{grid-column:auto}
+}
+
 </style>
  <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";

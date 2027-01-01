@@ -7831,6 +7831,83 @@ inicioSemana.setUTCHours(0, 0, 0, 0);
 #resumenFinanciero hr{margin:8px 0!important;border:0;border-top:1px solid #E2E8ED;}
 #resumenFinanciero #panelAsesores,#resumenFinanciero #panelRentabilidad,
 #resumenFinanciero #panelClientes,#resumenFinanciero #listaProductos{min-width:0;}
+
+/* =====================================================
+   AJUSTE EJECUTIVO FINAL - KPI FINANCIERO
+   Neutraliza colores saturados de estilos inline sin
+   modificar cálculos, estructura, eventos ni datos.
+===================================================== */
+#resumenFinanciero .kf-navegacion .card-resumen{
+    background:#F7F9FB!important;
+    color:#193B59!important;
+    border:1px solid #D5DEE7!important;
+    box-shadow:none!important;
+}
+#resumenFinanciero .kf-navegacion .card-resumen:hover{
+    background:#EAF0F5!important;
+    border-color:#AEBECD!important;
+}
+#resumenFinanciero .kf-metrica,
+#resumenFinanciero .kf-metrica:nth-child(n){
+    background:#FFFFFF!important;
+    color:#263746!important;
+    border:1px solid #DCE3E9!important;
+    border-top:3px solid #47647D!important;
+    box-shadow:0 1px 4px rgba(25,55,80,.045)!important;
+}
+#resumenFinanciero .kf-metrica:nth-child(5),
+#resumenFinanciero .kf-metrica:nth-child(6),
+#resumenFinanciero .kf-metrica-alerta{
+    background:#FAF7F7!important;
+    border-color:#E6DADA!important;
+    border-top-color:#9A6666!important;
+    color:#754F4F!important;
+}
+#resumenFinanciero .kf-metrica > div:first-child{
+    font-size:15px!important;
+    margin-bottom:2px!important;
+}
+#resumenFinanciero .kf-metrica > div:nth-child(2){
+    color:#667788!important;
+    font-size:10px!important;
+    font-weight:600!important;
+}
+#resumenFinanciero .kf-metrica > div:last-child{
+    color:#203D55!important;
+    font-size:16px!important;
+    font-weight:750!important;
+}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div{
+    background:#EDF2F6!important;
+    color:#24435D!important;
+    border:1px solid #D7E0E8!important;
+    box-shadow:none!important;
+}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div:last-child{
+    background:#F5F1F1!important;
+    color:#765454!important;
+    border-color:#E4D8D8!important;
+}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div > div:first-child{
+    font-size:15px!important;
+    opacity:.78;
+}
+#resumenFinanciero #panelResumen > div:nth-child(2) > div > div:last-child{
+    color:inherit!important;
+    font-weight:700!important;
+}
+#resumenFinanciero #panelResumen > div:nth-child(3){
+    background:#FFFFFF!important;
+    border:1px solid #DCE3E9!important;
+    color:#29465D!important;
+    box-shadow:none!important;
+}
+#resumenFinanciero h3{
+    background:#F2F5F8!important;
+    border-left-color:#47647D!important;
+    color:#193B59!important;
+}
+#resumenFinanciero .kf-metrica-alerta > div:last-child{color:#754F4F!important;}
 @media(max-width:768px){
     #resumenFinanciero{padding:0!important;margin:0!important;width:100%!important;}
     #resumenFinanciero .kf-navegacion{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;margin-bottom:7px!important;}

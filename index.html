@@ -4708,7 +4708,7 @@ getDoc
 .grupo-menu h3{margin:0 0 10px;color:#123B63;font-size:13px;font-weight:800}
 .grupo-menu .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .grupo-menu .box{min-width:0;min-height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;border:1px solid #D9E2EA;border-radius:12px;background:#fff;cursor:pointer}
-#boxCentroInteligencia{margin:12px 0!important;width:100%;text-align:center}
+#boxCentroInteligencia{margin:0!important;width:auto;min-height:100px;text-align:center}
 @media(max-width:760px){
   .menu-integrado{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:7px 0}
   .grupo-menu{padding:7px;border-radius:10px}
@@ -4717,7 +4717,7 @@ getDoc
   .grupo-menu .box{min-height:70px;padding:6px 4px;border-radius:9px;gap:3px}
   .grupo-menu .box div:first-child{font-size:21px!important;line-height:1.1}
   .grupo-menu .box div:last-child{font-size:10px!important;line-height:1.15;overflow-wrap:anywhere}
-  #boxCentroInteligencia{margin:7px 0!important;padding:9px!important;min-height:68px}
+  #boxCentroInteligencia{margin:0!important;padding:6px 4px!important;min-height:70px}
   #boxCentroInteligencia div:first-child{font-size:22px!important}
   #boxCentroInteligencia div:last-child{font-size:11px!important}
 }
@@ -4790,15 +4790,13 @@ getDoc
             <div style="font-size:28px;">⚙️</div>
             <div>Gestión de Usuarios</div>
           </div>
+          <div id="boxCentroInteligencia" class="box" style="display:none" onclick="abrirCentroInteligencia()">
+            <div style="font-size:28px;">🧠</div>
+            <div>Centro de Inteligencia Gerencial</div>
+          </div>
         </div>
       </section>
     </div>
-
-    <div id="boxCentroInteligencia" class="box" style="display:none" onclick="abrirCentroInteligencia()">
-      <div style="font-size:28px;">🧠</div>
-      <div>Centro de Inteligencia Gerencial</div>
-    </div>
-  <div>Centro de Inteligencia Gerencial</div>
 </div>
 
 <div id="resumenTarjetasInicio" class="resumen" style="display:none !important; visibility:hidden !important;">

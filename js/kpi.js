@@ -6039,16 +6039,27 @@ carteraTotal > 0
 :
 0;
 rankingProductoHTML += `
-
-<div class="kpi-cartera-producto-card">
-  <div class="kpi-cartera-producto-nombre">${r[0]}</div>
-  <div class="kpi-cartera-producto-metricas">
-    <div><span>Clientes</span><b>${cantidadClientes}</b></div>
-    <div><span>Participación</span><b>${participacion}%</b></div>
-    <div class="kpi-cartera-producto-saldo"><span>Cartera</span><b>S/${r[1].toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div>
-  </div>
+<div class="kpi-mora-producto-card"
+style="
+background:#FFFFFF;
+color:#243746;
+border:1px solid #DCE4EB;
+border-top:3px solid #173F63;
+border-left:3px solid #647B8D;
+padding:10px 11px;
+margin:0;
+border-radius:9px;
+box-shadow:0 1px 4px rgba(18,63,99,.05);
+min-width:0;
+box-sizing:border-box;
+">
+ <div style="font-size:13px;font-weight:750;letter-spacing:.2px;color:#173F63;margin-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r[0]}</div>
+ <div class="kpi-mora-producto-datos" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px;font-size:11px;line-height:1.35;">
+  <div><span style="color:#718096;">Clientes</span><br><b>${cantidadClientes}</b></div>
+  <div><span style="color:#718096;">Participación</span><br><b>${participacion}%</b></div>
+  <div style="grid-column:1 / -1;"><span style="color:#718096;">Cartera</span><br><b>S/${r[1].toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div>
+ </div>
 </div>
-
 `;
 
 });
@@ -6782,68 +6793,22 @@ font-size:15px;
 </h3>
 
 <style>
+/* Cartera por Producto: reutiliza exactamente la estructura visual de Mora por Producto */
 #panelKpi .kpi-cartera-productos-grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(205px,1fr));
-  gap:8px;
-  align-items:stretch;
-  width:100%;
-  box-sizing:border-box;
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(205px,1fr));
+ gap:8px;align-items:stretch;width:100%;box-sizing:border-box;
 }
-#panelKpi .kpi-cartera-producto-card{
-  min-width:0;
-  padding:10px 11px;
-  margin:0;
-  border:1px solid #DCE4EB;
-  border-top:3px solid #173F63;
-  border-left:3px solid #647B8D;
-  border-radius:9px;
-  background:#FFFFFF;
-  color:#243746;
-  box-shadow:0 1px 4px rgba(18,63,99,.05);
-  box-sizing:border-box;
-}
-#panelKpi .kpi-cartera-producto-nombre{
-  color:#173F63;
-  font-size:13px;
-  font-weight:750;
-  letter-spacing:.2px;
-  line-height:1.25;
-  margin-bottom:7px;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-#panelKpi .kpi-cartera-producto-metricas{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:5px 9px;
-  font-size:11px;
-  line-height:1.35;
-}
-#panelKpi .kpi-cartera-producto-metricas > div{
-  display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  min-width:0;
-  gap:1px;
-}
-#panelKpi .kpi-cartera-producto-metricas span{color:#718096;}
-#panelKpi .kpi-cartera-producto-metricas b{
-  color:#243746;
-  font-weight:700;
-  overflow-wrap:anywhere;
-}
-#panelKpi .kpi-cartera-producto-saldo{grid-column:1 / -1;}
+#panelKpi .kpi-cartera-productos-grid .kpi-mora-producto-card{min-width:0;}
+#panelKpi .kpi-cartera-productos-grid .kpi-mora-producto-card:hover{box-shadow:0 4px 12px rgba(18,63,99,.11);transform:translateY(-1px);}
 @media(max-width:600px){
-  #panelKpi .kpi-cartera-productos-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
-  #panelKpi .kpi-cartera-producto-card{padding:8px 7px;}
-  #panelKpi .kpi-cartera-producto-nombre{font-size:11px;margin-bottom:5px;}
-  #panelKpi .kpi-cartera-producto-metricas{font-size:10px;gap:4px 5px;}
+ #panelKpi .kpi-cartera-productos-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+ #panelKpi .kpi-cartera-productos-grid .kpi-mora-producto-card{padding:8px 7px!important;}
+ #panelKpi .kpi-cartera-productos-grid .kpi-mora-producto-card > div:first-child{font-size:11px!important;margin-bottom:5px!important;}
+ #panelKpi .kpi-cartera-productos-grid .kpi-mora-producto-datos{font-size:10px!important;gap:4px 5px!important;}
+ #panelKpi .kpi-cartera-productos-grid .kpi-mora-producto-datos b{overflow-wrap:anywhere;}
 }
-@media(max-width:340px){
-  #panelKpi .kpi-cartera-productos-grid{grid-template-columns:1fr;}
-}
+@media(max-width:340px){#panelKpi .kpi-cartera-productos-grid{grid-template-columns:1fr;}}
 </style>
 <div class="kpi-cartera-productos-grid">
 ${rankingProductoHTML}
